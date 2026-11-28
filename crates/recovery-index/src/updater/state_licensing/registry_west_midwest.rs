@@ -1642,7 +1642,7 @@ const TX_SYSTEMS: &[StateBoardDescriptor] = &[
         generic_endpoint: Some(GenericEndpointSpec::CsvProvider {
             board: "Texas Behavioral Health Executive Council - LPC",
             csv_url: "https://www.bhec.texas.gov/csv/LPC.csv",
-            verification_url_template: None,
+            verification_url_template: Some("https://bhec.texas.gov/verify-a-license/"),
             fields: ProviderFieldMap {
                 license_number: &["LIC_NBR"],
                 full_name: &[],
@@ -1674,7 +1674,7 @@ const TX_SYSTEMS: &[StateBoardDescriptor] = &[
         generic_endpoint: Some(GenericEndpointSpec::CsvProvider {
             board: "Texas Behavioral Health Executive Council - Social Work",
             csv_url: "https://www.bhec.texas.gov/csv/SW.csv",
-            verification_url_template: None,
+            verification_url_template: Some("https://bhec.texas.gov/verify-a-license/"),
             fields: ProviderFieldMap {
                 license_number: &["LIC_NBR"],
                 full_name: &[],
@@ -1706,7 +1706,7 @@ const TX_SYSTEMS: &[StateBoardDescriptor] = &[
         generic_endpoint: Some(GenericEndpointSpec::CsvProvider {
             board: "Texas Behavioral Health Executive Council - MFT",
             csv_url: "https://www.bhec.texas.gov/csv/MFT.csv",
-            verification_url_template: None,
+            verification_url_template: Some("https://bhec.texas.gov/verify-a-license/"),
             fields: ProviderFieldMap {
                 license_number: &["LIC_NBR"],
                 full_name: &[],
@@ -1738,7 +1738,7 @@ const TX_SYSTEMS: &[StateBoardDescriptor] = &[
         generic_endpoint: Some(GenericEndpointSpec::CsvProvider {
             board: "Texas Behavioral Health Executive Council - Psychology",
             csv_url: "https://www.bhec.texas.gov/csv/PSY.csv",
-            verification_url_template: None,
+            verification_url_template: Some("https://bhec.texas.gov/verify-a-license/"),
             fields: ProviderFieldMap {
                 license_number: &["LIC_NBR"],
                 full_name: &[],
@@ -1775,7 +1775,9 @@ const TX_SYSTEMS: &[StateBoardDescriptor] = &[
             ),
             page_size: 1000,
             max_records: 50_000,
-            verification_url_template: None,
+            verification_url_template: Some(
+                "https://www.bon.texas.gov/licensure_verification.asp",
+            ),
             fields: ProviderFieldMap {
                 license_number: &["license_number"],
                 full_name: &[],

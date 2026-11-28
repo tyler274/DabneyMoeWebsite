@@ -119,7 +119,9 @@ static MANIFESTS: &[StateLicensingManifest] = &[
                     submit_field_value: "Get Roster",
                     type_filter_column: Some("LICENSE TYPE"),
                     allowed_types: &["MD", "DO", "PA"],
-                    verification_url_template: None,
+                    verification_url_template: Some(
+                        "https://dashboard.albme.gov/Verification/search.aspx",
+                    ),
                     fields: ProviderFieldMap {
                         license_number: &["LICENSE NUMBER"],
                         full_name: &[],

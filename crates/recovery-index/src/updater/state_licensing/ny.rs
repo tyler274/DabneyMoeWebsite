@@ -224,7 +224,9 @@ static NY_SYSTEMS: &[StateBoardDescriptor] = &[
             where_clause: Some("licensetype in('MD','DO','PA')"),
             page_size: 1000,
             max_records: 25_000,
-            verification_url_template: None,
+            verification_url_template: Some(
+                "https://apps.health.ny.gov/pubdoh/professionals/doctors/conduct/factions/Home.action",
+            ),
             fields: ProviderFieldMap {
                 license_number: &["licensenum"],
                 full_name: &[],
