@@ -142,11 +142,12 @@ pub async fn fetch_cached_text(
 
         if !(200..300).contains(&status) {
             let retryable = matches!(status, 429 | 500 | 502 | 503 | 504);
-            last_err = Some(StateLicenseError::HttpStatus {
+            let err = StateLicenseError::HttpStatus {
                 url: url.to_string(),
                 status,
-            });
+            };
             if retryable && attempt + 1 < MAX_ATTEMPTS {
+                last_err = Some(err);
                 continue;
             }
             if retryable {
@@ -156,7 +157,7 @@ pub async fn fetch_cached_text(
                     }
                 }
             }
-            return Err(last_err.expect("last_err set"));
+            return Err(err);
         }
 
         let _ = cache.put(
@@ -1849,12 +1850,7 @@ fn parse_combined_us_address(
 }
 
 fn split_trailing_zip(s: &str) -> (&str, Option<String>) {
-    let bytes = s.as_bytes();
-    let mut end = bytes.len();
-    while end > 0 && bytes[end - 1].is_ascii_whitespace() {
-        end -= 1;
-    }
-    let slice = &s[..end];
+    let slice = s.trim_end();
     // Match optional "-1234" suffix first using UTF-8-safe `.get(...)`.
     let base = if let Some(tail) = slice
         .len()
@@ -2881,6 +2877,30 @@ SNF-200,Oakwood Nursing Home,Skilled Nursing Facility,Active,200 Oak Ave,Phoenix
         assert_eq!(
             lookup_json_str(&map, &["SITEMAPPINGID"]).as_deref(),
             Some("1100")
+        );
+    }
+
+    #[test]
+    fn parse_combined_us_address_handles_non_ascii_utf8_without_panicking() {
+        assert_eq!(
+            parse_combined_us_address("100 Café Ave", "OR"),
+            (None, None, None)
+        );
+        assert_eq!(
+            parse_combined_us_address("100 Café Ave, 78701", "TX"),
+            (
+                Some("100 Café Ave".to_string()),
+                None,
+                Some("78701".to_string())
+            )
+        );
+        assert_eq!(
+            parse_combined_us_address("100 Café Ave, Austin, Texas 78701-1234", "TX"),
+            (
+                Some("100 Café Ave".to_string()),
+                Some("Austin".to_string()),
+                Some("78701".to_string()),
+            )
         );
     }
 }

@@ -1265,7 +1265,7 @@ const OK_SYSTEMS: &[StateBoardDescriptor] = &[
         generic_endpoint: Some(GenericEndpointSpec::ArcGisFacility {
             agency: "FEMA Region 6 / Oklahoma OSDH",
             layer_query_url: "https://services.arcgis.com/XG15cJAlne2vxtgt/arcgis/rest/services/Region_6_Hospitals_HIFLD/FeatureServer/0/query",
-            where_clause: "STATE = 'OK' AND STATUS = 'OPEN'",
+            where_clause: "STATE = 'OK' AND STATUS = 'OPEN' AND TYPE IN ('PSYCHIATRIC','GENERAL ACUTE CARE','CRITICAL ACCESS','CHILDREN','MILITARY')",
             page_size: 1000,
             max_records: 5_000,
             verification_url_template: None,
