@@ -5,7 +5,7 @@
 
 // The worker module sits beside the page's index.html. The export script
 // stamps this address with a cache-busting version.
-const WORKER_URL = "./worker.js?v=102566b7e50d";
+const WORKER_URL = "./worker.js?v=8f100727d552";
 
 function unaddressed(reason) {
   return JSON.stringify({ kind: "unaddressed", reason: String(reason) });
