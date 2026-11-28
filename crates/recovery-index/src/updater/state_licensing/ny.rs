@@ -30,8 +30,8 @@ use crate::updater::cache::{CacheMode, DiskCache};
 use super::generic::{detect_captcha_or_block, execute_generic_endpoint, import_local_file};
 use super::types::{
     FacilityFieldMap, FacilityLicenseRecord, GenericEndpointSpec, LicensingAccessMode,
-    LicensingDatasetFormat, LicensingScope, StateAdapterOutcome, StateBoardDescriptor,
-    StateLicenseError, StateLicensingManifest, StateSyncRequest,
+    LicensingDatasetFormat, LicensingScope, ProviderFieldMap, StateAdapterOutcome,
+    StateBoardDescriptor, StateLicenseError, StateLicensingManifest, StateSyncRequest,
 };
 
 const STATE_CODE: &str = "NY";
@@ -46,6 +46,13 @@ const OASAS_CACHE_KEY: &str = "ny-oasas-treatment:statewide-csv:v1";
 const OMH_SOCRATA_URL: &str = "https://data.ny.gov/resource/6nvr-tbv8.json";
 const DOH_FACILITIES_SOCRATA_URL: &str = "https://health.data.ny.gov/resource/vn5v-hh5r.json";
 const DOH_CERTIFICATIONS_SOCRATA_URL: &str = "https://health.data.ny.gov/resource/2g9y-7kqm.json";
+const DOH_OPMC_SOCRATA_URL: &str = "https://health.data.ny.gov/resource/ebmi-8ctw.json";
+
+const OPMC_LICENSES: &[StaffLicense] = &[
+    StaffLicense::MdPhysician,
+    StaffLicense::DoPhysician,
+    StaffLicense::Pa,
+];
 
 const NYSED_OP_LICENSES: &[StaffLicense] = &[
     StaffLicense::MdPsychiatrist,
@@ -200,6 +207,41 @@ static NY_SYSTEMS: &[StateBoardDescriptor] = &[
         notes: "Verified live Socrata SODA endpoint on health.data.ny.gov (2g9y-7kqm, 45,258 total rows; filtered to 151 certified Psychiatric and Chemical Dependence Detox/Rehab bed certifications with bed counts in measure_value).",
     },
     StateBoardDescriptor {
+        id: "ny-doh-opmc",
+        state: STATE_CODE,
+        agency_name: "NYS Department of Health Office of Professional Medical Conduct (OPMC)",
+        system_name: "Professional Medical Conduct Board Actions (health.data.ny.gov ebmi-8ctw)",
+        scope: LicensingScope::Provider,
+        access_mode: LicensingAccessMode::OpenDataApi,
+        format: LicensingDatasetFormat::SocrataJson,
+        portal_url: "https://health.data.ny.gov/Health/Professional-Medical-Conduct-Board-Actions-Beginni/ebmi-8ctw",
+        api_or_download_url: Some(DOH_OPMC_SOCRATA_URL),
+        covers_licenses: OPMC_LICENSES,
+        captcha_or_login_gated: false,
+        generic_endpoint: Some(GenericEndpointSpec::SocrataProvider {
+            board: "NYS DOH Office of Professional Medical Conduct",
+            endpoint_url: DOH_OPMC_SOCRATA_URL,
+            where_clause: Some("licensetype in('MD','DO','PA')"),
+            page_size: 1000,
+            max_records: 25_000,
+            verification_url_template: None,
+            fields: ProviderFieldMap {
+                license_number: &["licensenum"],
+                full_name: &[],
+                first_name: &["first_name"],
+                last_name: &["last_name"],
+                credential_or_type: &["licensetype"],
+                board_name: &[],
+                status: &["webaction"],
+                city: &[],
+                zip: &[],
+                expires_on: &[],
+                disciplinary_flag: &["webaction"],
+            },
+        }),
+        notes: "Verified live Socrata dataset ebmi-8ctw on health.data.ny.gov (~9,114 official OPMC board disciplinary actions with explicit MD, DO, and PA license types).",
+    },
+    StateBoardDescriptor {
         id: "ny-nysed-op",
         state: STATE_CODE,
         agency_name: "NYS Education Department Office of the Professions (NYSED OP)",
@@ -307,6 +349,11 @@ pub async fn sync(
                             if rec.status == LicenseStatus::Unknown {
                                 rec.status = LicenseStatus::Active;
                             }
+                        }
+                    }
+                    if sys.id == "ny-doh-opmc" {
+                        for rec in &mut part.provider_records {
+                            rec.disciplinary_flag = true;
                         }
                     }
                     combined.merge(part);
@@ -637,12 +684,21 @@ mod tests {
         assert_eq!(m.state, "NY");
         assert_eq!(m.state_name, "New York");
         assert!(!m.separate_osteopathic_board);
-        assert_eq!(m.systems.len(), 6);
+        assert_eq!(m.systems.len(), 7);
 
         for sys in m.systems {
             assert_eq!(sys.state, "NY");
             assert!(sys.portal_url.starts_with("https://"));
         }
+
+        let opmc = m
+            .systems
+            .iter()
+            .find(|s| s.id == "ny-doh-opmc")
+            .expect("ny-doh-opmc present");
+        assert!(!opmc.captcha_or_login_gated);
+        assert_eq!(opmc.access_mode, LicensingAccessMode::OpenDataApi);
+        assert!(opmc.generic_endpoint.is_some());
 
         let nysed = m
             .systems

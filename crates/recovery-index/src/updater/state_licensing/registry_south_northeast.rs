@@ -104,16 +104,37 @@ static MANIFESTS: &[StateLicensingManifest] = &[
                 id: "al-albme-providers",
                 state: "AL",
                 agency_name: "Alabama Board of Medical Examiners (ALBME)",
-                system_name: "ALBME Licensee Verification Search",
+                system_name: "ALBME Daily Active License Roster (MD, DO, PA CSV)",
                 scope: LicensingScope::Provider,
-                access_mode: LicensingAccessMode::PortalLookupOnly,
-                format: LicensingDatasetFormat::PortalWebOnly,
-                portal_url: "https://dashboard.albme.gov/verification/search.aspx",
-                api_or_download_url: None,
+                access_mode: LicensingAccessMode::OpenDataApi,
+                format: LicensingDatasetFormat::CsvUrl,
+                portal_url: "https://dashboard.albme.gov/Verification/search.aspx",
+                api_or_download_url: Some("https://dashboard.albme.gov/Verification/roster.aspx"),
                 covers_licenses: PHYSICIAN_COMPOSITE_LICENSES,
-                captcha_or_login_gated: true,
-                generic_endpoint: None,
-                notes: "Composite medical board regulating both MDs and DOs plus PAs; interactive verification portal.",
+                captcha_or_login_gated: false,
+                generic_endpoint: Some(GenericEndpointSpec::FormPostCsvProvider {
+                    board: "Alabama Board of Medical Examiners",
+                    form_url: "https://dashboard.albme.gov/Verification/roster.aspx",
+                    submit_field_name: "ctl00$Content$btnSubmit",
+                    submit_field_value: "Get Roster",
+                    type_filter_column: Some("LICENSE TYPE"),
+                    allowed_types: &["MD", "DO", "PA"],
+                    verification_url_template: None,
+                    fields: ProviderFieldMap {
+                        license_number: &["LICENSE NUMBER"],
+                        full_name: &[],
+                        first_name: &["FIRST NAME"],
+                        last_name: &["LAST NAME"],
+                        credential_or_type: &["LICENSE TYPE", "SPECIALTY/TYPE OF PRACTICE"],
+                        board_name: &[],
+                        status: &["LICENSE STATUS"],
+                        city: &[],
+                        zip: &[],
+                        expires_on: &["EXPIRATION DATE"],
+                        disciplinary_flag: &["PUBLIC ACTIONS?"],
+                    },
+                }),
+                notes: "Verified live daily active CSV roster from ALBME (dashboard.albme.gov/Verification/roster.aspx, ~27,900 active MD, DO, and PA licenses with explicit MD vs DO vs PA LICENSE TYPE and specialty).",
             },
         ],
     },
@@ -2137,6 +2158,9 @@ mod tests {
                         GenericEndpointSpec::CsvFacility { csv_url, .. }
                         | GenericEndpointSpec::CsvProvider { csv_url, .. } => {
                             assert!(csv_url.starts_with("https://"));
+                        }
+                        GenericEndpointSpec::FormPostCsvProvider { form_url, .. } => {
+                            assert!(form_url.starts_with("https://"));
                         }
                     }
                 }

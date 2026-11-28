@@ -181,6 +181,185 @@ pub async fn fetch_cached_text(
     }))
 }
 
+/// Fetches a public CSV roster exposed via an unauthenticated HTML form POST (such as ASP.NET
+/// WebForms roster downloads), caching the resulting CSV in [`DiskCache`] for 14 days.
+///
+/// Fails closed with [`StateLicenseError::CaptchaBlocked`] if either the GET form page or the
+/// POST response contains a CAPTCHA or anti-bot challenge.
+async fn fetch_form_post_csv(
+    client: &reqwest::Client,
+    cache: &DiskCache,
+    form_url: &str,
+    submit_field_name: &str,
+    submit_field_value: &str,
+) -> Result<(String, bool), StateLicenseError> {
+    let cache_key = format!("form-post:{form_url}:{submit_field_name}={submit_field_value}");
+    if let Some(hit) = cache.get::<String>(
+        STATE_LICENSING_CACHE_NAMESPACE,
+        &cache_key,
+        STATE_LICENSING_TTL,
+    ) {
+        if detect_captcha_or_block(200, &hit.value) {
+            return Err(StateLicenseError::CaptchaBlocked {
+                url: form_url.to_string(),
+            });
+        }
+        return Ok((hit.value, true));
+    }
+
+    if cache.mode() == CacheMode::Offline {
+        return Err(StateLicenseError::InvalidConfig(format!(
+            "offline mode: no cached state licensing response for {form_url}"
+        )));
+    }
+
+    let get_resp = client
+        .get(form_url)
+        .send()
+        .await
+        .map_err(|source| StateLicenseError::Http {
+            url: form_url.to_string(),
+            source,
+        })?;
+    let get_status = get_resp.status().as_u16();
+    let cookie_header: String = get_resp
+        .headers()
+        .get_all(reqwest::header::SET_COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .filter_map(|raw| raw.split(';').next())
+        .map(str::trim)
+        .filter(|pair| !pair.is_empty())
+        .collect::<Vec<_>>()
+        .join("; ");
+    let html = get_resp
+        .text()
+        .await
+        .map_err(|source| StateLicenseError::Http {
+            url: form_url.to_string(),
+            source,
+        })?;
+    if detect_captcha_or_block(get_status, &html) {
+        return Err(StateLicenseError::CaptchaBlocked {
+            url: form_url.to_string(),
+        });
+    }
+    if !(200..300).contains(&get_status) {
+        return Err(StateLicenseError::HttpStatus {
+            url: form_url.to_string(),
+            status: get_status,
+        });
+    }
+
+    let mut form_fields = extract_html_hidden_inputs(&html);
+    form_fields.push((
+        submit_field_name.to_string(),
+        submit_field_value.to_string(),
+    ));
+
+    let encoded_body = url::form_urlencoded::Serializer::new(String::new())
+        .extend_pairs(form_fields.iter().map(|(k, v)| (k.as_str(), v.as_str())))
+        .finish();
+    let mut post_req = client
+        .post(form_url)
+        .header(
+            reqwest::header::CONTENT_TYPE,
+            "application/x-www-form-urlencoded",
+        )
+        .body(encoded_body);
+    if !cookie_header.is_empty() {
+        post_req = post_req.header(reqwest::header::COOKIE, cookie_header);
+    }
+    let post_resp = post_req
+        .send()
+        .await
+        .map_err(|source| StateLicenseError::Http {
+            url: form_url.to_string(),
+            source,
+        })?;
+    let post_status = post_resp.status().as_u16();
+    let csv_body = post_resp
+        .text()
+        .await
+        .map_err(|source| StateLicenseError::Http {
+            url: form_url.to_string(),
+            source,
+        })?;
+    if detect_captcha_or_block(post_status, &csv_body) {
+        return Err(StateLicenseError::CaptchaBlocked {
+            url: form_url.to_string(),
+        });
+    }
+    if !(200..300).contains(&post_status) {
+        return Err(StateLicenseError::HttpStatus {
+            url: form_url.to_string(),
+            status: post_status,
+        });
+    }
+
+    let _ = cache.put(
+        STATE_LICENSING_CACHE_NAMESPACE,
+        &cache_key,
+        &csv_body,
+        None,
+        None,
+    );
+    Ok((csv_body, false))
+}
+
+/// Extracts `(name, value)` pairs from `<input type="hidden" ...>` elements in an HTML form
+/// (e.g. ASP.NET `__VIEWSTATE`, `__VIEWSTATEGENERATOR`, `__EVENTVALIDATION`).
+fn extract_html_hidden_inputs(html: &str) -> Vec<(String, String)> {
+    let mut fields = Vec::new();
+    let lower = html.to_ascii_lowercase();
+    let mut cursor = 0usize;
+    while let Some(rel_start) = lower[cursor..].find("<input") {
+        let start = cursor + rel_start;
+        let Some(rel_end) = html[start..].find('>') else {
+            break;
+        };
+        let tag = &html[start..=start + rel_end];
+        cursor = start + rel_end + 1;
+
+        let is_hidden =
+            html_attr_value(tag, "type").is_some_and(|t| t.eq_ignore_ascii_case("hidden"));
+        if !is_hidden {
+            continue;
+        }
+        if let Some(name) = html_attr_value(tag, "name") {
+            let value = html_attr_value(tag, "value").unwrap_or_default();
+            fields.push((name, value));
+        }
+    }
+    fields
+}
+
+fn html_attr_value(tag: &str, attr_name: &str) -> Option<String> {
+    let lower = tag.to_ascii_lowercase();
+    let needle = format!("{attr_name}=");
+    let mut search_from = 0usize;
+    while let Some(rel) = lower[search_from..].find(&needle) {
+        let idx = search_from + rel;
+        let prev_ok = idx == 0 || lower.as_bytes()[idx - 1].is_ascii_whitespace();
+        search_from = idx + needle.len();
+        if !prev_ok {
+            continue;
+        }
+        let rest = tag[search_from..].trim_start();
+        let quote = rest.as_bytes().first().copied()?;
+        if quote == b'"' || quote == b'\'' {
+            let inner = &rest[1..];
+            let end = inner.find(quote as char)?;
+            return Some(inner[..end].to_string());
+        }
+        let end = rest
+            .find(|c: char| c.is_ascii_whitespace() || c == '>' || c == '/')
+            .unwrap_or(rest.len());
+        return Some(rest[..end].to_string());
+    }
+    None
+}
+
 /// Detects CAPTCHA, Turnstile, hCaptcha, reCAPTCHA, Incapsula, PerimeterX, or similar
 /// anti-bot HTML challenge pages so adapters fail closed instead of parsing error HTML.
 pub fn detect_captcha_or_block(status: u16, body: &str) -> bool {
@@ -553,6 +732,40 @@ pub async fn execute_generic_endpoint(
                 &body,
                 &state_upper,
                 board,
+                None,
+                &[],
+                *verification_url_template,
+                fields,
+                system_id,
+            )?;
+            outcome.provider_records.extend(records);
+        }
+        GenericEndpointSpec::FormPostCsvProvider {
+            board,
+            form_url,
+            submit_field_name,
+            submit_field_value,
+            type_filter_column,
+            allowed_types,
+            verification_url_template,
+            fields,
+        } => {
+            let (body, from_cache) = fetch_form_post_csv(
+                client,
+                cache,
+                form_url,
+                submit_field_name,
+                submit_field_value,
+            )
+            .await?;
+            record_fetch_stat(&mut outcome, from_cache);
+
+            let records = parse_csv_providers(
+                &body,
+                &state_upper,
+                board,
+                *type_filter_column,
+                allowed_types,
                 *verification_url_template,
                 fields,
                 system_id,
@@ -680,6 +893,8 @@ pub fn import_local_file(
                     &state_upper,
                     agency_or_board,
                     None,
+                    &[],
+                    None,
                     &DEFAULT_PROVIDER_FIELDS,
                     &source_label,
                 )?;
@@ -715,6 +930,8 @@ pub fn import_local_file(
                         &raw,
                         &state_upper,
                         agency_or_board,
+                        None,
+                        &[],
                         None,
                         &DEFAULT_PROVIDER_FIELDS,
                         &source_label,
@@ -808,13 +1025,17 @@ pub fn classify_state_provider_license(
     // associates/interns such as ASW, AMFT, APCC, and Associate Clinical Social Workers).
     let is_prelicensed_associate = has_tok("ASW")
         || has_tok("AMFT")
+        || has_tok("MFTA")
         || has_tok("APCC")
         || has_tok("ACSW")
         || has_tok("LPC-A")
         || has_tok("LPCA")
+        || has_tok("LPA")
         || cred_lower.contains("associate ")
+        || cred_lower.contains("provisional associate")
         || cred_lower.contains("intern")
         || cred_lower.contains("trainee")
+        || cred_lower.contains("candidate")
         || cred_lower.contains("resident in counseling");
 
     if !is_prelicensed_associate {
@@ -1288,7 +1509,9 @@ fn parse_csv_facilities(
             licensed_beds: header_idx
                 .get_str(&row, fields.licensed_beds)
                 .and_then(|v| parse_u32_loose(&v)),
-            expires_on: header_idx.get_str(&row, fields.expires_on),
+            expires_on: header_idx
+                .get_str(&row, fields.expires_on)
+                .and_then(|v| normalize_expires_on(&v)),
             disciplinary_actions: None,
             inspection_count: None,
             verification_url,
@@ -1297,10 +1520,13 @@ fn parse_csv_facilities(
     Ok(out)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn parse_csv_providers(
     body: &str,
     state: &str,
     default_board: &str,
+    type_filter_column: Option<&str>,
+    allowed_types: &[&str],
     verification_url_template: Option<&str>,
     fields: &ProviderFieldMap,
     source_label: &str,
@@ -1326,6 +1552,17 @@ fn parse_csv_providers(
             source_label: source_label.to_string(),
             source,
         })?;
+        if let Some(col) = type_filter_column {
+            if !allowed_types.is_empty() {
+                let raw_type = header_idx.get_str(&row, &[col]).unwrap_or_default();
+                if !allowed_types
+                    .iter()
+                    .any(|allowed| raw_type.eq_ignore_ascii_case(allowed))
+                {
+                    continue;
+                }
+            }
+        }
         let license_number = header_idx
             .get_str(&row, fields.license_number)
             .unwrap_or_default();
@@ -1366,7 +1603,9 @@ fn parse_csv_providers(
             zip: header_idx
                 .get_str(&row, fields.zip)
                 .and_then(|z| normalize_zip_opt(&z)),
-            expires_on: header_idx.get_str(&row, fields.expires_on),
+            expires_on: header_idx
+                .get_str(&row, fields.expires_on)
+                .and_then(|v| normalize_expires_on(&v)),
             disciplinary_flag,
             verification_url,
         });
@@ -1442,7 +1681,7 @@ fn facility_from_json_map(
         zip,
         phone: lookup_json_str(map, fields.phone),
         licensed_beds: lookup_json_u32(map, fields.licensed_beds),
-        expires_on: lookup_json_str(map, fields.expires_on),
+        expires_on: lookup_json_str(map, fields.expires_on).and_then(|v| normalize_expires_on(&v)),
         disciplinary_actions: None,
         inspection_count: None,
         verification_url,
@@ -1487,7 +1726,7 @@ fn provider_from_json_map(
         status: LicenseStatus::parse_loose(&status_raw),
         city: lookup_json_str(map, fields.city),
         zip: lookup_json_str(map, fields.zip).and_then(|z| normalize_zip_opt(&z)),
-        expires_on: lookup_json_str(map, fields.expires_on),
+        expires_on: lookup_json_str(map, fields.expires_on).and_then(|v| normalize_expires_on(&v)),
         disciplinary_flag,
         verification_url,
     })
@@ -1769,7 +2008,11 @@ fn parse_combined_us_address(
 
     // 0. Strip optional trailing country suffix (e.g. WA DOH HELMS "... Washington 98370-6664 United States").
     for country in ["united states of america", "united states", "u.s.a.", "usa"] {
-        if let Some(tail) = trimmed.get(trimmed.len().saturating_sub(country.len())..) {
+        if let Some(tail) = trimmed
+            .len()
+            .checked_sub(country.len())
+            .and_then(|start| trimmed.get(start..))
+        {
             if tail.eq_ignore_ascii_case(country) {
                 let prefix = &trimmed[..trimmed.len() - country.len()];
                 if prefix
@@ -2035,7 +2278,36 @@ fn parse_disciplinary_str(raw: &str) -> bool {
         || s.contains("revok")
         || s.contains("suspend")
         || s.contains("probat")
+        || s.contains("censure")
+        || s.contains("reprimand")
+        || s.contains("surrender")
+        || s.contains("annul")
+        || s.contains("restrict")
         || s.parse::<u32>().is_ok_and(|n| n > 0)
+}
+
+/// Normalizes Unix epoch-millisecond timestamps emitted by ArcGIS `esriFieldTypeDate` fields
+/// (e.g. `"1790751600000"` -> `"2026-09-30"`) into ISO `"YYYY-MM-DD"`, while leaving
+/// already-formatted date strings (`"2026-09-30"`, `"09/30/2026"`, `"20280430"`) untouched.
+fn normalize_expires_on(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let digits = trimmed.strip_prefix('-').unwrap_or(trimmed);
+    if (12..=14).contains(&digits.len()) && digits.bytes().all(|b| b.is_ascii_digit()) {
+        // Reasonable Unix epoch-millis range: 1900-01-01 to 2100-01-01 UTC.
+        const MIN_EPOCH_MS: i64 = -2_208_988_800_000;
+        const MAX_EPOCH_MS: i64 = 4_102_444_800_000;
+        if let Ok(ms) = trimmed.parse::<i64>() {
+            if (MIN_EPOCH_MS..=MAX_EPOCH_MS).contains(&ms) {
+                if let Some(dt) = chrono::DateTime::from_timestamp_millis(ms) {
+                    return Some(dt.format("%Y-%m-%d").to_string());
+                }
+            }
+        }
+    }
+    Some(trimmed.to_string())
 }
 
 fn parse_u32_loose(raw: &str) -> Option<u32> {
@@ -2902,5 +3174,228 @@ SNF-200,Oakwood Nursing Home,Skilled Nursing Facility,Active,200 Oak Ave,Phoenix
                 Some("78701".to_string()),
             )
         );
+    }
+
+    #[test]
+    fn normalize_expires_on_converts_arcgis_epoch_millis_and_preserves_dates() {
+        assert_eq!(
+            normalize_expires_on("1790751600000").as_deref(),
+            Some("2026-09-30")
+        );
+        assert_eq!(
+            normalize_expires_on("1824940800000").as_deref(),
+            Some("2027-10-31")
+        );
+        // Pre-1970 negative epoch milliseconds (1969-12-31 UTC).
+        assert_eq!(
+            normalize_expires_on("-864000000000").as_deref(),
+            Some("1942-08-16")
+        );
+        // Already-formatted dates stay untouched.
+        assert_eq!(
+            normalize_expires_on("2026-09-30").as_deref(),
+            Some("2026-09-30")
+        );
+        assert_eq!(
+            normalize_expires_on("09/30/2026").as_deref(),
+            Some("09/30/2026")
+        );
+        assert_eq!(
+            normalize_expires_on("20280430").as_deref(),
+            Some("20280430")
+        );
+        // Out-of-range numeric strings are left untouched.
+        assert_eq!(
+            normalize_expires_on("99999999999999").as_deref(),
+            Some("99999999999999")
+        );
+        assert_eq!(normalize_expires_on("   "), None);
+    }
+
+    #[test]
+    fn wave5_provider_boards_strictly_separate_credentials_and_associates() {
+        // AL ALBME: composite board with explicit MD vs DO vs PA and specialty.
+        assert_eq!(
+            classify_state_provider_license(
+                "Alabama Board of Medical Examiners",
+                "MD - PSYCHIATRY"
+            ),
+            Some(StaffLicense::MdPsychiatrist)
+        );
+        assert_eq!(
+            classify_state_provider_license(
+                "Alabama Board of Medical Examiners",
+                "DO - PSYCHIATRY"
+            ),
+            Some(StaffLicense::DoPsychiatrist)
+        );
+        assert_eq!(
+            classify_state_provider_license(
+                "Alabama Board of Medical Examiners",
+                "MD - INTERNAL MEDICINE"
+            ),
+            Some(StaffLicense::MdPhysician)
+        );
+        assert_eq!(
+            classify_state_provider_license(
+                "Alabama Board of Medical Examiners",
+                "DO - FAMILY PRACTICE"
+            ),
+            Some(StaffLicense::DoPhysician)
+        );
+        assert_eq!(
+            classify_state_provider_license(
+                "Alabama Board of Medical Examiners",
+                "PA - PSYCHIATRY"
+            ),
+            Some(StaffLicense::Pa)
+        );
+
+        // TX BHEC: independent therapists vs pre-licensed associates and non-degree psychologists.
+        assert_eq!(
+            classify_state_provider_license(
+                "Texas Behavioral Health Executive Council - LPC",
+                "LPC"
+            ),
+            Some(StaffLicense::LpcLmhc)
+        );
+        assert_eq!(
+            classify_state_provider_license(
+                "Texas Behavioral Health Executive Council - LPC",
+                "LPCA"
+            ),
+            None
+        );
+        assert_eq!(
+            classify_state_provider_license(
+                "Texas Behavioral Health Executive Council - Social Work",
+                "LCSW"
+            ),
+            Some(StaffLicense::Lcsw)
+        );
+        assert_eq!(
+            classify_state_provider_license(
+                "Texas Behavioral Health Executive Council - Social Work",
+                "LMSW"
+            ),
+            None
+        );
+        assert_eq!(
+            classify_state_provider_license(
+                "Texas Behavioral Health Executive Council - MFT",
+                "MFT"
+            ),
+            Some(StaffLicense::Lmft)
+        );
+        assert_eq!(
+            classify_state_provider_license(
+                "Texas Behavioral Health Executive Council - MFT",
+                "MFTA"
+            ),
+            None
+        );
+        assert_eq!(
+            classify_state_provider_license(
+                "Texas Behavioral Health Executive Council - Psychology",
+                "LIC"
+            ),
+            None
+        );
+        assert_eq!(
+            classify_state_provider_license(
+                "Texas Behavioral Health Executive Council - Psychology",
+                "LPA"
+            ),
+            None
+        );
+
+        // TX BON APRN: Psychiatric/Mental health NP -> Pmhnp; other NP -> Np.
+        assert_eq!(
+            classify_state_provider_license(
+                "Texas Board of Nursing",
+                "NURSE PRACTITIONER - Psychiatric/Mental health"
+            ),
+            Some(StaffLicense::Pmhnp)
+        );
+        assert_eq!(
+            classify_state_provider_license(
+                "Texas Board of Nursing",
+                "NURSE PRACTITIONER - Family/Individual across the Lifespan"
+            ),
+            Some(StaffLicense::Np)
+        );
+
+        // NY DOH OPMC: explicit MD, DO, PA; Specialist Assistant (SA) stays None.
+        assert_eq!(
+            classify_state_provider_license("NYS DOH Office of Professional Medical Conduct", "MD"),
+            Some(StaffLicense::MdPhysician)
+        );
+        assert_eq!(
+            classify_state_provider_license("NYS DOH Office of Professional Medical Conduct", "DO"),
+            Some(StaffLicense::DoPhysician)
+        );
+        assert_eq!(
+            classify_state_provider_license("NYS DOH Office of Professional Medical Conduct", "PA"),
+            Some(StaffLicense::Pa)
+        );
+        assert_eq!(
+            classify_state_provider_license("NYS DOH Office of Professional Medical Conduct", "SA"),
+            None
+        );
+    }
+
+    #[test]
+    fn extract_html_hidden_inputs_and_csv_type_filter() {
+        let html = r#"<form method="post">
+            <input type="hidden" name="__VIEWSTATE" id="__VIEWSTATE" value="abc123==" />
+            <input name="__EVENTVALIDATION" type='hidden' value="xyz789" />
+            <input type="submit" name="ctl00$Content$btnSubmit" value="Get Roster" />
+        </form>"#;
+        let hidden = extract_html_hidden_inputs(html);
+        assert_eq!(
+            hidden,
+            vec![
+                ("__VIEWSTATE".to_string(), "abc123==".to_string()),
+                ("__EVENTVALIDATION".to_string(), "xyz789".to_string()),
+            ]
+        );
+
+        let csv_body = concat!(
+            "LAST NAME,FIRST NAME,LICENSE TYPE,LICENSE STATUS,LICENSE NUMBER,EXPIRATION DATE,PUBLIC ACTIONS?,SPECIALTY/TYPE OF PRACTICE\n",
+            "DOE,JANE,MD,ACTIVE,10001,12/31/2026,NO,PSYCHIATRY\n",
+            "SMITH,ALEX,ACSC,ACTIVE,20002,12/31/2026,NO,\n",
+            "PATEL,DEV,DO,ACTIVE,30003,12/31/2026,YES,INTERNAL MEDICINE\n",
+            "KIM,SAM,PA,ACTIVE,40004,12/31/2026,NO,\n"
+        );
+        let fields = ProviderFieldMap {
+            license_number: &["LICENSE NUMBER"],
+            full_name: &[],
+            first_name: &["FIRST NAME"],
+            last_name: &["LAST NAME"],
+            credential_or_type: &["LICENSE TYPE", "SPECIALTY/TYPE OF PRACTICE"],
+            board_name: &[],
+            status: &["LICENSE STATUS"],
+            city: &[],
+            zip: &[],
+            expires_on: &["EXPIRATION DATE"],
+            disciplinary_flag: &["PUBLIC ACTIONS?"],
+        };
+        let recs = parse_csv_providers(
+            csv_body,
+            "AL",
+            "Alabama Board of Medical Examiners",
+            Some("LICENSE TYPE"),
+            &["MD", "DO", "PA"],
+            None,
+            &fields,
+            "al-albme-test",
+        )
+        .expect("csv parse");
+        assert_eq!(recs.len(), 3);
+        assert_eq!(recs[0].license, Some(StaffLicense::MdPsychiatrist));
+        assert!(!recs[0].disciplinary_flag);
+        assert_eq!(recs[1].license, Some(StaffLicense::DoPhysician));
+        assert!(recs[1].disciplinary_flag);
+        assert_eq!(recs[2].license, Some(StaffLicense::Pa));
     }
 }
