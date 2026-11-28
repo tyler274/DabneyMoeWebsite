@@ -9,7 +9,7 @@ self.onmessage = (event) => {
 };
 
 // The export script stamps this import with a cache-busting version.
-import("./ancestry-worker.js?v=8f100727d552")
+import("./ancestry-worker.js?v=b339a924a095")
   .then((glue) => glue.default())
   .catch((error) => {
     self.postMessage(
