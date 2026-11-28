@@ -167,6 +167,19 @@ pub enum GenericEndpointSpec {
         verification_url_template: Option<&'static str>,
         fields: ProviderFieldMap,
     },
+    /// Unauthenticated HTML form POST (e.g. ASP.NET WebForms roster download) returning a CSV
+    /// of individual clinical practitioners. Fails closed on CAPTCHA/anti-bot challenges.
+    FormPostCsvProvider {
+        board: &'static str,
+        form_url: &'static str,
+        submit_field_name: &'static str,
+        submit_field_value: &'static str,
+        /// Optional column name + exact case-insensitive allowlist to filter clinical rows.
+        type_filter_column: Option<&'static str>,
+        allowed_types: &'static [&'static str],
+        verification_url_template: Option<&'static str>,
+        fields: ProviderFieldMap,
+    },
 }
 
 /// Metadata describing one official state facility or provider licensing system.
