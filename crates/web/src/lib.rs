@@ -8,8 +8,6 @@
 #[cfg(feature = "ssr")]
 pub mod clinical_proxy;
 #[cfg(feature = "ssr")]
-pub mod community_activity;
-#[cfg(feature = "ssr")]
 pub mod ehr_roi_api;
 
 #[cfg(feature = "hydrate")]
@@ -413,86 +411,69 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn creators_is_server_rendered_with_safe_metadata_and_linked_from_home() {
+    async fn removed_community_pages_return_404_without_home_links() {
         use leptos::prelude::LeptosOptions;
         use leptos_axum::LeptosRoutes;
 
-        let options = LeptosOptions::builder().output_name("dabney").build();
+        let options = LeptosOptions::builder()
+            .output_name("dabney")
+            .site_root("target/nonexistent-removed-pages-root")
+            .build();
         let app = Router::new()
             .leptos_routes(&options, crate::test_route_list(), {
                 let options = options.clone();
                 move || ui::shell(options.clone())
             })
+            .fallback(leptos_axum::file_and_error_handler(ui::shell))
             .with_state(options);
 
-        for path in ["/creators", "/creators?source=footer", "/"] {
-            let response = app
-                .clone()
-                .oneshot(Request::builder().uri(path).body(Body::empty()).unwrap())
-                .await
-                .unwrap();
-            assert_eq!(response.status(), StatusCode::OK, "{path}");
-            let body = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
-            let html = String::from_utf8(body.to_vec()).unwrap();
-            let head = html.split("</head>").next().expect("document head");
-            let footer = html.split("<footer").nth(1).expect("shared footer");
-            assert!(footer.contains("href=\"/creators\""), "{path}");
-            assert!(footer.contains("Creators"), "{path}");
-
-            if path.starts_with("/creators") {
-                assert!(html.contains(">mnnaz05</h2>"));
-                assert!(html.contains("href=\"https://www.twitch.tv/mnnaz05\""));
-                assert_eq!(head.matches("<title>").count(), 1);
-                assert!(head.contains("<title>Creators | dabney.moe</title>"));
-                // Link serializes attributes in component-defined order, not
-                // source order. Check the same canonical tag without relying on order.
-                let canonicals: Vec<_> = head
-                    .split('<')
-                    .filter(|tag| tag.starts_with("link ") && tag.contains("rel=\"canonical\""))
-                    .collect();
-                assert_eq!(canonicals.len(), 1, "{path}: canonical link count");
-                assert!(canonicals[0].contains("href=\"https://dabney.moe/creators\""));
-                for tag in [
-                    "name=\"description\" content=\"mnnaz05 on Twitch.\"",
-                    "property=\"og:title\" content=\"Creators | dabney.moe\"",
-                    "property=\"og:description\" content=\"mnnaz05 on Twitch.\"",
-                    "property=\"og:url\" content=\"https://dabney.moe/creators\"",
-                    "name=\"twitter:card\" content=\"summary\"",
-                    "name=\"twitter:title\" content=\"Creators | dabney.moe\"",
-                    "name=\"twitter:description\" content=\"mnnaz05 on Twitch.\"",
-                ] {
-                    assert!(head.contains(tag), "missing creator metadata: {tag}");
+        for path in [
+            "/creators",
+            "/creators/",
+            "/creators?source=footer",
+            "/community-activity",
+            "/community-activity/",
+            "/community-activity?source=footer",
+        ] {
+            for method in [Method::GET, Method::HEAD] {
+                let response = app
+                    .clone()
+                    .oneshot(
+                        Request::builder()
+                            .method(method.clone())
+                            .uri(path)
+                            .body(Body::empty())
+                            .unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                assert_eq!(response.status(), StatusCode::NOT_FOUND, "{method} {path}");
+                let body = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+                if method == Method::GET {
+                    let html = String::from_utf8(body.to_vec()).unwrap();
+                    assert!(html.contains("Page not found"), "{path}");
+                    assert!(!html.contains("mnnaz05"), "{path}");
+                    assert!(!html.contains("Creators | dabney.moe"), "{path}");
+                } else {
+                    assert!(body.is_empty(), "HEAD {path}");
                 }
-                for forbidden in [
-                    "Tyler",
-                    "tyler-dunes",
-                    "name=\"author\"",
-                    "og:image",
-                    "twitter:image",
-                ] {
-                    assert!(
-                        !head.contains(forbidden),
-                        "unexpected creator metadata: {forbidden}"
-                    );
-                }
-                for forbidden in [
-                    "signing",
-                    "signed",
-                    "announcement",
-                    "<iframe",
-                    "player.twitch.tv",
-                ] {
-                    assert!(
-                        !html.to_lowercase().contains(forbidden),
-                        "unexpected creator content: {forbidden}"
-                    );
-                }
-            } else {
-                assert!(head.contains("Tyler Port - Freelance Software Engineer"));
-                assert!(head.contains("https://dabney.moe/photos/tyler-dunes.jpg"));
-                assert!(!head.contains("mnnaz05"));
             }
         }
+
+        let response = app
+            .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+        let html = String::from_utf8(body.to_vec()).unwrap();
+        assert!(!html.contains("/creators"));
+        assert!(!html.contains("/community-activity"));
+        assert!(html.contains("href=\"/community-policy\""));
+        let head = html.split("</head>").next().expect("document head");
+        assert!(head.contains("Tyler Port - Freelance Software Engineer"));
+        assert!(head.contains("https://dabney.moe/photos/tyler-dunes.jpg"));
+        assert!(!head.contains("mnnaz05"));
     }
 
     #[tokio::test]
