@@ -1762,7 +1762,27 @@ fn parse_combined_us_address(
     expected_state: &str,
 ) -> (Option<String>, Option<String>, Option<String>) {
     let normalized = raw.replace('\u{00a0}', " ");
-    let trimmed = normalized.trim();
+    let mut trimmed = normalized.trim();
+    if trimmed.is_empty() {
+        return (None, None, None);
+    }
+
+    // 0. Strip optional trailing country suffix (e.g. WA DOH HELMS "... Washington 98370-6664 United States").
+    for country in ["united states of america", "united states", "u.s.a.", "usa"] {
+        if let Some(tail) = trimmed.get(trimmed.len().saturating_sub(country.len())..) {
+            if tail.eq_ignore_ascii_case(country) {
+                let prefix = &trimmed[..trimmed.len() - country.len()];
+                if prefix
+                    .chars()
+                    .next_back()
+                    .is_none_or(|c| !c.is_ascii_alphabetic())
+                {
+                    trimmed = prefix.trim_end_matches(|c: char| c.is_whitespace() || c == ',');
+                    break;
+                }
+            }
+        }
+    }
     if trimmed.is_empty() {
         return (None, None, None);
     }
@@ -1832,22 +1852,25 @@ fn parse_combined_us_address(
 fn split_trailing_zip(s: &str) -> (&str, Option<String>) {
     let slice = s.trim_end();
     // Match optional "-1234" suffix first using UTF-8-safe `.get(...)`.
-    let base = if slice.len() >= 10 {
-        match slice.get(slice.len() - 5..) {
-            Some(tail)
-                if tail.starts_with('-') && tail[1..].bytes().all(|b| b.is_ascii_digit()) =>
-            {
-                &slice[..slice.len() - 5]
-            }
-            _ => slice,
+    let base = if let Some(tail) = slice
+        .len()
+        .checked_sub(5)
+        .filter(|_| slice.len() >= 10)
+        .and_then(|start| slice.get(start..))
+    {
+        if tail.starts_with('-') && tail[1..].bytes().all(|b| b.is_ascii_digit()) {
+            &slice[..slice.len() - 5]
+        } else {
+            slice
         }
     } else {
         slice
     };
-    if base.len() < 5 {
-        return (s, None);
-    }
-    let Some(zip_cand) = base.get(base.len() - 5..) else {
+    let Some(zip_cand) = base
+        .len()
+        .checked_sub(5)
+        .and_then(|start| base.get(start..))
+    else {
         return (s, None);
     };
     if !zip_cand.bytes().all(|b| b.is_ascii_digit()) {
@@ -1864,8 +1887,12 @@ fn split_trailing_zip(s: &str) -> (&str, Option<String>) {
 
 fn strip_trailing_state<'a>(s: &'a str, expected_state: &str) -> &'a str {
     let trimmed = s.trim_end();
-    if expected_state.len() == 2 && trimmed.len() >= 2 {
-        if let Some(tail) = trimmed.get(trimmed.len() - 2..) {
+    if expected_state.len() == 2 {
+        if let Some(tail) = trimmed
+            .len()
+            .checked_sub(2)
+            .and_then(|start| trimmed.get(start..))
+        {
             if tail.eq_ignore_ascii_case(expected_state) {
                 let prefix = &trimmed[..trimmed.len() - 2];
                 if prefix
@@ -1879,17 +1906,19 @@ fn strip_trailing_state<'a>(s: &'a str, expected_state: &str) -> &'a str {
         }
     }
     if let Some(full_name) = state_full_name(expected_state) {
-        if trimmed.len() >= full_name.len() {
-            if let Some(tail) = trimmed.get(trimmed.len() - full_name.len()..) {
-                if tail.eq_ignore_ascii_case(full_name) {
-                    let prefix = &trimmed[..trimmed.len() - full_name.len()];
-                    if prefix
-                        .chars()
-                        .next_back()
-                        .is_none_or(|c| !c.is_ascii_alphabetic())
-                    {
-                        return prefix;
-                    }
+        if let Some(tail) = trimmed
+            .len()
+            .checked_sub(full_name.len())
+            .and_then(|start| trimmed.get(start..))
+        {
+            if tail.eq_ignore_ascii_case(full_name) {
+                let prefix = &trimmed[..trimmed.len() - full_name.len()];
+                if prefix
+                    .chars()
+                    .next_back()
+                    .is_none_or(|c| !c.is_ascii_alphabetic())
+                {
+                    return prefix;
                 }
             }
         }
@@ -1949,6 +1978,7 @@ fn state_full_name(code: &str) -> Option<&'static str> {
         "OK" => "Oklahoma",
         "OR" => "Oregon",
         "PA" => "Pennsylvania",
+        "PR" => "Puerto Rico",
         "RI" => "Rhode Island",
         "SC" => "South Carolina",
         "SD" => "South Dakota",
@@ -2710,6 +2740,24 @@ SNF-200,Oakwood Nursing Home,Skilled Nursing Facility,Active,200 Oak Ave,Phoenix
         );
         assert_eq!(city5.as_deref(), Some("Washington"));
         assert_eq!(zip5.as_deref(), Some("20020"));
+
+        let (st6, city6, zip6) = parse_combined_us_address(
+            "22180 Olympic College Way NW, Poulsbo, Washington 98370-6664 United States",
+            "WA",
+        );
+        assert_eq!(st6.as_deref(), Some("22180 Olympic College Way NW"));
+        assert_eq!(city6.as_deref(), Some("Poulsbo"));
+        assert_eq!(zip6.as_deref(), Some("98370"));
+
+        let (st7, city7, zip7) =
+            parse_combined_us_address("100 Café Ave, Bayamón, Puerto Rico 00959", "PR");
+        assert_eq!(st7.as_deref(), Some("100 Café Ave"));
+        assert_eq!(city7.as_deref(), Some("Bayamón"));
+        assert_eq!(zip7.as_deref(), Some("00959"));
+
+        // Non-ASCII UTF-8 addresses without ZIP must never panic on char boundaries.
+        let (st8, city8, zip8) = parse_combined_us_address("100 Café Ave", "PR");
+        assert_eq!((st8, city8, zip8), (None, None, None));
     }
 
     #[test]
