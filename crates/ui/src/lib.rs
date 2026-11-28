@@ -6,9 +6,6 @@
 //! - `hydrate` : browser hydration of the server-rendered HTML.
 //! - `csr`     : pure client-side rendering for the Tauri (Trunk) build.
 
-pub mod activity_snapshot;
-#[cfg(feature = "ssr")]
-pub mod activity_source;
 pub mod agent_chat;
 pub mod analytics;
 pub mod android_download;
@@ -16,10 +13,8 @@ pub mod chart_citations;
 pub mod clinical;
 pub mod commissions;
 pub mod commissions_data;
-pub mod community_activity;
 pub mod community_policy;
 pub mod consent;
-pub mod creators;
 pub mod dashboard_layout;
 pub mod data;
 pub mod health_bridge;
@@ -125,7 +120,7 @@ pub fn AppWithMode(mode: AppShellMode) -> impl IntoView {
 
         <Router>
             {(!is_demo_app).then(|| view! {
-                <PageMetadata />
+                <OwnerMetadata />
                 <AnalyticsRuntime />
             })}
             <main>
@@ -159,9 +154,7 @@ pub fn AppWithMode(mode: AppShellMode) -> impl IntoView {
                     />
                     <Route path=StaticSegment("mental-health") view=mental_health::MentalHealthPage />
                     <Route path=StaticSegment("ownership") view=ownership::OwnershipReportPage />
-                    <Route path=StaticSegment("creators") view=creators::CreatorsPage />
                     <Route path=StaticSegment("community-policy") view=CommunityPolicyPage />
-                    <Route path=StaticSegment("community-activity") view=community_activity::CommunityActivityPage ssr=leptos_router::SsrMode::Async />
                     <Route
                         path=(StaticSegment("tools"), StaticSegment("recovery"))
                         view=recovery_search::RecoveryToolPage
@@ -189,22 +182,6 @@ pub fn AppWithMode(mode: AppShellMode) -> impl IntoView {
                 </Routes>
             </main>
         </Router>
-    }
-}
-
-/// Keep the existing site defaults everywhere except the creator directory.
-/// Selecting one metadata owner avoids duplicate social tags and owner portraits
-/// leaking into creator previews, including after client-side navigation.
-#[component]
-fn PageMetadata() -> impl IntoView {
-    let location = use_location();
-    view! {
-        <Show
-            when=move || location.pathname.get().trim_end_matches('/') == "/creators"
-            fallback=OwnerMetadata
-        >
-            <creators::CreatorsMetadata />
-        </Show>
     }
 }
 

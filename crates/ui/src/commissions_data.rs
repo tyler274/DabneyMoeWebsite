@@ -51,39 +51,51 @@ pub const LAPIDARY_ITEMS: &[LapidaryItem] = &[
     },
 ];
 
-pub const ARTWORK_INTRO: &str = "Original vector illustrations and visual studies created by \
-Tyler Port for dabney.moe.";
+pub const ARTWORK_INTRO: &str = "Artwork commissioned from independent artists. Copyright remains \
+with the creators - these are pieces they made at my request.";
 
 pub const ARTWORK_ITEMS: &[GalleryItem] = &[
     GalleryItem {
-        src: "/dabney-elephant.svg",
-        alt: "Dabney.moe original emerald-green elephant vector emblem",
-        title: "Dabney.moe Elephant Emblem",
-        artist: "Tyler Port",
-        artist_url: "https://dabney.moe",
+        src: "/commissions/artwork/Jack-O_Kiron_fightstick.jpg",
+        alt: "Jack-O' Valentine fightstick artwork with in-game UI elements",
+        title: "Jack-O' Valentine - fightstick art",
+        artist: "Subakeye",
+        artist_url: "https://x.com/Subakeye/status/1408890470827184128/photo/1",
     },
     GalleryItem {
-        src: "/commissions/artwork/piece-01.svg",
-        alt: "Original geometric study with cyan circle, rectangle, and flowing wave on deep slate gradient",
-        title: "Geometric Study I — Cyan Wave",
-        artist: "Tyler Port",
-        artist_url: "https://dabney.moe",
-    },
-    GalleryItem {
-        src: "/commissions/artwork/piece-02.svg",
-        alt: "Original geometric study of layered cyan triangular peaks over a slate horizon",
-        title: "Geometric Study II — Slate Peaks",
-        artist: "Tyler Port",
-        artist_url: "https://dabney.moe",
-    },
-    GalleryItem {
-        src: "/commissions/artwork/piece-03.svg",
-        alt: "Original stylized minimalist mask portrait on a radial teal-to-slate backdrop",
-        title: "Geometric Study III — Minimalist Mask",
-        artist: "Tyler Port",
-        artist_url: "https://dabney.moe",
+        src: "/commissions/artwork/Angela.png",
+        alt: "Angela character portrait in a clinical office setting",
+        title: "Angela",
+        artist: "Hydowa",
+        artist_url: "https://vgen.co/Hydowa",
     },
 ];
+
+#[cfg(test)]
+mod artwork_tests {
+    use super::*;
+
+    #[test]
+    fn commissioned_artwork_preserves_original_artists_and_images() {
+        assert_eq!(ARTWORK_ITEMS.len(), 2);
+        assert_eq!(ARTWORK_ITEMS[0].artist, "Subakeye");
+        assert_eq!(ARTWORK_ITEMS[1].artist, "Hydowa");
+        assert_eq!(ARTWORK_ITEMS[1].artist_url, "https://vgen.co/Hydowa");
+        assert_eq!(ARTWORK_ITEMS[1].src, "/commissions/artwork/Angela.png");
+        assert!(ARTWORK_INTRO.contains("Copyright remains"));
+        for item in ARTWORK_ITEMS {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../public")
+                .join(item.src.trim_start_matches('/'));
+            let bytes = std::fs::read(&path).expect("commissioned artwork must ship with the site");
+            assert!(
+                bytes.starts_with(b"\x89PNG\r\n\x1a\n") || bytes.starts_with(b"\xff\xd8\xff"),
+                "{} must contain an image, not a Git LFS pointer",
+                path.display()
+            );
+        }
+    }
+}
 
 pub const EILI_YOUTUBE: &str = "https://www.youtube.com/@EiliYT";
 

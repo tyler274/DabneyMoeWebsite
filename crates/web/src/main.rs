@@ -72,9 +72,6 @@ async fn main() {
         &leptos_options.site_root,
     )
     .merge(site_routes)
-    .layer(axum::middleware::from_fn(
-        web::community_activity::privacy_headers,
-    ))
     .layer(SetRequestIdLayer::new(
         HeaderName::from_static("x-request-id"),
         MakeRequestUuid,
