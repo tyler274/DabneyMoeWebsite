@@ -44,6 +44,7 @@ class GlucoseAlertPlugin(private val activity: Activity) : Plugin(activity) {
         private const val NOTIFICATIONS_ALIAS = "notifications"
         private const val CHANNEL_STANDARD = "dabney_glucose_alerts"
         private const val CHANNEL_URGENT = "dabney_glucose_urgent"
+        private const val CHANNEL_REMINDERS = "dabney_care_reminders"
         private const val DEFAULT_TAG = "dabney_glucose_alert"
         private const val MAX_TITLE_CHARS = 160
         private const val MAX_BODY_CHARS = 512
@@ -75,8 +76,18 @@ class GlucoseAlertPlugin(private val activity: Activity) : Plugin(activity) {
                 description = "Opt-in urgent on-device low or high glucose alerts"
                 lockscreenVisibility = Notification.VISIBILITY_PRIVATE
             }
+        val remindersChannel =
+            NotificationChannel(
+                CHANNEL_REMINDERS,
+                "Care & Check-In Reminders",
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = "Opt-in privacy-safe care task alarms and guided self-check reminders"
+                lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+            }
         manager.createNotificationChannel(standardChannel)
         manager.createNotificationChannel(urgentChannel)
+        manager.createNotificationChannel(remindersChannel)
     }
 
     private fun evaluatePermission(manager: NotificationManager?): Pair<Boolean, String> {
@@ -116,6 +127,11 @@ class GlucoseAlertPlugin(private val activity: Activity) : Plugin(activity) {
     private fun isUrgentSeverity(severity: String): Boolean =
         severity.equals("urgent", ignoreCase = true) ||
             severity.equals("critical", ignoreCase = true)
+
+    private fun isReminderSeverity(severity: String): Boolean =
+        severity.equals("reminder", ignoreCase = true) ||
+            severity.equals("checkin", ignoreCase = true) ||
+            severity.equals("care_task", ignoreCase = true)
 
     @Command
     fun checkStatus(invoke: Invoke) {
@@ -237,7 +253,12 @@ class GlucoseAlertPlugin(private val activity: Activity) : Plugin(activity) {
             ensureNotificationChannels(manager)
 
             val urgent = isUrgentSeverity(severity)
-            val channelId = if (urgent) CHANNEL_URGENT else CHANNEL_STANDARD
+            val channelId =
+                when {
+                    urgent -> CHANNEL_URGENT
+                    isReminderSeverity(severity) -> CHANNEL_REMINDERS
+                    else -> CHANNEL_STANDARD
+                }
             val effectiveTag = if (rawTag.isNotEmpty()) rawTag else DEFAULT_TAG
             val notificationId = effectiveTag.hashCode() and 0x7fffffff
 

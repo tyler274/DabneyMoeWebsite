@@ -332,3 +332,81 @@ fn schedule_scroll_to_hash(hash: &str) {
     }
     closure.forget();
 }
+
+#[cfg(all(test, feature = "ssr"))]
+mod app_parity_ssr_tests {
+    use super::*;
+    use leptos_router::location::RequestUrl;
+
+    fn render_clinical_demo_route(path: &str) -> String {
+        let owner = Owner::new();
+        let html = owner.with(|| {
+            provide_context(RequestUrl::new(path));
+            view! { <AppWithMode mode=AppShellMode::ClinicalDemoApp /> }.to_html()
+        });
+        drop(owner);
+        html
+    }
+
+    #[test]
+    fn clinical_demo_app_renders_bottom_nav_safe_area_and_clearance_across_all_routes() {
+        for (route, expected_marker) in [
+            ("/", r#"data-patient-comfort-bar="true""#),
+            ("/clinical/diabetes", r#"data-diabetes-panel-page="true""#),
+            ("/mental-health", r#"data-mental-health-decoupled="true""#),
+            (
+                "/mental-health?tab=recovery",
+                r#"data-mental-health-decoupled="true""#,
+            ),
+            ("/clinical/physician", "Physician"),
+            ("/tools/recovery", r#"data-recovery-tool-page="true""#),
+            ("/android", r#"data-android-download-page="true""#),
+        ] {
+            let html = render_clinical_demo_route(route);
+            assert!(
+                html.contains(expected_marker),
+                "route {route} missing expected marker {expected_marker}"
+            );
+            assert!(
+                html.contains(r#"data-demo-app-bottom-nav="true""#),
+                "route {route} missing DemoAppBottomNav"
+            );
+            assert!(
+                html.contains("env(safe-area-inset-bottom)"),
+                "route {route} missing safe-area bottom inset"
+            );
+            assert!(
+                html.contains("pb-28"),
+                "route {route} missing pb-28 bottom nav clearance"
+            );
+            assert!(
+                html.contains(r#"href="/clinical/diabetes""#),
+                "route {route} missing Diabetes Panel tab"
+            );
+            assert!(
+                html.contains(r#"href="/mental-health""#),
+                "route {route} missing Mental Health tab"
+            );
+            assert!(
+                html.contains(r#"href="/mental-health?tab=recovery""#),
+                "route {route} missing Recovery Finder tab"
+            );
+            assert!(
+                html.contains(r#"href="/clinical/physician""#),
+                "route {route} missing Physician Panel tab"
+            );
+            assert!(
+                html.contains(r#"href="/clinical""#),
+                "route {route} missing Suite Overview tab"
+            );
+            assert!(
+                !html.contains("Hire me"),
+                "route {route} leaked website Hire me button in ClinicalDemoApp mode"
+            );
+        }
+
+        // Guided self-diagnostics must render inside ClinicalDemoApp `/mental-health`.
+        let mh_html = render_clinical_demo_route("/mental-health");
+        assert!(mh_html.contains(r#"data-guided-self-diagnostics="true""#));
+    }
+}

@@ -160,6 +160,8 @@ class PersonalVaultPlugin(private val activity: Activity) : Plugin(activity) {
         val checkinCount = jsonArrayCount(doc?.optString("checkins_json", ""))
         val noteCount = jsonArrayCount(doc?.optString("notes_json", ""))
         val chatTurnCount = jsonArrayCount(doc?.optString("chat_history_json", ""))
+        val hasDiabetesProfile = !doc?.optString("diabetes_profile_json", "").isNullOrBlank()
+        val screeningCount = jsonArrayCount(doc?.optString("mh_screenings_json", ""))
 
         val res = JSObject()
         res.put("enabled", true)
@@ -176,6 +178,8 @@ class PersonalVaultPlugin(private val activity: Activity) : Plugin(activity) {
         res.put("checkin_count", checkinCount)
         res.put("note_count", noteCount)
         res.put("chat_turn_count", chatTurnCount)
+        res.put("has_diabetes_profile", hasDiabetesProfile)
+        res.put("screening_count", screeningCount)
         res.put("total_bytes", totalBytes)
         return res
     }
@@ -218,6 +222,11 @@ class PersonalVaultPlugin(private val activity: Activity) : Plugin(activity) {
                             out.put("checkins_json", JSONObject.NULL)
                             out.put("notes_json", JSONObject.NULL)
                             out.put("chat_history_json", JSONObject.NULL)
+                            out.put("passport_json", JSONObject.NULL)
+                            out.put("roi_requests_json", JSONObject.NULL)
+                            out.put("diabetes_profile_json", JSONObject.NULL)
+                            out.put("mh_screenings_json", JSONObject.NULL)
+                            out.put("mh_cadence_json", JSONObject.NULL)
                         } else {
                             out.put("found", true)
                             putOptString(out, "cgm_bridge_json", doc.optString("cgm_bridge_json", ""))
@@ -227,6 +236,11 @@ class PersonalVaultPlugin(private val activity: Activity) : Plugin(activity) {
                             putOptString(out, "checkins_json", doc.optString("checkins_json", ""))
                             putOptString(out, "notes_json", doc.optString("notes_json", ""))
                             putOptString(out, "chat_history_json", doc.optString("chat_history_json", ""))
+                            putOptString(out, "passport_json", doc.optString("passport_json", ""))
+                            putOptString(out, "roi_requests_json", doc.optString("roi_requests_json", ""))
+                            putOptString(out, "diabetes_profile_json", doc.optString("diabetes_profile_json", ""))
+                            putOptString(out, "mh_screenings_json", doc.optString("mh_screenings_json", ""))
+                            putOptString(out, "mh_cadence_json", doc.optString("mh_cadence_json", ""))
                         }
                         out
                     }
@@ -285,6 +299,22 @@ class PersonalVaultPlugin(private val activity: Activity) : Plugin(activity) {
                         }
                         if (args.has("chat_history_json") && !args.isNull("chat_history_json")) {
                             merged.put("chat_history_json", args.getString("chat_history_json"))
+                        }
+                        for (field in listOf(
+                            "passport_json",
+                            "roi_requests_json",
+                            "diabetes_profile_json",
+                            "mh_screenings_json",
+                            "mh_cadence_json",
+                        )) {
+                            if (args.has(field) && !args.isNull(field)) {
+                                val value = args.getString(field)
+                                if (value.isNullOrBlank()) {
+                                    merged.remove(field)
+                                } else {
+                                    merged.put(field, value)
+                                }
+                            }
                         }
 
                         merged.put("updated_at", Instant.now().toString())

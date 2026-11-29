@@ -77,6 +77,7 @@ use crate::mental_health_lingo::{
 };
 use crate::patient_demo::ClinicalSuiteSwitcher;
 use crate::sections::{CrestSize, DabneyCrestBadge, Footer, NavBar};
+use crate::AppShellMode;
 
 /// `localStorage` key storing the explicit opt-in preference for overlaying
 /// mental health check-ins onto the Diabetes Panel 3D/2D glucose timeline.
@@ -716,11 +717,24 @@ pub fn DiabetesPanelPage() -> impl IntoView {
         diabetes_profile.set(DiabetesCareProfile::default());
         #[cfg(any(feature = "hydrate", feature = "csr"))]
         {
+            let default_profile = DiabetesCareProfile::default();
             save_json_to_storage(STORAGE_KEY_DIABETES_MOOD_OVERLAY, &false);
-            save_json_to_storage(
-                STORAGE_KEY_DIABETES_PROFILE,
-                &DiabetesCareProfile::default(),
-            );
+            save_json_to_storage(STORAGE_KEY_DIABETES_PROFILE, &default_profile);
+            if vault_status.get_untracked().is_some_and(|v| v.enabled) {
+                if let Ok(encoded) = serde_json::to_string(&default_profile) {
+                    save_personal_vault(
+                        &PersonalVaultSaveUi {
+                            diabetes_profile_json: Some(encoded),
+                            ..Default::default()
+                        },
+                        move |res| {
+                            if let Ok(updated) = res {
+                                vault_status.set(Some(updated));
+                            }
+                        },
+                    );
+                }
+            }
         }
         load_monitor_preset(GlucoseMonitor::AbbottLingo);
         hc_message.set(None);
@@ -877,6 +891,21 @@ pub fn DiabetesPanelPage() -> impl IntoView {
         }
     };
 
+    #[cfg(any(feature = "hydrate", feature = "csr"))]
+    let persist_diabetes_profile =
+        move |profile: &DiabetesCareProfile, saved_note: &'static str| {
+            save_json_to_storage(STORAGE_KEY_DIABETES_PROFILE, profile);
+            if let Ok(encoded) = serde_json::to_string(profile) {
+                persist_vault_update(
+                    PersonalVaultSaveUi {
+                        diabetes_profile_json: Some(encoded),
+                        ..Default::default()
+                    },
+                    saved_note,
+                );
+            }
+        };
+
     // Hydrate saved Diabetes Panel state & opt-in preferences on client mount.
     Effect::new(move |_| {
         refresh_health_connect_status();
@@ -905,7 +934,9 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                 }
             }
             probe_personal_vault(move |status| {
-                let has_saved_data = status.has_cgm_snapshot || status.chat_turn_count > 0;
+                let has_saved_data = status.has_cgm_snapshot
+                    || status.chat_turn_count > 0
+                    || status.has_diabetes_profile;
                 vault_status.set(Some(status));
                 if has_saved_data {
                     load_personal_vault(move |res| {
@@ -924,6 +955,17 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                                 csv_input.set(compact_textarea_preview(&cgm_json));
                                 apply_glucose_text(&cgm_json, None, Some(restored_label));
                             }
+                            if let Some(prof_raw) = snap.diabetes_profile_json {
+                                if let Ok(restored_prof) =
+                                    serde_json::from_str::<DiabetesCareProfile>(&prof_raw)
+                                {
+                                    save_json_to_storage(
+                                        STORAGE_KEY_DIABETES_PROFILE,
+                                        &restored_prof,
+                                    );
+                                    diabetes_profile.set(restored_prof);
+                                }
+                            }
                             if let Some(chat_raw) = snap.chat_history_json {
                                 if let Ok(restored) =
                                     serde_json::from_str::<Vec<LocalChatTurn>>(&chat_raw)
@@ -933,7 +975,7 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                                 }
                             }
                             vault_notice.set(Some(
-                                "Restored encrypted personal CGM snapshot from local vault."
+                                "Restored encrypted personal Diabetes & CGM data from local vault."
                                     .to_string(),
                             ));
                         }
@@ -1203,6 +1245,15 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                 match res {
                     Ok(empty_status) => {
                         vault_status.set(Some(empty_status));
+                        opt_in_mood_overlay.set(false);
+                        diabetes_profile.set(DiabetesCareProfile::default());
+                        if let Some(storage) =
+                            web_sys::window().and_then(|w| w.local_storage().ok().flatten())
+                        {
+                            let _ = storage.remove_item(STORAGE_KEY_DIABETES_PROFILE);
+                            let _ = storage.remove_item(STORAGE_KEY_DIABETES_PASSPORT_SNAPSHOT);
+                            let _ = storage.remove_item(STORAGE_KEY_DIABETES_MOOD_OVERLAY);
+                        }
                         load_monitor_preset(GlucoseMonitor::AbbottLingo);
                         chat_turns.set(Vec::new());
                         hc_message.set(None);
@@ -1547,7 +1598,7 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                 },
             );
             #[cfg(any(feature = "hydrate", feature = "csr"))]
-            save_json_to_storage(STORAGE_KEY_DIABETES_PROFILE, p);
+            persist_diabetes_profile(p, "Saved encrypted diabetes lab to local vault.");
         });
         new_lab_value.set(String::new());
         profile_notice.set(Some(
@@ -1582,7 +1633,7 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                 },
             });
             #[cfg(any(feature = "hydrate", feature = "csr"))]
-            save_json_to_storage(STORAGE_KEY_DIABETES_PROFILE, p);
+            persist_diabetes_profile(p, "Saved encrypted diabetes medication to local vault.");
         });
         new_med_name.set(String::new());
         new_med_dose.set(String::new());
@@ -1611,10 +1662,17 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                 },
             );
             #[cfg(any(feature = "hydrate", feature = "csr"))]
-            save_json_to_storage(STORAGE_KEY_DIABETES_PROFILE, p);
+            persist_diabetes_profile(p, "Saved encrypted diabetes note to local vault.");
         });
         new_event_detail.set(String::new());
         profile_notice.set(Some("Logged diabetes care note on-device.".into()));
+    };
+
+    let app_mode = use_context::<AppShellMode>().unwrap_or(AppShellMode::Website);
+    let page_container_cls = if app_mode == AppShellMode::ClinicalDemoApp {
+        "mx-auto max-w-6xl overflow-x-clip px-4 pt-6 pb-28 sm:px-6 sm:pt-10"
+    } else {
+        "mx-auto max-w-6xl overflow-x-clip px-4 py-8 sm:px-6 sm:py-12"
     };
 
     view! {
@@ -1627,7 +1685,7 @@ pub fn DiabetesPanelPage() -> impl IntoView {
 
         <NavBar />
 
-        <div data-diabetes-panel-page="true" class="mx-auto max-w-6xl overflow-x-clip px-4 py-8 sm:px-6 sm:py-12">
+        <div data-diabetes-panel-page="true" class=page_container_cls>
             // Hero
             <div class="mb-8 flex flex-col gap-6 border-b border-white/10 pb-8 md:flex-row md:items-end md:justify-between">
                 <div class="flex max-w-2xl items-start gap-4">
@@ -2457,7 +2515,10 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                                                 diabetes_profile.update(|p| {
                                                     p.medications.retain(|m| m.id != med_id);
                                                     #[cfg(any(feature = "hydrate", feature = "csr"))]
-                                                    save_json_to_storage(STORAGE_KEY_DIABETES_PROFILE, p);
+                                                    persist_diabetes_profile(
+                                                        p,
+                                                        "Updated encrypted diabetes medications in local vault.",
+                                                    );
                                                 });
                                             }
                                             class="rounded-full border border-white/15 px-2.5 py-1 text-[11px] text-slate-300 hover:bg-white/10"
@@ -2606,7 +2667,10 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                                                         };
                                                     }
                                                     #[cfg(any(feature = "hydrate", feature = "csr"))]
-                                                    save_json_to_storage(STORAGE_KEY_DIABETES_PROFILE, p);
+                                                    persist_diabetes_profile(
+                                                        p,
+                                                        "Updated encrypted diabetes care reminder in local vault.",
+                                                    );
                                                 });
                                             }
                                             class="shrink-0 rounded-full border border-white/15 px-2.5 py-1 text-[11px] text-slate-200 hover:bg-white/10"

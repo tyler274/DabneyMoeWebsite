@@ -20,6 +20,12 @@ use leptos::prelude::*;
 use leptos_router::components::A;
 use serde::{Deserialize, Serialize};
 
+#[cfg(any(feature = "hydrate", feature = "csr"))]
+use crate::health_bridge::{
+    load_personal_vault, probe_app_alerts, probe_personal_vault, request_app_alert_permission,
+    save_personal_vault, send_app_alert_notification, AppAlertNotificationUi, PersonalVaultSaveUi,
+};
+use crate::health_bridge::{AppAlertStatusUi, PersonalVaultStatusUi};
 use crate::mental_health_episodes::{classify_asrm, EpisodeCadenceSummary};
 use crate::mental_health_lingo::{classify_gad7, classify_phq9, MentalHealthCheckIn};
 use crate::mental_health_support::PersonalSupportCard;
@@ -518,25 +524,8 @@ fn load_mh_json<T: serde::de::DeserializeOwned>(key: &str) -> Option<T> {
     serde_json::from_str(&raw).ok()
 }
 
-/// Interactive Guided Mental Health Self-Diagnostics Wizard, Recurring Cadence
-/// Scheduler, and Health Passport Bridge component embedded on `/mental-health`.
-#[component]
-pub fn GuidedSelfDiagnosticsSection(
-    checkins: RwSignal<Vec<MentalHealthCheckIn>>,
-    asrm_score: RwSignal<Option<u8>>,
-    cadence_summary: Signal<EpisodeCadenceSummary>,
-    support_card: RwSignal<PersonalSupportCard>,
-    on_open_safety_plan: Callback<()>,
-) -> impl IntoView {
-    let active_instrument = RwSignal::new(SelfDiagnosticInstrument::Phq9);
-    let step_idx = RwSignal::new(0usize);
-    let answers = RwSignal::new(vec![0u8; 9]);
-    let wizard_started = RwSignal::new(false);
-    let completed_banner = RwSignal::new(Option::<String>::None);
-    let include_safety_plan_in_passport = RwSignal::new(false);
-    let alarm_notice = RwSignal::new(Option::<String>::None);
-
-    let screenings = RwSignal::new(vec![
+fn default_sample_screenings() -> Vec<CompletedScreeningEntry> {
+    vec![
         CompletedScreeningEntry {
             id: "scr-sample-phq9-1".into(),
             instrument: SelfDiagnosticInstrument::Phq9,
@@ -553,8 +542,67 @@ pub fn GuidedSelfDiagnosticsSection(
             band: classify_gad7(8).label().to_string(),
             phq9_item9_endorsed: false,
         },
-    ]);
+    ]
+}
+
+/// Interactive Guided Mental Health Self-Diagnostics Wizard, Recurring Cadence
+/// Scheduler, and Health Passport Bridge component embedded on `/mental-health`.
+#[component]
+pub fn GuidedSelfDiagnosticsSection(
+    checkins: RwSignal<Vec<MentalHealthCheckIn>>,
+    asrm_score: RwSignal<Option<u8>>,
+    cadence_summary: Signal<EpisodeCadenceSummary>,
+    support_card: RwSignal<PersonalSupportCard>,
+    on_open_safety_plan: Callback<()>,
+    #[prop(optional)] vault_status: Option<RwSignal<Option<PersonalVaultStatusUi>>>,
+    #[prop(optional)] vault_notice: Option<RwSignal<Option<String>>>,
+    #[prop(optional)] vault_wipe_epoch: Option<RwSignal<u32>>,
+) -> impl IntoView {
+    let active_instrument = RwSignal::new(SelfDiagnosticInstrument::Phq9);
+    let step_idx = RwSignal::new(0usize);
+    let answers = RwSignal::new(vec![0u8; 9]);
+    let wizard_started = RwSignal::new(false);
+    let completed_banner = RwSignal::new(Option::<String>::None);
+    let include_safety_plan_in_passport = RwSignal::new(false);
+    let alarm_notice = RwSignal::new(Option::<String>::None);
+    let app_alert_status = RwSignal::new(Option::<AppAlertStatusUi>::None);
+    let local_vault_enabled = RwSignal::new(false);
+
+    let screenings = RwSignal::new(default_sample_screenings());
     let cadence_cfg = RwSignal::new(SelfDiagnosticCadenceConfig::default());
+
+    if let Some(wipe_sig) = vault_wipe_epoch {
+        Effect::new(move |_| {
+            if wipe_sig.get() > 0 {
+                screenings.set(default_sample_screenings());
+                cadence_cfg.set(SelfDiagnosticCadenceConfig::default());
+                completed_banner.set(None);
+                alarm_notice.set(None);
+            }
+        });
+    }
+
+    #[cfg(not(any(feature = "hydrate", feature = "csr")))]
+    let _ = (vault_status, vault_notice, local_vault_enabled);
+
+    #[cfg(any(feature = "hydrate", feature = "csr"))]
+    let persist_diagnostics_to_vault =
+        move |payload: PersonalVaultSaveUi, saved_note: &'static str| {
+            let enabled = local_vault_enabled.get_untracked()
+                || vault_status.is_some_and(|sig| sig.get_untracked().is_some_and(|v| v.enabled));
+            if enabled {
+                save_personal_vault(&payload, move |res| {
+                    if let Ok(updated) = res {
+                        if let Some(sig) = vault_status {
+                            sig.set(Some(updated));
+                        }
+                        if let Some(note_sig) = vault_notice {
+                            note_sig.set(Some(saved_note.to_string()));
+                        }
+                    }
+                });
+            }
+        };
 
     #[cfg(any(feature = "hydrate", feature = "csr"))]
     Effect::new(move |_| {
@@ -568,6 +616,43 @@ pub fn GuidedSelfDiagnosticsSection(
         {
             cadence_cfg.set(saved_cad);
         }
+        probe_app_alerts(move |status| {
+            app_alert_status.set(Some(status));
+        });
+        probe_personal_vault(move |status| {
+            let should_load = status.screening_count > 0 || status.total_bytes > 0;
+            local_vault_enabled.set(status.enabled);
+            if let Some(sig) = vault_status {
+                sig.set(Some(status));
+            }
+            if should_load {
+                load_personal_vault(move |res| {
+                    if let Ok(snap) = res {
+                        if !snap.found {
+                            return;
+                        }
+                        if let Some(raw_screenings) = snap.mh_screenings_json {
+                            if let Ok(restored) = serde_json::from_str::<Vec<CompletedScreeningEntry>>(
+                                &raw_screenings,
+                            ) {
+                                if !restored.is_empty() {
+                                    save_mh_json(STORAGE_KEY_MH_SCREENINGS, &restored);
+                                    screenings.set(restored);
+                                }
+                            }
+                        }
+                        if let Some(raw_cadence) = snap.mh_cadence_json {
+                            if let Ok(restored_cad) =
+                                serde_json::from_str::<SelfDiagnosticCadenceConfig>(&raw_cadence)
+                            {
+                                save_mh_json(STORAGE_KEY_MH_CADENCE, &restored_cad);
+                                cadence_cfg.set(restored_cad);
+                            }
+                        }
+                    }
+                });
+            }
+        });
     });
 
     // Live MentalHealthPassportSummary mirrored to localStorage for `/clinical/patient`.
@@ -642,7 +727,18 @@ pub fn GuidedSelfDiagnosticsSection(
         screenings.update(|list| {
             list.push(entry);
             #[cfg(any(feature = "hydrate", feature = "csr"))]
-            save_mh_json(STORAGE_KEY_MH_SCREENINGS, list);
+            {
+                save_mh_json(STORAGE_KEY_MH_SCREENINGS, list);
+                if let Ok(encoded) = serde_json::to_string(list) {
+                    persist_diagnostics_to_vault(
+                        PersonalVaultSaveUi {
+                            mh_screenings_json: Some(encoded),
+                            ..Default::default()
+                        },
+                        "Saved encrypted guided self-screening to local vault.",
+                    );
+                }
+            }
         });
 
         // Also record into check-ins / ASRM state so trends and clinician brief stay in sync.
@@ -660,6 +756,16 @@ pub fn GuidedSelfDiagnosticsSection(
                         gad7: None,
                         note: format!("Guided PHQ-9 self-check: {total}/27 ({band})"),
                     });
+                    #[cfg(any(feature = "hydrate", feature = "csr"))]
+                    if let Ok(encoded) = serde_json::to_string(list) {
+                        persist_diagnostics_to_vault(
+                            PersonalVaultSaveUi {
+                                checkins_json: Some(encoded),
+                                ..Default::default()
+                            },
+                            "Saved encrypted PHQ-9 check-in to local vault.",
+                        );
+                    }
                 });
             }
             SelfDiagnosticInstrument::Gad7 => {
@@ -675,6 +781,16 @@ pub fn GuidedSelfDiagnosticsSection(
                         gad7: Some(total),
                         note: format!("Guided GAD-7 self-check: {total}/21 ({band})"),
                     });
+                    #[cfg(any(feature = "hydrate", feature = "csr"))]
+                    if let Ok(encoded) = serde_json::to_string(list) {
+                        persist_diagnostics_to_vault(
+                            PersonalVaultSaveUi {
+                                checkins_json: Some(encoded),
+                                ..Default::default()
+                            },
+                            "Saved encrypted GAD-7 check-in to local vault.",
+                        );
+                    }
                 });
             }
             SelfDiagnosticInstrument::Asrm => {
@@ -699,6 +815,72 @@ pub fn GuidedSelfDiagnosticsSection(
         );
         #[cfg(any(feature = "hydrate", feature = "csr"))]
         {
+            if let Some(native_status) = app_alert_status.get_untracked().filter(|s| s.enabled) {
+                let payload = AppAlertNotificationUi {
+                    title: title.clone(),
+                    body: body.clone(),
+                    severity: "reminder".to_string(),
+                    tag: "curie-mh-self-diagnostic-reminder".to_string(),
+                };
+                if native_status.permission_granted {
+                    send_app_alert_notification(&payload, move |res| match res {
+                        Ok(dispatch) if dispatch.delivered => {
+                            alarm_notice.set(Some(format!(
+                                "Sent native app reminder: \"{title} — {body}\""
+                            )));
+                        }
+                        Ok(dispatch) => {
+                            alarm_notice.set(Some(format!(
+                                "App reminder not delivered ({}). Preview: \"{title} — {body}\"",
+                                dispatch.detail
+                            )));
+                        }
+                        Err(err) => {
+                            alarm_notice.set(Some(format!(
+                                "App reminder error ({err}). Preview: \"{title} — {body}\""
+                            )));
+                        }
+                    });
+                    return;
+                }
+                request_app_alert_permission(move |res| match res {
+                    Ok(outcome) if outcome.granted => {
+                        probe_app_alerts(move |updated| app_alert_status.set(Some(updated)));
+                        send_app_alert_notification(
+                            &payload,
+                            move |dispatch_res| match dispatch_res {
+                                Ok(dispatch) if dispatch.delivered => {
+                                    alarm_notice.set(Some(format!(
+                                    "Notification permission granted. Sent native app reminder: \"{title} — {body}\""
+                                )));
+                                }
+                                Ok(dispatch) => {
+                                    alarm_notice.set(Some(format!(
+                                        "Permission granted, reminder status: {}",
+                                        dispatch.detail
+                                    )));
+                                }
+                                Err(err) => {
+                                    alarm_notice.set(Some(format!("App reminder error: {err}")));
+                                }
+                            },
+                        );
+                    }
+                    Ok(outcome) => {
+                        alarm_notice.set(Some(format!(
+                            "App notification permission not granted ({}). Preview: \"{title} — {body}\"",
+                            outcome.status
+                        )));
+                    }
+                    Err(err) => {
+                        alarm_notice.set(Some(format!(
+                            "Could not request app notification permission ({err}). Preview: \"{title} — {body}\""
+                        )));
+                    }
+                });
+                return;
+            }
+
             use js_sys::{Array, Function, Object, Reflect};
             use wasm_bindgen::{JsCast, JsValue};
             if let Some(win) = web_sys::window() {
@@ -978,7 +1160,18 @@ pub fn GuidedSelfDiagnosticsSection(
                                     cadence_cfg.update(|c| {
                                         c.daily_brief_checkin = v;
                                         #[cfg(any(feature = "hydrate", feature = "csr"))]
-                                        save_mh_json(STORAGE_KEY_MH_CADENCE, c);
+                                        {
+                                            save_mh_json(STORAGE_KEY_MH_CADENCE, c);
+                                            if let Ok(encoded) = serde_json::to_string(c) {
+                                                persist_diagnostics_to_vault(
+                                                    PersonalVaultSaveUi {
+                                                        mh_cadence_json: Some(encoded),
+                                                        ..Default::default()
+                                                    },
+                                                    "Saved encrypted reminder cadence to local vault.",
+                                                );
+                                            }
+                                        }
                                     });
                                 }
                                 class="accent-violet-400"
@@ -994,7 +1187,18 @@ pub fn GuidedSelfDiagnosticsSection(
                                     cadence_cfg.update(|c| {
                                         c.phq9_biweekly = v;
                                         #[cfg(any(feature = "hydrate", feature = "csr"))]
-                                        save_mh_json(STORAGE_KEY_MH_CADENCE, c);
+                                        {
+                                            save_mh_json(STORAGE_KEY_MH_CADENCE, c);
+                                            if let Ok(encoded) = serde_json::to_string(c) {
+                                                persist_diagnostics_to_vault(
+                                                    PersonalVaultSaveUi {
+                                                        mh_cadence_json: Some(encoded),
+                                                        ..Default::default()
+                                                    },
+                                                    "Saved encrypted reminder cadence to local vault.",
+                                                );
+                                            }
+                                        }
                                     });
                                 }
                                 class="accent-violet-400"
@@ -1010,7 +1214,18 @@ pub fn GuidedSelfDiagnosticsSection(
                                     cadence_cfg.update(|c| {
                                         c.gad7_biweekly = v;
                                         #[cfg(any(feature = "hydrate", feature = "csr"))]
-                                        save_mh_json(STORAGE_KEY_MH_CADENCE, c);
+                                        {
+                                            save_mh_json(STORAGE_KEY_MH_CADENCE, c);
+                                            if let Ok(encoded) = serde_json::to_string(c) {
+                                                persist_diagnostics_to_vault(
+                                                    PersonalVaultSaveUi {
+                                                        mh_cadence_json: Some(encoded),
+                                                        ..Default::default()
+                                                    },
+                                                    "Saved encrypted reminder cadence to local vault.",
+                                                );
+                                            }
+                                        }
                                     });
                                 }
                                 class="accent-violet-400"
@@ -1026,7 +1241,18 @@ pub fn GuidedSelfDiagnosticsSection(
                                     cadence_cfg.update(|c| {
                                         c.asrm_weekly = v;
                                         #[cfg(any(feature = "hydrate", feature = "csr"))]
-                                        save_mh_json(STORAGE_KEY_MH_CADENCE, c);
+                                        {
+                                            save_mh_json(STORAGE_KEY_MH_CADENCE, c);
+                                            if let Ok(encoded) = serde_json::to_string(c) {
+                                                persist_diagnostics_to_vault(
+                                                    PersonalVaultSaveUi {
+                                                        mh_cadence_json: Some(encoded),
+                                                        ..Default::default()
+                                                    },
+                                                    "Saved encrypted reminder cadence to local vault.",
+                                                );
+                                            }
+                                        }
                                     });
                                 }
                                 class="accent-violet-400"
@@ -1042,7 +1268,18 @@ pub fn GuidedSelfDiagnosticsSection(
                                     cadence_cfg.update(|c| {
                                         c.isi_weekly = v;
                                         #[cfg(any(feature = "hydrate", feature = "csr"))]
-                                        save_mh_json(STORAGE_KEY_MH_CADENCE, c);
+                                        {
+                                            save_mh_json(STORAGE_KEY_MH_CADENCE, c);
+                                            if let Ok(encoded) = serde_json::to_string(c) {
+                                                persist_diagnostics_to_vault(
+                                                    PersonalVaultSaveUi {
+                                                        mh_cadence_json: Some(encoded),
+                                                        ..Default::default()
+                                                    },
+                                                    "Saved encrypted reminder cadence to local vault.",
+                                                );
+                                            }
+                                        }
                                     });
                                 }
                                 class="accent-violet-400"
@@ -1058,7 +1295,18 @@ pub fn GuidedSelfDiagnosticsSection(
                                     cadence_cfg.update(|c| {
                                         c.privacy_safe_notifications = v;
                                         #[cfg(any(feature = "hydrate", feature = "csr"))]
-                                        save_mh_json(STORAGE_KEY_MH_CADENCE, c);
+                                        {
+                                            save_mh_json(STORAGE_KEY_MH_CADENCE, c);
+                                            if let Ok(encoded) = serde_json::to_string(c) {
+                                                persist_diagnostics_to_vault(
+                                                    PersonalVaultSaveUi {
+                                                        mh_cadence_json: Some(encoded),
+                                                        ..Default::default()
+                                                    },
+                                                    "Saved encrypted reminder cadence to local vault.",
+                                                );
+                                            }
+                                        }
                                     });
                                 }
                                 class="accent-emerald-400"
@@ -1073,7 +1321,11 @@ pub fn GuidedSelfDiagnosticsSection(
                             on:click=test_privacy_safe_reminder
                             class="min-h-[34px] rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-medium text-slate-200 hover:bg-white/10"
                         >
-                            "Test Browser Reminder"
+                            {move || if app_alert_status.get().is_some_and(|s| s.enabled) {
+                                "Test App Reminder"
+                            } else {
+                                "Test Browser Reminder"
+                            }}
                         </button>
                         {move || alarm_notice.get().map(|n| view! {
                             <span role="status" class="text-[11px] text-emerald-300">{n}</span>

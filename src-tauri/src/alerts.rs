@@ -1,6 +1,7 @@
-//! Clean-room Tauri v2 command & mobile plugin bridge for opt-in personal glucose
-//! range alert notifications (`moe.dabney.personal` only; compiled out of the
-//! zero-PHI `moe.dabney.demo` app).
+//! Clean-room Tauri v2 command & mobile plugin bridge for opt-in personal health
+//! alert and reminder notifications (glucose range alerts, guided self-diagnostic
+//! check-in reminders, and care task alarms in `moe.dabney.personal` only; compiled
+//! out of the zero-PHI `moe.dabney.demo` app).
 
 use serde::{Deserialize, Serialize};
 #[cfg(any(target_os = "android", target_os = "ios"))]

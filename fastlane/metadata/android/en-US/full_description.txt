@@ -1,23 +1,28 @@
 SYNTHETIC DEMO ONLY — ZERO PHI — NOT MEDICAL ADVICE
 All names, lab values, glucose summaries, medications, and visit notes in this app are 100% fictional sample data. Do not enter real personal health information. Everything runs locally on your device with zero server uploads, zero accounts, and zero tracking.
 
-Dabney.moe Clinical Demo lets patients and clinicians preview the Dabney.moe clinical software suite offline on Android—built from the same pure Rust and WebAssembly codebase powering the live in-browser demos at https://dabney.moe/clinical.
+Dabney.moe Clinical Demo brings the complete Dabney.moe clinical suite offline to Android with full web feature parity—built from the exact same pure Rust and WebAssembly codebase powering https://dabney.moe/clinical.
 
 WHAT YOU CAN EXPLORE
 
-1. Patient Experience Demo ("Your Health" & "For My Doctor")
-• Switch between four fictional sample patient profiles (type 2 diabetes & CGM, blood pressure & renal monitoring, mood & glycemic stability, and atrial fibrillation).
-• Inspect sample medications, lab results, CGM summaries, progress notes, and imaging records.
-• Toggle exactly which synthetic records to include in your "For My Doctor" visit summary while keeping unselected records private.
-• Keep device-only private notes that are structurally excluded from doctor packets.
-• Test patient-controlled sharing states (Connected to Demo Clinic, Pause Sharing, or Standalone) and preview the exact visit packet a clinician would receive—simulated locally with zero network transmission.
-• Ask deterministic, record-cited questions scoped strictly to the selected fictional profile (unmatched questions return zero citations instead of guessing).
+1. Portable Health Passport & Agent Guide ("Your Health" & "For My Doctor")
+• Switch between four fictional sample patient profiles (type 2 diabetes & CGM, blood pressure & renal monitoring, mood & sleep stability, and atrial fibrillation).
+• Inspect sample medications, lab results, progress notes, and imaging records, and prepare a 1-page printable waiting-room handout.
+• Toggle exactly which synthetic records to share in your "For My Doctor" visit packet while keeping private notes structurally excluded.
+• Ask deterministic, record-cited questions scoped strictly to the selected fictional profile.
 
-2. Physician Workspace Demo
-• Preview today's synthetic clinic queue, reviewable patient reply drafts (clinician approval required), and verbatim record-cited chart Q&A.
+2. Standalone Diabetes Panel & Commercial CGM
+• Explore commercial CGM & blood glucose meter analytics (Abbott Lingo, FreeStyle Libre, Dexcom G6/G7/Stelo, Medtronic, Eversense, Tandem, Glooko/Tidepool, Apple Health, Health Connect) with ADA 5-band Time in Range, GMI, GRI, 24-hour AGP, and interactive 3D/2D glucose views.
+• Track lab HbA1c, insulin & diabetes medications, meal/hypoglycemia notes, and care reminders—decoupled from mental health by default.
 
-3. Mental Health & Commercial CGM Analytics
-• Explore local-first mood, anxiety, sleep cadence, and commercial CGM/BGM analytics (ADA 5-band Time in Range, GMI, GRI, 24-hour AGP) running entirely on-device in WebAssembly.
+3. Guided Mental Health Self-Diagnostics & Crisis Safety Plan
+• Complete step-by-step Mood/Depression (PHQ-9), Anxiety (GAD-7), Elevated Energy (ASRM), and Sleep (ISI) self-checks, schedule privacy-safe reminders, and maintain a 6-part Stanley-Brown personal crisis safety plan.
+
+4. Physician Panel (Curie Clinic)
+• Triage a 4-patient synthetic clinic queue with verbatim record-cited chart Q&A, editable reviewable patient reply drafts, a 1-page Shift Sign-Out Brief, and explicit Non-BAA Safe Mode vs. Executed HIPAA BAA controls.
+
+5. Recovery Care Finder
+• Search U.S. mental health and addiction recovery facilities privately on your device by care setting, insurance, amenities, and exact clinical staff licensure (MD vs. DO, Psychiatrist vs. NP).
 
 PRIVACY & SAFETY BY DESIGN
 • 100% synthetic sample data—zero Protected Health Information (PHI).

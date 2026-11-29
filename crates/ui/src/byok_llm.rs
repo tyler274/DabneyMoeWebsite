@@ -23,6 +23,14 @@ use serde::{Deserialize, Serialize};
 #[cfg(any(feature = "csr", feature = "hydrate"))]
 use serde_json::{json, Value};
 
+use crate::health_bridge::AppAlertStatusUi;
+#[cfg(any(feature = "csr", feature = "hydrate"))]
+use crate::health_bridge::{
+    probe_app_alerts, request_app_alert_permission, send_app_alert_notification,
+    AppAlertNotificationUi,
+};
+use crate::sections::open_site_or_external;
+
 /// Browser `localStorage` key for persisting non-secret BYOK provider settings
 /// (and optional secret only when `remember_secret_locally == true`).
 pub const BYOK_STORAGE_KEY: &str = "dabney.byok_llm.v1";
@@ -2262,15 +2270,23 @@ pub fn AiProviderConnectBar(
                                 view! {
                                     <div class="space-y-2 rounded-lg border border-cyan-400/35 bg-slate-950/90 p-2.5 text-[11px]">
                                         <p class="text-slate-200">{oauth.message}</p>
-                                        {oauth.auth_url.map(|url| view! {
-                                            <a
-                                                href=url
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                class="inline-flex items-center gap-1 rounded-md border border-cyan-400/50 bg-cyan-500/15 px-2.5 py-1 font-semibold text-cyan-100 hover:bg-cyan-500/25"
-                                            >
-                                                "Open Provider Sign-In Window ↗"
-                                            </a>
+                                        {oauth.auth_url.map(|url| {
+                                            let click_url = url.clone();
+                                            view! {
+                                                <a
+                                                    href=url
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    on:click=move |ev| {
+                                                        if open_site_or_external(&click_url) {
+                                                            ev.prevent_default();
+                                                        }
+                                                    }
+                                                    class="inline-flex items-center gap-1 rounded-md border border-cyan-400/50 bg-cyan-500/15 px-2.5 py-1 font-semibold text-cyan-100 hover:bg-cyan-500/25"
+                                                >
+                                                    "Open Provider Sign-In Window ↗"
+                                                </a>
+                                            }
                                         })}
                                         {is_claude.then(|| view! {
                                             <form on:submit=on_complete_claude_oauth class="flex flex-wrap items-center gap-2 pt-1">
@@ -2639,6 +2655,11 @@ pub fn AiProviderConnectBar(
                                             href=url
                                             target="_blank"
                                             rel="noopener noreferrer"
+                                            on:click=move |ev| {
+                                                if open_site_or_external(url) {
+                                                    ev.prevent_default();
+                                                }
+                                            }
                                             class="inline-flex items-center gap-1 text-[11px] font-semibold text-cyan-300 underline decoration-cyan-400/40 underline-offset-2 hover:text-cyan-200"
                                         >
                                             {format!("{link_label} ↗")}
@@ -2740,6 +2761,11 @@ pub fn AiProviderConnectBar(
                                                         href=url
                                                         target="_blank"
                                                         rel="noopener noreferrer"
+                                                        on:click=move |ev| {
+                                                            if open_site_or_external(url) {
+                                                                ev.prevent_default();
+                                                            }
+                                                        }
                                                         class="inline-flex items-center gap-1 text-[10px] font-semibold text-cyan-300 underline decoration-cyan-400/40 underline-offset-2 hover:text-cyan-200"
                                                     >
                                                         {format!("{lbl} ↗")}
@@ -3445,14 +3471,19 @@ pub fn CareTasksPanel(
     let new_recurrence = RwSignal::new(CareTaskRecurrence::Once);
     let next_seq = RwSignal::new(1_u32);
 
-    // Hydration-safe browser alarm signals (SSR & initial hydration share identical
-    // defaults; real localStorage prefs & Notification.permission hydrate in Effect::new).
+    // Hydration-safe browser + native mobile alarm signals (SSR & initial hydration share
+    // identical defaults; real localStorage prefs, Notification.permission, and native
+    // mobile alert status hydrate in Effect::new).
     let alarm_prefs = RwSignal::new(BrowserAlarmPrefs::default());
     let notif_perm = RwSignal::new(NotificationPermissionState::Default);
+    let native_alert_status = RwSignal::new(Option::<AppAlertStatusUi>::None);
     let active_alarms = RwSignal::new(Vec::<DueAlarmAlert>::new());
     let fired_ids = RwSignal::new(HashSet::<String>::new());
     let alarm_status_note = RwSignal::new(Option::<String>::None);
     let test_alarm_seq = RwSignal::new(1_u32);
+
+    #[cfg(not(any(feature = "csr", feature = "hydrate")))]
+    let _ = native_alert_status;
 
     #[cfg(any(feature = "csr", feature = "hydrate"))]
     {
@@ -3481,6 +3512,19 @@ pub fn CareTasksPanel(
         Effect::new(move |_| {
             alarm_prefs.set(load_browser_alarm_prefs());
             notif_perm.set(browser_notification_permission());
+            probe_app_alerts(move |status| {
+                let mapped_perm = if status.permission_granted {
+                    NotificationPermissionState::Granted
+                } else if status.permission_status == "denied"
+                    || status.permission_status == "disabled_in_settings"
+                {
+                    NotificationPermissionState::Denied
+                } else {
+                    NotificationPermissionState::Default
+                };
+                notif_perm.set(mapped_perm);
+                native_alert_status.set(Some(status));
+            });
 
             let already_started = interval_id_slot.with_value(|slot| slot.borrow().is_some());
             if already_started {
@@ -3527,11 +3571,27 @@ pub fn CareTasksPanel(
                         set.insert(task.id.clone());
                     });
 
-                    let body = format!(
-                        "{} ({} · Due {})",
-                        task.title, task.patient_name, task.due_at
-                    );
-                    let _ = send_browser_notification("Curie Care Reminder", &body, &task.id);
+                    if native_alert_status
+                        .get_untracked()
+                        .is_some_and(|s| s.enabled && s.permission_granted)
+                    {
+                        // Privacy-safe default notification text on mobile lock screens:
+                        // never include patient names or sensitive clinical details.
+                        let payload = AppAlertNotificationUi {
+                            title: "Curie Care Reminder".to_string(),
+                            body: "You have a scheduled care reminder ready inside Curie."
+                                .to_string(),
+                            severity: "reminder".to_string(),
+                            tag: format!("curie-care-task-{}", task.id),
+                        };
+                        send_app_alert_notification(&payload, |_| {});
+                    } else {
+                        let body = format!(
+                            "{} ({} · Due {})",
+                            task.title, task.patient_name, task.due_at
+                        );
+                        let _ = send_browser_notification("Curie Care Reminder", &body, &task.id);
+                    }
 
                     newly_fired.push(DueAlarmAlert {
                         task_id: task.id,
@@ -3611,9 +3671,43 @@ pub fn CareTasksPanel(
                 save_browser_alarm_prefs(prefs);
             });
             alarm_status_note.set(Some(
-                "Browser alarms armed — checking scheduled care tasks every 15 seconds."
-                    .to_string(),
+                "Care alarms armed — checking scheduled care tasks every 15 seconds.".to_string(),
             ));
+            #[cfg(any(feature = "csr", feature = "hydrate"))]
+            if native_alert_status
+                .get_untracked()
+                .is_some_and(|s| s.enabled)
+            {
+                request_app_alert_permission(move |res| match res {
+                    Ok(outcome) if outcome.granted => {
+                        notif_perm.set(NotificationPermissionState::Granted);
+                        probe_app_alerts(move |updated| native_alert_status.set(Some(updated)));
+                        alarm_status_note.set(Some(
+                            "Native app notifications allowed — scheduled care reminders will trigger privacy-safe Android notifications and in-page banners.".to_string(),
+                        ));
+                    }
+                    Ok(outcome) => {
+                        let mapped = if outcome.status == "denied"
+                            || outcome.status == "disabled_in_settings"
+                        {
+                            NotificationPermissionState::Denied
+                        } else {
+                            NotificationPermissionState::Default
+                        };
+                        notif_perm.set(mapped);
+                        alarm_status_note.set(Some(format!(
+                            "App notifications not granted ({}) — in-page alarm banners and chime remain armed.",
+                            outcome.status
+                        )));
+                    }
+                    Err(err) => {
+                        alarm_status_note.set(Some(format!(
+                            "Could not request app notifications ({err}) — in-page banners remain armed."
+                        )));
+                    }
+                });
+                return;
+            }
             request_browser_notification_permission(move |next_perm| {
                 notif_perm.set(next_perm);
                 let msg = match next_perm {
@@ -3649,7 +3743,7 @@ pub fn CareTasksPanel(
         let due_now = format_future_local_due_at(0);
         let alert = DueAlarmAlert {
             task_id: format!("test-alarm-{seq}"),
-            title: "Test Care Reminder — Browser Alarms Active".to_string(),
+            title: "Test Care Reminder — Alarms Active".to_string(),
             patient_name: pname.clone(),
             due_at: due_now.clone(),
             category_label: "Test Reminder".to_string(),
@@ -3660,14 +3754,45 @@ pub fn CareTasksPanel(
             list.insert(0, alert);
         });
 
+        if alarm_prefs.get_untracked().chime_enabled {
+            let _ = play_gentle_alarm_chime();
+        }
+        #[cfg(any(feature = "csr", feature = "hydrate"))]
+        if native_alert_status
+            .get_untracked()
+            .is_some_and(|s| s.enabled)
+        {
+            let payload = AppAlertNotificationUi {
+                title: "Curie Care Reminder".to_string(),
+                body: "Test care reminder — your privacy-safe reminders are active.".to_string(),
+                severity: "reminder".to_string(),
+                tag: "curie-care-test-alarm".to_string(),
+            };
+            send_app_alert_notification(&payload, move |res| match res {
+                Ok(dispatch) if dispatch.delivered => {
+                    alarm_status_note.set(Some(
+                        "Test reminder fired via privacy-safe native Android notification and in-page alert banner.".to_string(),
+                    ));
+                }
+                Ok(dispatch) => {
+                    alarm_status_note.set(Some(format!(
+                        "Test reminder displayed in-page ({}).",
+                        dispatch.detail
+                    )));
+                }
+                Err(err) => {
+                    alarm_status_note.set(Some(format!(
+                        "Test reminder displayed in-page (native alert error: {err})."
+                    )));
+                }
+            });
+            return;
+        }
         let sent_os = send_browser_notification(
             "Curie Care Reminder",
             &format!("Test Care Reminder ({pname} · Due {due_now})"),
             "curie-care-test-alarm",
         );
-        if alarm_prefs.get_untracked().chime_enabled {
-            let _ = play_gentle_alarm_chime();
-        }
         let note = if sent_os {
             "Test reminder fired via browser OS notification and in-page alert banner."
         } else {

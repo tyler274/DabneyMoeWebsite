@@ -93,7 +93,7 @@ pub fn ClinicalSuiteSwitcher() -> impl IntoView {
         } else if target == "/clinical/diabetes" {
             normalized == "/clinical/diabetes" || normalized == "/diabetes"
         } else if target == "/mental-health?tab=recovery" {
-            normalized == "/mental-health" && is_recovery_tab()
+            (normalized == "/mental-health" && is_recovery_tab()) || normalized == "/tools/recovery"
         } else if target == "/mental-health" {
             normalized == "/mental-health" && !is_recovery_tab()
         } else {
@@ -115,10 +115,18 @@ pub fn ClinicalSuiteSwitcher() -> impl IntoView {
         "/clinical/patient"
     };
 
+    let switcher_cls = if app_mode == AppShellMode::ClinicalDemoApp {
+        // In the standalone mobile app, DemoAppBottomNav handles thumb navigation on phones;
+        // keep the top switcher bar on tablet/desktop viewports (`md:flex`) to prevent double-nav clutter.
+        "print-hide print:hidden sticky top-[61px] z-30 hidden md:flex items-center gap-2 overflow-x-auto rounded-2xl border border-white/10 bg-slate-950/85 p-2 shadow-lg shadow-slate-950/40 backdrop-blur [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    } else {
+        "print-hide print:hidden sticky top-[61px] z-30 flex items-center gap-2 overflow-x-auto rounded-2xl border border-white/10 bg-slate-950/85 p-2 shadow-lg shadow-slate-950/40 backdrop-blur [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    };
+
     view! {
         <nav
             aria-label=move || t(locale.get(), Msg::SuiteAriaLabel)
-            class="print-hide print:hidden sticky top-[61px] z-30 flex items-center gap-2 overflow-x-auto rounded-2xl border border-white/10 bg-slate-950/85 p-2 shadow-lg shadow-slate-950/40 backdrop-blur [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            class=switcher_cls
         >
             <A
                 href=patient_href
@@ -951,8 +959,13 @@ pub fn PatientDemoPage() -> impl IntoView {
             } else {
                 prefs.density.container_width_class()
             };
+            let pad = if app_mode == AppShellMode::ClinicalDemoApp {
+                "px-4 pt-6 pb-28 sm:px-6 sm:pt-10"
+            } else {
+                "px-4 py-6 sm:px-6 sm:py-10"
+            };
             format!(
-                "mx-auto {width} px-4 py-6 sm:px-6 sm:py-10 {}",
+                "mx-auto {width} {pad} {}",
                 prefs.density.stack_gap_class()
             )
         }>

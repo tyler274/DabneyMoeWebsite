@@ -29,6 +29,10 @@ use crate::mental_health_cgm::{
     timeline_hour_span, GlucoseImportDiagnostics, MeasurementMethod, ValidationLevel,
 };
 use crate::mental_health_cgm_analytics::{downsample_segments_for_chart, DEFAULT_CHART_GAP_HOURS};
+#[cfg(any(feature = "hydrate", feature = "csr"))]
+use crate::mental_health_diagnostics::{
+    STORAGE_KEY_MH_CADENCE, STORAGE_KEY_MH_PASSPORT_SNAPSHOT, STORAGE_KEY_MH_SCREENINGS,
+};
 use crate::mental_health_episodes::{
     classify_asrm, summarize_episode_cadence, EpisodeActivationSection, TopCoolDownBanner,
 };
@@ -43,6 +47,7 @@ use crate::mental_health_support::{PersonalSupportCard, SupportAndClinicianBrief
 use crate::patient_demo::ClinicalSuiteSwitcher;
 use crate::recovery_search::{RecoverySearchSection, SavedCareTeamFacility};
 use crate::sections::{CrestSize, DabneyCrestBadge, Footer, NavBar};
+use crate::AppShellMode;
 
 /// `localStorage` key storing the patient's on-device mental health check-ins.
 /// Read by the Diabetes Panel ONLY when the patient explicitly opts in to the
@@ -198,6 +203,8 @@ pub fn MentalHealthPage() -> impl IntoView {
     let vault_status = RwSignal::new(Option::<PersonalVaultStatusUi>::None);
     let vault_busy = RwSignal::new(false);
     let vault_notice = RwSignal::new(Option::<String>::None);
+    let vault_wipe_epoch = RwSignal::new(0u32);
+    let app_mode = use_context::<AppShellMode>().unwrap_or(AppShellMode::Website);
 
     let asrm_score = RwSignal::new(Some(7u8));
     let platform_consent = RwSignal::new(PlatformConsentState::default());
@@ -333,6 +340,16 @@ pub fn MentalHealthPage() -> impl IntoView {
                         vault_status.set(Some(empty_status));
                         user_added_checkins.set(false);
                         checkins.set(sample_lingo_6mo_checkins());
+                        asrm_score.set(Some(7));
+                        if let Some(storage) =
+                            web_sys::window().and_then(|w| w.local_storage().ok().flatten())
+                        {
+                            let _ = storage.remove_item(STORAGE_KEY_MENTAL_HEALTH_CHECKINS);
+                            let _ = storage.remove_item(STORAGE_KEY_MH_SCREENINGS);
+                            let _ = storage.remove_item(STORAGE_KEY_MH_CADENCE);
+                            let _ = storage.remove_item(STORAGE_KEY_MH_PASSPORT_SNAPSHOT);
+                        }
+                        vault_wipe_epoch.update(|n| *n = n.saturating_add(1));
                         form_status.set(None);
                         vault_notice.set(Some(
                             "Encrypted vault wiped and Android Keystore master key destroyed."
@@ -459,8 +476,13 @@ pub fn MentalHealthPage() -> impl IntoView {
         <div
             data-mental-health-decoupled="true"
             class=move || {
+                let pad = if app_mode == AppShellMode::ClinicalDemoApp {
+                    "px-4 pt-6 pb-28 sm:px-6 sm:pt-10"
+                } else {
+                    "px-6 py-12"
+                };
                 format!(
-                    "print-brief-page mx-auto {} px-6 py-12",
+                    "print-brief-page mx-auto {} {pad}",
                     layout_prefs.get().density.container_width_class()
                 )
             }
@@ -731,6 +753,9 @@ pub fn MentalHealthPage() -> impl IntoView {
                         on_open_safety_plan=Callback::new(move |()| {
                             active_tab.set(MentalHealthTab::CareBrief);
                         })
+                        vault_status=vault_status
+                        vault_notice=vault_notice
+                        vault_wipe_epoch=vault_wipe_epoch
                     />
                 </div>
 
