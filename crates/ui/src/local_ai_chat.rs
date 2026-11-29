@@ -251,7 +251,7 @@ pub fn PersonalCgmAiChatSection(
                         "On-Device Blood Sugar Assistant · Private"
                     </p>
                     <h2 class="mt-1 text-lg font-semibold text-white">
-                        "Ask About Your Blood Sugar & Glucose Trends"
+                        "Ask About Your Blood Sugar & Linked Mood Trends"
                     </h2>
                     <p class="mt-1 text-xs text-slate-400">
                         "Answers are grounded strictly in your loaded blood sugar trends and 24-hour patterns (plus optional mood check-ins only if you opt in) — everything stays privately on your device."

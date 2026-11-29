@@ -6,9 +6,11 @@
 //! interactive 3D WebGL2 / 2D glucose visualization, and a live snapshot wired
 //! into the Portable Health Passport (`dabney.health_passport.v1`).
 //!
-//! Hard decoupling invariant: mental health check-ins are NEVER automatically
-//! linked or displayed here. Patients who want to compare glucose alongside
-//! mood/anxiety in the 3D/2D chart must explicitly enable the opt-in overlay.
+//! Separate-views / linked-tracking design: Diabetes and Mental Health live on
+//! dedicated, uncluttered pages so neither screen is overloaded with info, while
+//! on-device mood & anxiety check-ins remain linked with the 3D/2D glucose chart
+//! by default (and can be hidden/unlinked anytime with one click; Health Passport
+//! sharing remains independently controlled per clinician preset).
 
 use clinical_workspace::{
     data_download_uri, render_care_tasks_ics, CareTask, CareTaskCategory, CareTaskPriority,
@@ -79,9 +81,9 @@ use crate::patient_demo::ClinicalSuiteSwitcher;
 use crate::sections::{CrestSize, DabneyCrestBadge, Footer, NavBar};
 use crate::AppShellMode;
 
-/// `localStorage` key storing the explicit opt-in preference for overlaying
-/// mental health check-ins onto the Diabetes Panel 3D/2D glucose timeline.
-pub const STORAGE_KEY_DIABETES_MOOD_OVERLAY: &str = "dabney.diabetes.v1.opt_in_mood_overlay";
+/// `localStorage` key storing whether mental health check-ins are linked and
+/// overlaid onto the Diabetes Panel 3D/2D glucose timeline (defaults to `true`).
+pub const STORAGE_KEY_DIABETES_MOOD_OVERLAY: &str = "dabney.diabetes.v1.linked_mood_overlay";
 
 /// `localStorage` key storing the patient's local Diabetes Panel profile
 /// (lab HbA1c/metabolic labs, diabetes medications, carb/hypo notes, care reminders).
@@ -430,9 +432,10 @@ pub fn DiabetesPanelPage() -> impl IntoView {
     let active_tab = RwSignal::new(DiabetesPanelTab::Overview);
     let chart_mode = RwSignal::new(DiabetesChartMode::WebGl3D);
 
-    // Explicit opt-in for overlaying mental health check-ins onto the 3D/2D glucose chart.
-    // Defaults to `false` so Mental Health and CGM are NEVER automatically linked.
-    let opt_in_mood_overlay = RwSignal::new(false);
+    // Linked on-device tracking: mental health check-ins stay linked and overlaid
+    // on the 3D/2D glucose chart by default so patients see mood + glucose patterns
+    // without overloading either page, and can unlink anytime with one click.
+    let opt_in_mood_overlay = RwSignal::new(true);
     let opt_in_checkins_source = RwSignal::new(sample_lingo_6mo_checkins());
     let has_personal_checkins = RwSignal::new(false);
 
@@ -713,12 +716,12 @@ pub fn DiabetesPanelPage() -> impl IntoView {
     let reset_sample = move |_| {
         confirm_reset_hero.set(false);
         confirm_reset_banner.set(false);
-        opt_in_mood_overlay.set(false);
+        opt_in_mood_overlay.set(true);
         diabetes_profile.set(DiabetesCareProfile::default());
         #[cfg(any(feature = "hydrate", feature = "csr"))]
         {
             let default_profile = DiabetesCareProfile::default();
-            save_json_to_storage(STORAGE_KEY_DIABETES_MOOD_OVERLAY, &false);
+            save_json_to_storage(STORAGE_KEY_DIABETES_MOOD_OVERLAY, &true);
             save_json_to_storage(STORAGE_KEY_DIABETES_PROFILE, &default_profile);
             if vault_status.get_untracked().is_some_and(|v| v.enabled) {
                 if let Ok(encoded) = serde_json::to_string(&default_profile) {
@@ -1245,7 +1248,7 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                 match res {
                     Ok(empty_status) => {
                         vault_status.set(Some(empty_status));
-                        opt_in_mood_overlay.set(false);
+                        opt_in_mood_overlay.set(true);
                         diabetes_profile.set(DiabetesCareProfile::default());
                         if let Some(storage) =
                             web_sys::window().and_then(|w| w.local_storage().ok().flatten())
@@ -1698,7 +1701,7 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                             {move || t(locale.get(), Msg::DiabetesTitle)}
                         </h1>
                         <p class="mt-3 text-base leading-relaxed text-slate-300">
-                            "Understand your wearable blood sugar sensor (CGM) or meter exports (Abbott Lingo, FreeStyle Libre, Dexcom G6/G7/Stelo, Medtronic, Eversense, Tandem, Glooko/Tidepool, Apple Health, Health Connect) alongside your 3-month average blood sugar lab (HbA1c), insulin & diabetes medications, target-range alerts, and interactive 3D/2D glucose views—kept strictly on your device and separate from mental health by default."
+                            "Understand your wearable blood sugar sensor (CGM) or meter exports (Abbott Lingo, FreeStyle Libre, Dexcom G6/G7/Stelo, Medtronic, Eversense, Tandem, Glooko/Tidepool, Apple Health, Health Connect) alongside your 3-month average blood sugar lab (HbA1c), insulin & diabetes medications, target-range alerts, and interactive 3D/2D glucose views—kept strictly on your device in an uncluttered workspace that stays linked with your on-device mood & anxiety check-ins by default (unlink anytime)."
                         </p>
                     </div>
                 </div>
@@ -2030,7 +2033,7 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                                 {move || {
                                     let mon = detected_monitor.get().display_name();
                                     if opt_in_mood_overlay.get() {
-                                        format!("{mon} — 3D/2D Glucose Timeline + Opt-In Mood Overlay")
+                                        format!("{mon} — 3D/2D Glucose Timeline + Linked Mood & Anxiety")
                                     } else {
                                         format!("{mon} — Interactive 3D / 2D Glucose Timeline")
                                     }
@@ -2041,11 +2044,11 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                                     let (low, high) = target_range_signal.get();
                                     if opt_in_mood_overlay.get() {
                                         format!(
-                                            "Exploring your {low:.0}–{high:.0} mg/dL target zone with opt-in mood (emerald) and anxiety (rose) check-ins overlaid."
+                                            "Exploring your {low:.0}–{high:.0} mg/dL target zone with linked on-device mood (emerald) and anxiety (rose) check-ins overlaid. Unlink anytime for glucose-only."
                                         )
                                     } else {
                                         format!(
-                                            "Explore your {low:.0}–{high:.0} mg/dL target zone in interactive 3D or 2D view. Mental health check-ins stay separate unless you opt in."
+                                            "Explore your {low:.0}–{high:.0} mg/dL target zone in interactive 3D or 2D view. Re-link mood & anxiety check-ins anytime."
                                         )
                                     }
                                 }}
@@ -2115,9 +2118,9 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                                 }
                             >
                                 {move || if opt_in_mood_overlay.get() {
-                                    "Mood overlay: On (opt-in)"
+                                    "Mood tracking: Linked (click to hide)"
                                 } else {
-                                    "Opt-in: Overlay Mood & Anxiety"
+                                    "Link Mood & Anxiety Overlay"
                                 }}
                             </button>
                         </div>
@@ -2132,11 +2135,11 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                             <>
                                 <span class="flex items-center gap-1.5">
                                     <span class="inline-block h-2.5 w-2.5 rounded-full bg-emerald-400"></span>
-                                    "Mood (1–10 · opt-in)"
+                                    "Mood (1–10 · linked)"
                                 </span>
                                 <span class="flex items-center gap-1.5">
                                     <span class="inline-block h-2.5 w-2.5 rounded-full bg-rose-400"></span>
-                                    "Anxiety (1–10 · opt-in)"
+                                    "Anxiety (1–10 · linked)"
                                 </span>
                             </>
                         })}
@@ -2185,10 +2188,10 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                                 <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                                     <div>
                                         <h3 class="text-sm font-semibold text-white">
-                                            "Opt-In Glucose & Mood Correlation Log"
+                                            "Linked Glucose & Mood Correlation Log"
                                         </h3>
                                         <p class="text-xs text-slate-400">
-                                            "Shown only because you enabled the optional Mood & Anxiety overlay."
+                                            "Automatically linked on-device with your Mental Health check-ins. Toggle Mood tracking off above anytime for a glucose-only view."
                                         </p>
                                     </div>
                                     <a
@@ -2805,7 +2808,7 @@ mod tests {
     }
 
     #[test]
-    fn diabetes_panel_renders_cgm_3d_labs_meds_and_defaults_mood_overlay_off() {
+    fn diabetes_panel_renders_cgm_3d_labs_meds_and_links_mood_overlay_by_default() {
         let html = render_diabetes_page();
         assert!(html.contains("data-diabetes-panel-page=\"true\""));
         assert!(html.contains("data-diabetes-3d-section=\"true\""));
@@ -2817,9 +2820,9 @@ mod tests {
         assert!(html.contains("Low / High Risk Score (GRI)"));
         assert!(html.contains("3-Month Blood Sugar Lab (HbA1c)"));
         assert!(html.contains("3D View"));
-        assert!(html.contains("Opt-in: Overlay Mood &amp; Anxiety"));
-        // Mood overlay is OFF by default — correlation log must not appear on initial render.
-        assert!(!html.contains("Opt-In Glucose &amp; Mood Correlation Log"));
+        assert!(html.contains("Mood tracking: Linked (click to hide)"));
+        // Mood tracking stays linked by default while pages stay uncluttered.
+        assert!(html.contains("Linked Glucose &amp; Mood Correlation Log"));
         assert!(html.contains("Lab HbA1c &amp; Metabolic Labs"));
         assert!(html.contains("Insulin &amp; Diabetes Medications"));
         assert!(html.contains("Diabetes Care Reminders"));

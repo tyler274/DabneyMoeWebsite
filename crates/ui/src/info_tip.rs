@@ -296,9 +296,9 @@ impl GlossaryTopic {
                     explanation: "The U.S. Substance Abuse and Mental Health Services Administration — the public federal directory used to search local therapists, clinics, and recovery programs on-device.",
                 },
                 GlossaryEntry {
-                    term: "CGM (Separate by Design)",
+                    term: "CGM (Dedicated Diabetes Panel)",
                     plain_label: "Wearable Blood Sugar Sensor",
-                    explanation: "Continuous Glucose Monitor. Blood sugar tracking lives on its own Diabetes Panel so your mental health check-ins are never automatically mixed with diabetes data unless you opt in.",
+                    explanation: "Continuous Glucose Monitor. Blood sugar charts and alerts live on their own uncluttered Diabetes Panel, while your on-device mood check-ins stay linked by default so you can view combined 3D/2D trends (and unlink anytime).",
                 },
             ],
             Self::ClinicalOverview => &[

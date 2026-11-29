@@ -105,7 +105,7 @@ const PROBLEM_SOLUTIONS: &[ProblemSolution] = &[
         problem_title: "Privacy distrust & behavioral-health stigma",
         problem_detail: "Patients hesitate to track mood, sleep, glucose, or recovery history when cloud apps harvest health telemetry or commingle sensitive behavioral records.",
         solution_title: "Zero server PHI & 42 CFR Part 2 fail-closed isolation",
-        solution_detail: "The web server stores zero PHI. Substance Use Disorder (SUD) records and separately maintained 42 CFR § 2.31(b) counseling notes are withheld by default from exports and AI context—and Diabetes & Mental Health panels never auto-link without opt-in.",
+        solution_detail: "The web server stores zero PHI. Substance Use Disorder (SUD) records and separately maintained 42 CFR § 2.31(b) counseling notes are withheld by default from exports and AI context—while Diabetes & Mental Health stay on separate uncluttered panels with default-linked on-device tracking and independent per-clinician Passport sharing.",
     },
 ];
 

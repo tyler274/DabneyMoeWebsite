@@ -450,7 +450,7 @@ pub fn MentalHealthPage() -> impl IntoView {
         }
         note_input.set(String::new());
         form_status.set(Some(
-            "Check-in saved privately on your device (not linked to CGM).".to_string(),
+            "Check-in saved privately on your device and synced with your Diabetes Panel mood overlay.".to_string(),
         ));
     };
 
@@ -499,7 +499,7 @@ pub fn MentalHealthPage() -> impl IntoView {
                             {move || t(locale.get(), Msg::MhTitle)}
                         </h1>
                         <p class="mt-3 text-base leading-relaxed text-slate-300">
-                            "Check in on your mood & depression (PHQ-9), anxiety (GAD-7), elevated energy (ASRM), and sleep (ISI), spot early high-energy patterns, keep a personal crisis safety plan, and find local recovery care—strictly on your device and completely separate from wearable blood sugar sensor (CGM) or diabetes tracking."
+                            "Check in on your mood & depression (PHQ-9), anxiety (GAD-7), elevated energy (ASRM), and sleep (ISI), spot early high-energy patterns, keep a personal crisis safety plan, and find local recovery care—in a calm, uncluttered space on your device whose check-ins stay linked by default with your Diabetes & Blood Sugar Panel (unlink anytime on the Diabetes Panel)."
                         </p>
                     </div>
                 </div>
@@ -814,21 +814,21 @@ pub fn MentalHealthPage() -> impl IntoView {
                     }}
                 </section>
 
-                // Non-intrusive notice confirming CGM lives in the dedicated Diabetes Panel
+                // Calm pointer confirming uncluttered separate pages with default-linked on-device tracking
                 <section class="mb-8 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-cyan-400/20 bg-cyan-500/[0.04] px-5 py-4">
                     <div class="max-w-2xl space-y-1">
                         <p class="text-xs font-semibold uppercase tracking-widest text-cyan-300">
-                            "Separate by Design"
+                            "Uncluttered Views · Linked On-Device Tracking"
                         </p>
                         <p class="text-xs leading-relaxed text-slate-300">
-                            "Mental health check-ins and continuous glucose monitoring (CGM) are not automatically linked. If you also track diabetes or wear a CGM, open the dedicated Diabetes Panel (where 3D/2D glucose + optional mood overlay live)."
+                            "Mental Health and Diabetes live on separate pages so neither screen feels overloaded, while your on-device mood, anxiety, and sleep check-ins stay linked by default with your Diabetes & Blood Sugar Panel for combined 3D/2D trends (unlink anytime, and Health Passport sharing stays independently controlled per clinician)."
                         </p>
                     </div>
                     <A
                         href="/clinical/diabetes"
                         attr:class="inline-flex min-h-[38px] shrink-0 items-center rounded-full border border-cyan-400/35 bg-cyan-500/15 px-4 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-500/25"
                     >
-                        "Open Diabetes Panel →"
+                        "View Combined Glucose + Mood →"
                     </A>
                 </section>
             </div>
