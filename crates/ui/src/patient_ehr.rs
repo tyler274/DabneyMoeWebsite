@@ -1549,6 +1549,19 @@ pub fn PortablePassportSection(
     // are strictly excluded by default unless separately opted in.
     let include_part2_sud = RwSignal::new(false);
     let include_part2_counseling = RwSignal::new(false);
+    // Independently toggleable Diabetes & CGM Panel summary: defaults to ON for
+    // Endocrinology / Primary Care / Medical Specialist / Emergency / Full Backup,
+    // and OFF for Psychiatrist / Therapist / Caregiver so mental health & diabetes
+    // are never automatically conflated.
+    let include_diabetes_summary =
+        RwSignal::new(audience.get_untracked().includes_diabetes_by_default());
+    let saved_diabetes_snapshot =
+        RwSignal::new(crate::diabetes_panel::load_saved_diabetes_passport_summary());
+
+    #[cfg(any(feature = "hydrate", feature = "csr"))]
+    Effect::new(move |_| {
+        saved_diabetes_snapshot.set(crate::diabetes_panel::load_saved_diabetes_passport_summary());
+    });
 
     if let Some(tick) = reset_tick {
         Effect::new(move |prev: Option<u32>| {
@@ -1556,6 +1569,8 @@ pub fn PortablePassportSection(
             if prev.is_some() && prev != Some(current) {
                 include_part2_sud.set(false);
                 include_part2_counseling.set(false);
+                include_diabetes_summary
+                    .set(audience.get_untracked().includes_diabetes_by_default());
                 copy_status.set(None);
                 import_status.set(None);
                 import_error.set(None);
@@ -1566,11 +1581,78 @@ pub fn PortablePassportSection(
         });
     }
 
+    let derived_chart_diabetes_summary = Memo::new(move |_| {
+        if let Some(snap) = saved_diabetes_snapshot.get() {
+            return Some(snap);
+        }
+        patient_sv.with_value(|p| {
+            let cgm_rec = p
+                .records
+                .iter()
+                .find(|r| r.kind == clinical_workspace::RecordKind::CgmSummary)?;
+            let kv = |key: &str| {
+                cgm_rec
+                    .key_values
+                    .iter()
+                    .find(|(k, _)| k.to_ascii_lowercase().contains(key))
+                    .map(|(_, v)| v.clone())
+            };
+            let latest_hba1c = p.records.iter().find_map(|r| {
+                r.key_values
+                    .iter()
+                    .find(|(k, _)| {
+                        let lower = k.to_ascii_lowercase();
+                        lower.contains("a1c") || lower.contains("hba1c")
+                    })
+                    .map(|(_, v)| format!("{v} ({})", r.recorded_at))
+            });
+            let diabetes_medications: Vec<String> = p
+                .medications
+                .iter()
+                .filter(|m| !m.confidentiality.is_part2_sud())
+                .filter(|m| {
+                    let text = format!("{} {}", m.name, m.indication).to_ascii_lowercase();
+                    text.contains("metformin")
+                        || text.contains("insulin")
+                        || text.contains("diabetes")
+                        || text.contains("glycem")
+                        || text.contains("glp")
+                })
+                .map(|m| format!("{} {} — {}", m.name, m.dose, m.schedule))
+                .collect();
+            Some(clinical_workspace::DiabetesPassportSummary {
+                monitor_name: cgm_rec.source_label.clone(),
+                window_label: "14d".into(),
+                reading_count: 0,
+                mean_mg_dl: kv("mean").unwrap_or_else(|| "See CGM record".into()),
+                gmi_percent: kv("gmi").unwrap_or_else(|| "—".into()),
+                tir_70_180_pct: kv("time in range")
+                    .or_else(|| kv("tir"))
+                    .unwrap_or_else(|| "—".into()),
+                titr_70_140_pct: kv("tight").unwrap_or_else(|| "—".into()),
+                cv_percent: kv("cv").unwrap_or_else(|| "—".into()),
+                gri_score: kv("gri").unwrap_or_else(|| "—".into()),
+                hypo_episode_count: 0,
+                active_wear_pct: kv("wear").unwrap_or_else(|| "—".into()),
+                latest_hba1c,
+                metabolic_labs: Vec::new(),
+                diabetes_medications,
+                diabetes_notes: vec![cgm_rec.title.clone()],
+            })
+        })
+    });
+
     let active_passport = Memo::new(move |_| {
         let aud = audience.get();
         let em = emergency_note.get();
         let inc_part2 = include_part2_sud.get();
         let inc_counseling = inc_part2 && include_part2_counseling.get();
+        let inc_diabetes = include_diabetes_summary.get();
+        let diabetes_snap = if inc_diabetes {
+            derived_chart_diabetes_summary.get()
+        } else {
+            None
+        };
         patient_sv.with_value(|p| {
             state_sv.with_value(|st| {
                 allergies_sv.with_value(|algs| {
@@ -1588,6 +1670,7 @@ pub fn PortablePassportSection(
                                 include_part2_sud_counseling_notes: inc_counseling,
                             },
                         )
+                        .with_diabetes_summary(diabetes_snap)
                     })
                 })
             })
@@ -1737,7 +1820,7 @@ pub fn PortablePassportSection(
                             let is_primary_preset = matches!(
                                 preset,
                                 PassportAudience::NewPrimaryCare
-                                    | PassportAudience::DoctorOrSpecialist
+                                    | PassportAudience::Endocrinology
                                     | PassportAudience::Psychiatrist
                                     | PassportAudience::EmergencyCard
                             );
@@ -1745,7 +1828,11 @@ pub fn PortablePassportSection(
                                 <button
                                     type="button"
                                     aria-pressed=move || (audience.get() == preset).to_string()
-                                    on:click=move |_| audience.set(preset)
+                                    on:click=move |_| {
+                                        audience.set(preset);
+                                        include_diabetes_summary
+                                            .set(preset.includes_diabetes_by_default());
+                                    }
                                     class=move || {
                                         let hidden_cls = if is_simple()
                                             && !show_all_presets.get()
@@ -1792,6 +1879,32 @@ pub fn PortablePassportSection(
                         on:input=move |ev| emergency_note.set(event_target_value(&ev))
                         class="mt-1.5 w-full rounded-xl border border-white/15 bg-slate-950 px-3.5 py-2 text-xs text-white placeholder:text-slate-400 focus:border-cyan-400/60 focus:outline-none"
                     />
+                </label>
+
+                <label class="flex cursor-pointer items-start gap-2.5 rounded-xl border border-sky-400/30 bg-sky-500/[0.06] p-3 text-xs text-sky-100">
+                    <input
+                        type="checkbox"
+                        data-passport-diabetes-toggle="true"
+                        prop:checked=move || include_diabetes_summary.get()
+                        on:change=move |ev| {
+                            include_diabetes_summary.set(event_target_checked(&ev));
+                        }
+                        class="mt-0.5 accent-sky-400"
+                    />
+                    <span class="space-y-0.5">
+                        <strong class="block text-sky-200">
+                            "Include Diabetes & CGM Panel Summary (Independent of Mental Health)"
+                        </strong>
+                        <span class="block text-[11px] leading-relaxed text-sky-100/90">
+                            {move || match derived_chart_diabetes_summary.get() {
+                                Some(ds) => format!(
+                                    "Ready: {} ({} · TIR {} · GMI {}). Selected automatically for Endocrinology and Primary Care presets; unchecked by default for Psychiatrist and Therapist presets.",
+                                    ds.monitor_name, ds.window_label, ds.tir_70_180_pct, ds.gmi_percent
+                                ),
+                                None => "No Diabetes Panel snapshot loaded for this profile yet. Visit the Diabetes Panel (/clinical/diabetes) to import CGM data, lab HbA1c, or diabetes medications.".to_string(),
+                            }}
+                        </span>
+                    </span>
                 </label>
 
                 <label class="flex cursor-pointer items-start gap-2.5 rounded-xl border border-amber-400/30 bg-amber-500/[0.06] p-3 text-xs text-amber-100">

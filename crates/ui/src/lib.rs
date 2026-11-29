@@ -18,6 +18,7 @@ pub mod community_policy;
 pub mod consent;
 pub mod dashboard_layout;
 pub mod data;
+pub mod diabetes_panel;
 pub mod health_bridge;
 pub mod i18n;
 pub mod info_tip;
@@ -153,6 +154,11 @@ pub fn AppWithMode(mode: AppShellMode) -> impl IntoView {
                         path=(StaticSegment("clinical"), StaticSegment("physician"))
                         view=clinical::PhysicianWorkspacePage
                     />
+                    <Route
+                        path=(StaticSegment("clinical"), StaticSegment("diabetes"))
+                        view=diabetes_panel::DiabetesPanelPage
+                    />
+                    <Route path=StaticSegment("diabetes") view=diabetes_panel::DiabetesPanelPage />
                     <Route path=StaticSegment("mental-health") view=mental_health::MentalHealthPage />
                     <Route path=StaticSegment("ownership") view=ownership::OwnershipReportPage />
                     <Route path=StaticSegment("community-policy") view=CommunityPolicyPage />

@@ -89,6 +89,8 @@ pub fn ClinicalSuiteSwitcher() -> impl IntoView {
         let normalized = if trimmed.is_empty() { "/" } else { trimmed };
         if target == "/clinical/patient" && app_mode == AppShellMode::ClinicalDemoApp {
             normalized == "/" || normalized == "/clinical/patient"
+        } else if target == "/clinical/diabetes" {
+            normalized == "/clinical/diabetes" || normalized == "/diabetes"
         } else if target == "/mental-health?tab=recovery" {
             normalized == "/mental-health" && is_recovery_tab()
         } else if target == "/mental-health" {
@@ -130,6 +132,13 @@ pub fn ClinicalSuiteSwitcher() -> impl IntoView {
                 attr:aria-current=move || is_active("/clinical/physician").then_some("page")
             >
                 {move || t(locale.get(), Msg::SuitePhysician)}
+            </A>
+            <A
+                href="/clinical/diabetes"
+                attr:class=move || tab_class("/clinical/diabetes")
+                attr:aria-current=move || is_active("/clinical/diabetes").then_some("page")
+            >
+                {move || t(locale.get(), Msg::SuiteDiabetes)}
             </A>
             <A
                 href="/mental-health"
@@ -257,7 +266,27 @@ pub fn PatientDemoPage() -> impl IntoView {
                 .unwrap_or_default()
         })
     });
-    let passport_audience = RwSignal::new(PassportAudience::DoctorOrSpecialist);
+    let location = use_location();
+    let initial_preset = location
+        .search
+        .get_untracked()
+        .trim_start_matches('?')
+        .split('&')
+        .find_map(|pair| pair.strip_prefix("preset="))
+        .and_then(PassportAudience::from_query_slug)
+        .unwrap_or(PassportAudience::DoctorOrSpecialist);
+    let passport_audience = RwSignal::new(initial_preset);
+    Effect::new(move |_| {
+        let search = location.search.get();
+        if let Some(aud) = search
+            .trim_start_matches('?')
+            .split('&')
+            .find_map(|pair| pair.strip_prefix("preset="))
+            .and_then(PassportAudience::from_query_slug)
+        {
+            passport_audience.set(aud);
+        }
+    });
     let emergency_note = RwSignal::new(String::new());
     let reset_tick = RwSignal::new(0u32);
     let ehr_sync_banner = RwSignal::new(Option::<String>::None);

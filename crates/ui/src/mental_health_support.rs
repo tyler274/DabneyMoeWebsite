@@ -54,7 +54,7 @@ impl Default for PersonalSupportCard {
                     .to_string(),
                 "Rapid burst messaging or urge to contact people repeatedly late at night."
                     .to_string(),
-                "Skipped meals, caffeine spikes, or sharp CGM variability (> 25% CV).".to_string(),
+                "Skipped meals, heavy caffeine spikes, or abrupt routine disruption.".to_string(),
             ],
             coping_steps: vec![
                 "Step away from screens and drink a full glass of water.".to_string(),
@@ -275,8 +275,8 @@ pub fn render_clinician_brief_markdown_with_analytics(
         ));
     }
 
-    md.push_str("\n## 2. Commercial CGM / Glucose Analytics (ADA / ATTD Consensus)\n");
     if let Some(g) = glucose {
+        md.push_str("\n## 2. Commercial CGM / Glucose Analytics (ADA / ATTD Consensus)\n");
         md.push_str(&format!(
             "- **Monitor:** {} ({} · source {})\n\
              - **Readings / Estimated Wear:** {} readings ({:.0}% estimated active wear)\n\
@@ -422,11 +422,10 @@ pub fn render_clinician_brief_markdown_with_analytics(
                 ));
             }
         }
+        md.push_str("\n## 3. Aggregate Circadian Activity Cadence (Timestamps Only)\n");
     } else {
-        md.push_str("- No glucose readings imported.\n");
+        md.push_str("\n## 2. Aggregate Circadian Activity Cadence (Timestamps Only)\n");
     }
-
-    md.push_str("\n## 3. Aggregate Circadian Activity Cadence (Timestamps Only)\n");
     if !cadence.by_platform.is_empty() {
         let platforms_line = cadence
             .by_platform
