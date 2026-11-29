@@ -118,7 +118,7 @@ pub fn ClinicalSuiteSwitcher() -> impl IntoView {
     view! {
         <nav
             aria-label=move || t(locale.get(), Msg::SuiteAriaLabel)
-            class="print-hide print:hidden sticky top-[61px] z-30 flex items-center gap-2 overflow-x-auto rounded-2xl border border-white/10 bg-slate-950/85 p-2 shadow-lg shadow-slate-950/40 backdrop-blur"
+            class="print-hide print:hidden sticky top-[61px] z-30 flex items-center gap-2 overflow-x-auto rounded-2xl border border-white/10 bg-slate-950/85 p-2 shadow-lg shadow-slate-950/40 backdrop-blur [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
             <A
                 href=patient_href
