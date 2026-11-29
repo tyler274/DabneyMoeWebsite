@@ -1331,13 +1331,30 @@ pub fn PatientDemoPage() -> impl IntoView {
                                     let tap = layout_prefs.get().text_scale.tap_target_class();
                                     let txt = layout_prefs.get().text_scale.body_class();
                                     if active_tab.get() == PatientTab::You {
-                                        format!("{tap} rounded-xl bg-emerald-500 px-3.5 py-2.5 font-semibold text-slate-950 shadow-sm transition {txt}")
+                                        format!("{tap} flex flex-col items-center justify-center rounded-xl bg-emerald-500 px-3.5 py-2 text-center font-semibold text-slate-950 shadow-sm transition {txt}")
                                     } else {
-                                        format!("{tap} rounded-xl px-3.5 py-2.5 font-medium text-slate-300 transition hover:bg-white/5 hover:text-white {txt}")
+                                        format!("{tap} flex flex-col items-center justify-center rounded-xl px-3.5 py-2 text-center font-medium text-slate-300 transition hover:bg-white/5 hover:text-white {txt}")
                                     }
                                 }
                             >
-                                {move || t(locale.get(), Msg::PatientTabYou)}
+                                <span>{move || t(locale.get(), Msg::PatientTabYou)}</span>
+                                <span class=move || if active_tab.get() == PatientTab::You {
+                                    "mt-0.5 text-[11px] font-medium text-slate-900/80"
+                                } else {
+                                    "mt-0.5 text-[11px] font-normal text-slate-400"
+                                }>
+                                    {move || {
+                                        let id = selected_id.get();
+                                        let count = charts.with(|cmap| {
+                                            cmap.get(&id).map(|p| p.records.len()).unwrap_or(0)
+                                        });
+                                        if count == 1 {
+                                            "1 record on file".to_string()
+                                        } else {
+                                            format!("{count} records on file")
+                                        }
+                                    }}
+                                </span>
                             </button>
                             <button
                                 id="patient-tab-portals"
@@ -1350,25 +1367,32 @@ pub fn PatientDemoPage() -> impl IntoView {
                                     let tap = layout_prefs.get().text_scale.tap_target_class();
                                     let txt = layout_prefs.get().text_scale.body_class();
                                     if active_tab.get() == PatientTab::Portals {
-                                        format!("{tap} rounded-xl bg-emerald-500 px-3.5 py-2.5 font-semibold text-slate-950 shadow-sm transition {txt}")
+                                        format!("{tap} flex flex-col items-center justify-center rounded-xl bg-emerald-500 px-3.5 py-2 text-center font-semibold text-slate-950 shadow-sm transition {txt}")
                                     } else {
-                                        format!("{tap} rounded-xl px-3.5 py-2.5 font-medium text-slate-300 transition hover:bg-white/5 hover:text-white {txt}")
+                                        format!("{tap} flex flex-col items-center justify-center rounded-xl px-3.5 py-2 text-center font-medium text-slate-300 transition hover:bg-white/5 hover:text-white {txt}")
                                     }
                                 }
                             >
-                                {move || {
-                                    let id = selected_id.get();
-                                    let connected_portal_count = linked_portals.with(|map| {
-                                        map.get(&id)
-                                            .map(|list| list.iter().filter(|c| c.status.is_connected()).count())
-                                            .unwrap_or(0)
-                                    });
-                                    if connected_portal_count > 0 {
-                                        format!("{} ({connected_portal_count})", t(locale.get(), Msg::PatientTabPortals))
-                                    } else {
-                                        t(locale.get(), Msg::PatientTabPortals).to_string()
-                                    }
-                                }}
+                                <span>{move || t(locale.get(), Msg::PatientTabPortals)}</span>
+                                <span class=move || if active_tab.get() == PatientTab::Portals {
+                                    "mt-0.5 text-[11px] font-medium text-slate-900/80"
+                                } else {
+                                    "mt-0.5 text-[11px] font-normal text-slate-400"
+                                }>
+                                    {move || {
+                                        let id = selected_id.get();
+                                        let connected_portal_count = linked_portals.with(|map| {
+                                            map.get(&id)
+                                                .map(|list| list.iter().filter(|c| c.status.is_connected()).count())
+                                                .unwrap_or(0)
+                                        });
+                                        match connected_portal_count {
+                                            0 => "Connect or import".to_string(),
+                                            1 => "1 portal linked".to_string(),
+                                            n => format!("{n} portals linked"),
+                                        }
+                                    }}
+                                </span>
                             </button>
                             <button
                                 id="patient-tab-shared"
@@ -1381,29 +1405,36 @@ pub fn PatientDemoPage() -> impl IntoView {
                                     let tap = layout_prefs.get().text_scale.tap_target_class();
                                     let txt = layout_prefs.get().text_scale.body_class();
                                     if active_tab.get() == PatientTab::Shared {
-                                        format!("{tap} rounded-xl bg-emerald-500 px-3.5 py-2.5 font-semibold text-slate-950 shadow-sm transition {txt}")
+                                        format!("{tap} flex flex-col items-center justify-center rounded-xl bg-emerald-500 px-3.5 py-2 text-center font-semibold text-slate-950 shadow-sm transition {txt}")
                                     } else {
-                                        format!("{tap} rounded-xl px-3.5 py-2.5 font-medium text-slate-300 transition hover:bg-white/5 hover:text-white {txt}")
+                                        format!("{tap} flex flex-col items-center justify-center rounded-xl px-3.5 py-2 text-center font-medium text-slate-300 transition hover:bg-white/5 hover:text-white {txt}")
                                     }
                                 }
                             >
-                                {move || {
-                                    let id = selected_id.get();
-                                    let (selected_count, total_records) = charts.with(|cmap| {
-                                        cmap.get(&id)
-                                            .map(|patient| {
-                                                let state = demo_states.with(|dmap| {
-                                                    dmap.get(&patient.id)
-                                                        .cloned()
-                                                        .unwrap_or_else(|| default_patient_demo_state(patient))
-                                                });
-                                                let preview = build_doctor_share_preview(patient, &state);
-                                                (preview.shared_records.len(), patient.records.len())
-                                            })
-                                            .unwrap_or((0, 0))
-                                    });
-                                    format!("{} ({selected_count}/{total_records})", t(locale.get(), Msg::PatientTabDoctor))
-                                }}
+                                <span>{move || t(locale.get(), Msg::PatientTabDoctor)}</span>
+                                <span class=move || if active_tab.get() == PatientTab::Shared {
+                                    "mt-0.5 text-[11px] font-medium text-slate-900/80"
+                                } else {
+                                    "mt-0.5 text-[11px] font-normal text-slate-400"
+                                }>
+                                    {move || {
+                                        let id = selected_id.get();
+                                        let (selected_count, total_records) = charts.with(|cmap| {
+                                            cmap.get(&id)
+                                                .map(|patient| {
+                                                    let state = demo_states.with(|dmap| {
+                                                        dmap.get(&patient.id)
+                                                            .cloned()
+                                                            .unwrap_or_else(|| default_patient_demo_state(patient))
+                                                    });
+                                                    let preview = build_doctor_share_preview(patient, &state);
+                                                    (preview.shared_records.len(), patient.records.len())
+                                                })
+                                                .unwrap_or((0, 0))
+                                        });
+                                        format!("{selected_count} of {total_records} records to share")
+                                    }}
+                                </span>
                             </button>
                             <button
                                 id="patient-tab-roi"
@@ -1416,31 +1447,42 @@ pub fn PatientDemoPage() -> impl IntoView {
                                     let tap = layout_prefs.get().text_scale.tap_target_class();
                                     let txt = layout_prefs.get().text_scale.body_class();
                                     if active_tab.get() == PatientTab::Roi {
-                                        format!("{tap} rounded-xl bg-emerald-500 px-3.5 py-2.5 font-semibold text-slate-950 shadow-sm transition {txt}")
+                                        format!("{tap} flex flex-col items-center justify-center rounded-xl bg-emerald-500 px-3.5 py-2 text-center font-semibold text-slate-950 shadow-sm transition {txt}")
                                     } else {
-                                        format!("{tap} rounded-xl px-3.5 py-2.5 font-medium text-slate-300 transition hover:bg-white/5 hover:text-white {txt}")
+                                        format!("{tap} flex flex-col items-center justify-center rounded-xl px-3.5 py-2 text-center font-medium text-slate-300 transition hover:bg-white/5 hover:text-white {txt}")
                                     }
                                 }
                             >
-                                {move || {
-                                    let id = selected_id.get();
-                                    let roi_queued_count = roi_map.with(|map| {
-                                        map.get(&id)
-                                            .map(|list| {
-                                                list.iter()
-                                                    .filter(|r| {
-                                                        matches!(
-                                                            r.status,
-                                                            RoiStatus::SignedReadyToSend { .. }
-                                                                | RoiStatus::Dispatched { .. }
-                                                        )
-                                                    })
-                                                    .count()
-                                            })
-                                            .unwrap_or(0)
-                                    });
-                                    format!("{} · {roi_queued_count}", t(locale.get(), Msg::PatientTabRoi))
-                                }}
+                                <span>{move || t(locale.get(), Msg::PatientTabRoi)}</span>
+                                <span class=move || if active_tab.get() == PatientTab::Roi {
+                                    "mt-0.5 text-[11px] font-medium text-slate-900/80"
+                                } else {
+                                    "mt-0.5 text-[11px] font-normal text-slate-400"
+                                }>
+                                    {move || {
+                                        let id = selected_id.get();
+                                        let roi_queued_count = roi_map.with(|map| {
+                                            map.get(&id)
+                                                .map(|list| {
+                                                    list.iter()
+                                                        .filter(|r| {
+                                                            matches!(
+                                                                r.status,
+                                                                RoiStatus::SignedReadyToSend { .. }
+                                                                    | RoiStatus::Dispatched { .. }
+                                                            )
+                                                        })
+                                                        .count()
+                                                })
+                                                .unwrap_or(0)
+                                        });
+                                        match roi_queued_count {
+                                            0 => "No active requests".to_string(),
+                                            1 => "1 active request".to_string(),
+                                            n => format!("{n} active requests"),
+                                        }
+                                    }}
+                                </span>
                             </button>
                         </div>
                     }
@@ -3072,6 +3114,13 @@ mod tests {
         assert!(html.contains("Export to Calendar (.ics)"));
         assert!(html.contains(r#"download="curie-care-tasks.ics""#));
         assert!(html.contains("data:text/calendar;charset=utf-8,BEGIN%3AVCALENDAR"));
+
+        // Self-explanatory patient tab subtitles (no cryptic bare fractions or dots)
+        assert!(html.contains("records on file"));
+        assert!(html.contains("of 3 records to share"));
+        assert!(html.contains("active request"));
+        assert!(!html.contains("For My Doctor (2/3)"));
+        assert!(!html.contains("Release of Info (ROI) · 1"));
 
         // Zero legacy branding
         let lower = html.to_ascii_lowercase();
