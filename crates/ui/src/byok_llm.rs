@@ -152,6 +152,114 @@ pub struct LlmProviderConfig {
     /// settings have been checked.
     #[serde(default)]
     pub training_opt_out_confirmed: bool,
+    /// Explicit clinician attestation that an executed HIPAA Business Associate
+    /// Agreement (BAA) is in place for the selected enterprise cloud AI provider.
+    /// Defaults to `false` (Non-BAA Safe Mode), which blocks real-PHI cloud calls
+    /// while keeping offline/local workflows fully functional.
+    #[serde(default)]
+    pub physician_executed_baa: bool,
+    /// Optional local-only non-PHI note naming the practice's BAA vendor/agreement
+    /// (e.g., "Anthropic Enterprise BAA"). Never transmitted off-device.
+    #[serde(default)]
+    pub physician_baa_provider_label: String,
+}
+
+/// Classification of an [`LlmProviderConfig`] for Physician HIPAA BAA gating.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProviderBaaEligibility {
+    /// Built-in offline Rust harness or loopback local inference (Ollama / LM Studio).
+    /// Safe for real patient PHI without a third-party cloud BAA.
+    LocalOfflineSafe,
+    /// Enterprise/API cloud endpoint eligible for an executed HIPAA BAA (Anthropic
+    /// Enterprise/API, OpenAI API, Google Cloud Vertex AI, or enterprise gateway).
+    EnterpriseBaaEligible,
+    /// Consumer subscription or non-BAA aggregator (Ungate consumer Claude/ChatGPT/Gemini,
+    /// consumer Gemini AI Studio, OpenRouter). Blocked for real patient PHI even if the
+    /// Executed BAA toggle is enabled.
+    ConsumerNonBaa,
+}
+
+/// Fail-closed gate decision for sending clinical context to an AI provider.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PhysicianBaaGateDecision {
+    /// Patient mode: patients are not HIPAA covered entities and govern their own data.
+    AllowedPatientAudience,
+    /// 100% local/offline inference (built-in harness or loopback Ollama/LM Studio).
+    AllowedLocalOffline,
+    /// Synthetic zero-PHI demo panel (no real patient records imported).
+    AllowedSyntheticDemo,
+    /// Physician attested an executed HIPAA BAA with a BAA-eligible enterprise endpoint.
+    AllowedExecutedBaa,
+    /// Real/imported panel data blocked because Executed BAA toggle is OFF.
+    BlockedNoBaa { reason: String },
+    /// Real/imported panel data blocked because selected backend is a consumer non-BAA service.
+    BlockedConsumerNonBaa { reason: String },
+}
+
+impl PhysicianBaaGateDecision {
+    #[must_use]
+    pub const fn is_allowed(&self) -> bool {
+        !matches!(
+            self,
+            Self::BlockedNoBaa { .. } | Self::BlockedConsumerNonBaa { .. }
+        )
+    }
+
+    #[must_use]
+    pub fn block_reason(&self) -> Option<&str> {
+        match self {
+            Self::BlockedNoBaa { reason } | Self::BlockedConsumerNonBaa { reason } => {
+                Some(reason.as_str())
+            }
+            _ => None,
+        }
+    }
+}
+
+/// Single authoritative owner for Physician Non-BAA Safe Mode enforcement.
+///
+/// Called both before launching any browser `fetch()` in `run_live_agentic_loop`
+/// and by UI components displaying the active compliance state so UI badges and
+/// network enforcement cannot drift apart.
+#[must_use]
+pub fn evaluate_physician_baa_gate(
+    config: &LlmProviderConfig,
+    audience: AgentAudience,
+    is_synthetic_demo_only: bool,
+) -> PhysicianBaaGateDecision {
+    if audience == AgentAudience::Patient {
+        return PhysicianBaaGateDecision::AllowedPatientAudience;
+    }
+
+    match config.baa_eligibility() {
+        ProviderBaaEligibility::LocalOfflineSafe => PhysicianBaaGateDecision::AllowedLocalOffline,
+        ProviderBaaEligibility::ConsumerNonBaa => {
+            if is_synthetic_demo_only {
+                PhysicianBaaGateDecision::AllowedSyntheticDemo
+            } else {
+                PhysicianBaaGateDecision::BlockedConsumerNonBaa {
+                    reason: format!(
+                        "Non-BAA Safe Mode blocked {}: consumer subscriptions and non-BAA aggregators (Ungate consumer Claude/ChatGPT/Gemini, Gemini AI Studio, OpenRouter) cannot be used with real patient PHI even with an Executed BAA toggle enabled. Switch to 100% local Ollama / LM Studio, the built-in offline harness, or an enterprise BAA endpoint (Anthropic Enterprise API, OpenAI API BAA, or GCP Vertex AI).",
+                        config.provider.short_label()
+                    ),
+                }
+            }
+        }
+        ProviderBaaEligibility::EnterpriseBaaEligible => {
+            if config.physician_executed_baa {
+                PhysicianBaaGateDecision::AllowedExecutedBaa
+            } else if is_synthetic_demo_only {
+                PhysicianBaaGateDecision::AllowedSyntheticDemo
+            } else {
+                PhysicianBaaGateDecision::BlockedNoBaa {
+                    reason: format!(
+                        "Non-BAA Safe Mode blocked cloud AI send to {} on imported/real panel records. Keep using the built-in 100% offline harness, local Ollama / LM Studio, or enable the Executed HIPAA BAA Agreement toggle once your practice has an executed BAA with this provider.",
+                        config.provider.short_label()
+                    ),
+                }
+            }
+        }
+    }
 }
 
 impl Default for LlmProviderConfig {
@@ -164,6 +272,8 @@ impl Default for LlmProviderConfig {
             remember_secret_locally: false,
             allow_part2_in_ai: false,
             training_opt_out_confirmed: false,
+            physician_executed_baa: false,
+            physician_baa_provider_label: String::new(),
         }
     }
 }
@@ -207,6 +317,33 @@ impl LlmProviderConfig {
     pub fn is_local_loopback(&self) -> bool {
         matches!(self.provider, LlmProviderKind::DeterministicLocal)
             || url_is_loopback(&self.effective_base_url())
+    }
+
+    /// Classifies this provider configuration for Physician HIPAA BAA enforcement.
+    #[must_use]
+    pub fn baa_eligibility(&self) -> ProviderBaaEligibility {
+        match self.provider {
+            LlmProviderKind::DeterministicLocal => ProviderBaaEligibility::LocalOfflineSafe,
+            LlmProviderKind::UngateLocal | LlmProviderKind::GeminiApi => {
+                ProviderBaaEligibility::ConsumerNonBaa
+            }
+            LlmProviderKind::AnthropicApi => ProviderBaaEligibility::EnterpriseBaaEligible,
+            LlmProviderKind::OpenAiCompatible => {
+                let base = self.effective_base_url();
+                if url_is_loopback(&base) {
+                    ProviderBaaEligibility::LocalOfflineSafe
+                } else {
+                    let lower = base.to_ascii_lowercase();
+                    if lower.contains("openrouter.ai")
+                        || lower.contains("generativelanguage.googleapis.com")
+                    {
+                        ProviderBaaEligibility::ConsumerNonBaa
+                    } else {
+                        ProviderBaaEligibility::EnterpriseBaaEligible
+                    }
+                }
+            }
+        }
     }
 
     /// Returns a copy safe for `localStorage`: strips `api_key_or_token` unless
@@ -272,6 +409,10 @@ impl LlmProviderConfig {
         self.provider = provider;
         self.base_url = base_url.to_string();
         self.model = model.to_string();
+        // Switching to a consumer non-BAA backend immediately re-engages Non-BAA Safe Mode.
+        if self.baa_eligibility() == ProviderBaaEligibility::ConsumerNonBaa {
+            self.physician_executed_baa = false;
+        }
     }
 }
 
@@ -703,6 +844,10 @@ pub struct LiveAgenticInput {
     pub prepared_reply_drafts: HashMap<String, String>,
     pub prior_working_notes: Vec<WorkingNote>,
     pub panel_wide_scope: bool,
+    /// `true` when the workspace holds only built-in synthetic zero-PHI demo
+    /// patients; `false` once any real/imported Health Passport or Panel Passport
+    /// has been loaded, engaging strict Physician Non-BAA Safe Mode enforcement.
+    pub is_synthetic_demo_only: bool,
 }
 
 /// Output of a completed live browser-side agentic turn, including any mutated
@@ -1162,6 +1307,11 @@ pub async fn run_live_agentic_loop(input: LiveAgenticInput) -> Result<LiveAgenti
             "Live agentic loop requires an external provider (Ungate, Anthropic, Gemini, or OpenAI-compatible)."
                 .to_string(),
         );
+    }
+    let baa_decision =
+        evaluate_physician_baa_gate(&input.config, input.audience, input.is_synthetic_demo_only);
+    if let Some(reason) = baa_decision.block_reason() {
+        return Err(reason.to_string());
     }
     let question = input.question.trim().to_string();
     if question.is_empty() {
@@ -1639,6 +1789,7 @@ pub fn AiProviderConnectBar(
     config: RwSignal<LlmProviderConfig>,
     audience: AgentAudience,
     #[prop(optional)] compact_default: bool,
+    #[prop(optional)] is_synthetic_demo_only: Option<Signal<bool>>,
 ) -> impl IntoView {
     let expanded = RwSignal::new(false);
     let show_all_guides = RwSignal::new(false);
@@ -1651,8 +1802,11 @@ pub fn AiProviderConnectBar(
     let claude_code_input = RwSignal::new(String::new());
 
     let is_physician = audience == AgentAudience::Physician;
+    let synthetic_only = move || is_synthetic_demo_only.map(|s| s.get()).unwrap_or(true);
     let active_provider = Memo::new(move |_| config.get().provider);
     let active_guide = Memo::new(move |_| provider_privacy_guide(&config.get()));
+    let baa_gate =
+        Memo::new(move |_| evaluate_physician_baa_gate(&config.get(), audience, synthetic_only()));
 
     let apply_preset_click = move |preset: &'static str| {
         error_notice.set(None);
@@ -1821,6 +1975,38 @@ pub fn AiProviderConnectBar(
                             }
                         }}
                     </span>
+                    {is_physician.then(|| view! {
+                        <span
+                            data-physician-baa-status="true"
+                            class=move || {
+                                let cfg = config.get();
+                                if cfg.physician_executed_baa
+                                    && cfg.baa_eligibility() == ProviderBaaEligibility::EnterpriseBaaEligible
+                                {
+                                    "rounded-full border border-emerald-400/50 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-200"
+                                } else if !baa_gate.get().is_allowed() {
+                                    "rounded-full border border-rose-400/50 bg-rose-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-rose-200"
+                                } else {
+                                    "rounded-full border border-amber-400/45 bg-amber-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-amber-200"
+                                }
+                            }
+                        >
+                            {move || {
+                                let cfg = config.get();
+                                if cfg.physician_executed_baa
+                                    && cfg.baa_eligibility() == ProviderBaaEligibility::EnterpriseBaaEligible
+                                {
+                                    "Executed BAA Mode · Full Panel Harness"
+                                } else if synthetic_only() {
+                                    "Non-BAA Safe Mode (Synthetic Demo)"
+                                } else if cfg.baa_eligibility() == ProviderBaaEligibility::LocalOfflineSafe {
+                                    "Non-BAA Safe Mode · 100% Local/Offline"
+                                } else {
+                                    "Non-BAA Safe Mode · Cloud Blocked"
+                                }
+                            }}
+                        </span>
+                    })}
                 </div>
 
                 <button
@@ -2135,6 +2321,11 @@ pub fn AiProviderConnectBar(
                                             let val = event_target_value(&ev);
                                             config.update(|cfg| {
                                                 cfg.base_url = val;
+                                                if cfg.baa_eligibility()
+                                                    == ProviderBaaEligibility::ConsumerNonBaa
+                                                {
+                                                    cfg.physician_executed_baa = false;
+                                                }
                                                 save_byok_config(cfg);
                                             });
                                         }
@@ -2256,6 +2447,121 @@ pub fn AiProviderConnectBar(
                     <p role="alert" class="rounded-lg border border-rose-400/40 bg-rose-500/10 px-3 py-2 text-[11px] text-rose-100">
                         {err}
                     </p>
+                })}
+
+                // Physician Executed HIPAA BAA Agreement Toggle (Non-BAA Safe Mode by default)
+                {is_physician.then(|| view! {
+                    <div
+                        data-physician-baa-card="true"
+                        class="rounded-xl border border-cyan-400/35 bg-slate-900/90 p-3.5 space-y-2.5"
+                    >
+                        <div class="flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                                <p class="text-xs font-semibold text-white">
+                                    "HIPAA Business Associate Agreement (BAA) Mode"
+                                </p>
+                                <p class="mt-0.5 text-[11px] leading-relaxed text-slate-300">
+                                    "Non-BAA Safe Mode is ON by default: without an executed BAA, real/imported panel records stay strictly local (offline Rust harness, local Ollama/LM Studio, Health Passport import, Care Tasks .ics, draft replies, and Shift Sign-Out exports)."
+                                </p>
+                            </div>
+                        </div>
+
+                        <label class=move || {
+                            let is_consumer = config.get().baa_eligibility()
+                                == ProviderBaaEligibility::ConsumerNonBaa;
+                            if is_consumer {
+                                "flex cursor-not-allowed items-start gap-2.5 rounded-lg border border-rose-400/35 bg-rose-500/10 p-2.5 text-[11px] text-rose-100 opacity-90"
+                            } else if config.get().physician_executed_baa {
+                                "flex cursor-pointer items-start gap-2.5 rounded-lg border border-emerald-400/45 bg-emerald-500/10 p-2.5 text-[11px] text-emerald-100"
+                            } else {
+                                "flex cursor-pointer items-start gap-2.5 rounded-lg border border-white/15 bg-slate-950/75 p-2.5 text-[11px] text-slate-200"
+                            }
+                        }>
+                            <input
+                                type="checkbox"
+                                data-physician-baa-toggle="true"
+                                disabled=move || {
+                                    config.get().baa_eligibility()
+                                        == ProviderBaaEligibility::ConsumerNonBaa
+                                }
+                                prop:checked=move || {
+                                    config.get().physician_executed_baa
+                                        && config.get().baa_eligibility()
+                                            != ProviderBaaEligibility::ConsumerNonBaa
+                                }
+                                on:change=move |ev| {
+                                    let checked = event_target_checked(&ev);
+                                    config.update(|cfg| {
+                                        if cfg.baa_eligibility()
+                                            == ProviderBaaEligibility::ConsumerNonBaa
+                                        {
+                                            cfg.physician_executed_baa = false;
+                                        } else {
+                                            cfg.physician_executed_baa = checked;
+                                        }
+                                        save_byok_config(cfg);
+                                    });
+                                }
+                                class="mt-0.5 h-3.5 w-3.5 rounded border-cyan-400/50 bg-slate-950 text-emerald-400"
+                            />
+                            <span class="space-y-1">
+                                <strong class="block font-semibold text-white">
+                                    "I have an executed HIPAA BAA with the selected cloud AI provider — unlock full panel-wide agentic chat harness"
+                                </strong>
+                                <span class="block text-[11px] leading-relaxed">
+                                    {move || match config.get().baa_eligibility() {
+                                        ProviderBaaEligibility::ConsumerNonBaa => {
+                                            "Blocked for consumer non-BAA backends (Ungate consumer Claude/ChatGPT/Gemini, Gemini AI Studio, OpenRouter). Select Anthropic Enterprise API, OpenAI API (under BAA), GCP Vertex AI, or 100% local Ollama / LM Studio."
+                                        }
+                                        ProviderBaaEligibility::LocalOfflineSafe => {
+                                            "Current backend runs 100% locally on your machine — no cloud BAA is required. Check this box when switching to an enterprise BAA cloud endpoint (Anthropic API / OpenAI API / Vertex AI) for full panel-wide cloud tool calling."
+                                        }
+                                        ProviderBaaEligibility::EnterpriseBaaEligible => {
+                                            if config.get().physician_executed_baa {
+                                                "Executed BAA Mode active: full panel-wide agentic chat harness unlocked (panel_overview, panel_patient_lookup, draft_reply_prepare, task_schedule). 42 CFR Part 2 fail-closed gating and draft-only clinician approval still apply."
+                                            } else {
+                                                "Leave unchecked to stay in Non-BAA Safe Mode (cloud sends blocked on real/imported panel records; synthetic demo evaluation still works)."
+                                            }
+                                        }
+                                    }}
+                                </span>
+                            </span>
+                        </label>
+
+                        {move || (config.get().physician_executed_baa
+                            && config.get().baa_eligibility() != ProviderBaaEligibility::ConsumerNonBaa)
+                            .then(|| view! {
+                                <label class="block space-y-1">
+                                    <span class="block text-[11px] font-medium text-emerald-200">
+                                        "Optional local-only BAA reference label (stored only in this browser, zero PHI)"
+                                    </span>
+                                    <input
+                                        type="text"
+                                        data-physician-baa-label="true"
+                                        placeholder="e.g., Anthropic Enterprise BAA — Clinic Legal 2026"
+                                        prop:value=move || config.get().physician_baa_provider_label
+                                        on:input=move |ev| {
+                                            let val = event_target_value(&ev);
+                                            config.update(|cfg| {
+                                                cfg.physician_baa_provider_label = val;
+                                                save_byok_config(cfg);
+                                            });
+                                        }
+                                        class="w-full rounded-lg border border-emerald-400/35 bg-slate-950 px-2.5 py-1.5 text-[11px] text-white placeholder:text-slate-400 focus:border-emerald-400 focus:outline-none"
+                                    />
+                                </label>
+                            })}
+
+                        {move || baa_gate.get().block_reason().map(|reason| view! {
+                            <p
+                                role="alert"
+                                data-physician-baa-blocked="true"
+                                class="rounded-lg border border-rose-400/45 bg-rose-500/15 px-3 py-2 text-[11px] leading-relaxed text-rose-100"
+                            >
+                                {reason.to_string()}
+                            </p>
+                        })}
+                    </div>
                 })}
 
                 // Hard 42 CFR Part 2 AI Shield toggle
@@ -4239,6 +4545,106 @@ mod tests {
         }
     }
 
+    #[test]
+    fn physician_non_baa_safe_mode_and_executed_baa_toggle_enforce_fail_closed_rules() {
+        // 1. Built-in offline & local Ollama/LM Studio are ALWAYS allowed without a BAA
+        let local = LlmProviderConfig::default();
+        assert_eq!(
+            local.baa_eligibility(),
+            ProviderBaaEligibility::LocalOfflineSafe
+        );
+        assert_eq!(
+            evaluate_physician_baa_gate(&local, AgentAudience::Physician, false),
+            PhysicianBaaGateDecision::AllowedLocalOffline
+        );
+
+        let mut ollama = LlmProviderConfig::default();
+        ollama.apply_preset("ollama");
+        assert_eq!(
+            ollama.baa_eligibility(),
+            ProviderBaaEligibility::LocalOfflineSafe
+        );
+        assert_eq!(
+            evaluate_physician_baa_gate(&ollama, AgentAudience::Physician, false),
+            PhysicianBaaGateDecision::AllowedLocalOffline
+        );
+
+        // 2. Enterprise cloud API (Anthropic / OpenAI) is BLOCKED on real/imported panel
+        //    data when physician_executed_baa == false (default Non-BAA Safe Mode)
+        let mut anthropic = LlmProviderConfig::default();
+        anthropic.apply_preset("anthropic");
+        assert!(!anthropic.physician_executed_baa);
+        assert_eq!(
+            anthropic.baa_eligibility(),
+            ProviderBaaEligibility::EnterpriseBaaEligible
+        );
+        let blocked = evaluate_physician_baa_gate(&anthropic, AgentAudience::Physician, false);
+        assert!(!blocked.is_allowed());
+        assert!(matches!(
+            blocked,
+            PhysicianBaaGateDecision::BlockedNoBaa { .. }
+        ));
+        assert!(blocked
+            .block_reason()
+            .unwrap()
+            .contains("Non-BAA Safe Mode blocked"));
+
+        // Synthetic zero-PHI demo evaluation is still allowed with explicit badge
+        assert_eq!(
+            evaluate_physician_baa_gate(&anthropic, AgentAudience::Physician, true),
+            PhysicianBaaGateDecision::AllowedSyntheticDemo
+        );
+
+        // 3. Toggling Executed BAA ON unlocks enterprise BAA-eligible provider on real PHI
+        anthropic.physician_executed_baa = true;
+        assert_eq!(
+            evaluate_physician_baa_gate(&anthropic, AgentAudience::Physician, false),
+            PhysicianBaaGateDecision::AllowedExecutedBaa
+        );
+
+        // 4. Switching to a consumer non-BAA preset automatically re-locks Executed BAA,
+        //    AND even if manually forced true, ConsumerNonBaa stays strictly blocked on real PHI!
+        anthropic.apply_preset("ungate");
+        assert!(!anthropic.physician_executed_baa);
+        assert_eq!(
+            anthropic.baa_eligibility(),
+            ProviderBaaEligibility::ConsumerNonBaa
+        );
+        anthropic.physician_executed_baa = true; // simulate tampered/forced flag
+        let consumer_blocked =
+            evaluate_physician_baa_gate(&anthropic, AgentAudience::Physician, false);
+        assert!(!consumer_blocked.is_allowed());
+        assert!(matches!(
+            consumer_blocked,
+            PhysicianBaaGateDecision::BlockedConsumerNonBaa { .. }
+        ));
+
+        for consumer_preset in ["gemini", "openrouter"] {
+            let mut cfg = LlmProviderConfig {
+                physician_executed_baa: true,
+                ..Default::default()
+            };
+            cfg.apply_preset(consumer_preset);
+            assert!(
+                !cfg.physician_executed_baa,
+                "{consumer_preset} must auto-reset physician_executed_baa"
+            );
+            cfg.physician_executed_baa = true;
+            assert!(
+                !evaluate_physician_baa_gate(&cfg, AgentAudience::Physician, false).is_allowed(),
+                "{consumer_preset} must remain blocked on real PHI even if toggle forced true"
+            );
+        }
+
+        // 5. Patient audience is unaffected (patients are not HIPAA covered entities)
+        let mut pt_cfg = LlmProviderConfig::default();
+        pt_cfg.apply_preset("ungate");
+        assert_eq!(
+            evaluate_physician_baa_gate(&pt_cfg, AgentAudience::Patient, false),
+            PhysicianBaaGateDecision::AllowedPatientAudience
+        );
+    }
+
     #[cfg(feature = "ssr")]
     #[test]
     fn ssr_connect_bar_and_care_tasks_panel_render_privacy_baa_and_ics_without_legacy_brands() {
@@ -4264,6 +4670,11 @@ mod tests {
                 />
             }
             .to_html();
+
+            assert!(physician_html.contains(r#"data-physician-baa-status="true""#));
+            assert!(physician_html.contains(r#"data-physician-baa-card="true""#));
+            assert!(physician_html.contains(r#"data-physician-baa-toggle="true""#));
+            assert!(!patient_html.contains(r#"data-physician-baa-toggle="true""#));
 
             for html in [&patient_html, &physician_html] {
                 assert!(html.contains("Disable AI Training"));

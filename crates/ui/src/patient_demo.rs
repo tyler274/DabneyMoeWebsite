@@ -554,6 +554,7 @@ pub fn PatientDemoPage() -> impl IntoView {
                 prepared_reply_drafts: HashMap::new(),
                 prior_working_notes: prior_notes,
                 panel_wide_scope: false,
+                is_synthetic_demo_only: true,
             };
             llm_thinking.set(true);
             wasm_bindgen_futures::spawn_local(async move {
