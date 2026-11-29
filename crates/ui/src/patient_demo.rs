@@ -43,6 +43,7 @@ use crate::health_bridge::{
     probe_personal_vault, save_personal_vault, PersonalVaultSaveUi,
 };
 use crate::i18n::{t, use_locale, Locale, Msg};
+use crate::info_tip::{GlossaryTopic, InfoTip, PlainLanguageGlossary};
 use crate::local_ai_chat::LocalLlmStatusBanner;
 use crate::patient_ehr::{AutomatedRoiPanel, PatientEhrPortalsPanel, PortablePassportSection};
 #[cfg(any(feature = "csr", feature = "hydrate"))]
@@ -120,7 +121,7 @@ pub fn ClinicalSuiteSwitcher() -> impl IntoView {
         // keep the top switcher bar on tablet/desktop viewports (`md:flex`) to prevent double-nav clutter.
         "print-hide print:hidden sticky top-[61px] z-30 hidden md:flex items-center gap-2 overflow-x-auto rounded-2xl border border-white/10 bg-slate-950/85 p-2 shadow-lg shadow-slate-950/40 backdrop-blur [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     } else {
-        "print-hide print:hidden sticky top-[61px] z-30 flex items-center gap-2 overflow-x-auto rounded-2xl border border-white/10 bg-slate-950/85 p-2 shadow-lg shadow-slate-950/40 backdrop-blur [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        "print-hide print:hidden sm:sticky sm:top-[61px] z-30 flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:gap-2 sm:overflow-x-auto rounded-2xl border border-white/10 bg-slate-950/85 p-2 shadow-lg shadow-slate-950/40 backdrop-blur [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     };
 
     view! {
@@ -1138,6 +1139,7 @@ pub fn PatientDemoPage() -> impl IntoView {
                         aria-label="Zero PHI synthetic demo notice"
                     >
                         <p class=move || format!("font-semibold text-emerald-200 {}", layout_prefs.get().text_scale.detail_class())>
+                            "Sample Data Only (No Real Health Records) · "
                             {move || t(locale.get(), Msg::SyntheticDemoNotice)}
                         </p>
                         <span class="rounded-full border border-emerald-400/40 bg-slate-950/70 px-3 py-0.5 text-xs font-semibold text-emerald-300">
@@ -1155,8 +1157,13 @@ pub fn PatientDemoPage() -> impl IntoView {
                     >
                         <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                             <div class="space-y-1">
-                                <p class="text-xs font-semibold uppercase tracking-widest text-emerald-300">
-                                    {move || t(locale.get(), Msg::SyntheticDemoNotice)}
+                                <p class="flex flex-wrap items-center gap-1 text-xs font-semibold uppercase tracking-widest text-emerald-300">
+                                    <span>"Sample Data Only (No Real Health Records) · "</span>
+                                    <span>{move || t(locale.get(), Msg::SyntheticDemoNotice)}</span>
+                                    <InfoTip
+                                        term="PHI (Private Health Information)"
+                                        text="Protected Health Information means real personal medical details (name, birth date, labs, diagnoses). Zero PHI means this demo uses fictional sample people and never uploads real health data."
+                                    />
                                 </p>
                                 <p class="text-xs leading-relaxed text-emerald-50/90 sm:text-sm">
                                     "Every name, lab value, medication, and message here is fictional sample data running "
@@ -1172,6 +1179,8 @@ pub fn PatientDemoPage() -> impl IntoView {
                 }
                 .into_any()
             }}
+
+            <PlainLanguageGlossary topic=GlossaryTopic::PatientCompanion />
 
             // Suite navigation across all 3 interactive demos + overview (hidden in Simple Mode to reduce clutter)
             <div class=move || if layout_prefs.get().show_technical_chrome { "" } else { "hidden" }>
@@ -1271,7 +1280,7 @@ pub fn PatientDemoPage() -> impl IntoView {
                                                     <span class="text-sm font-semibold text-white">{name}</span>
                                                     <span class="font-mono text-[10px] text-emerald-300">{mrn}</span>
                                                 </div>
-                                                <p class="mt-1 line-clamp-1 text-xs text-slate-300">{focus}</p>
+                                                <p class="mt-1 text-xs leading-snug text-slate-300">{focus}</p>
                                             </button>
                                         }
                                     })
@@ -1794,7 +1803,7 @@ pub fn PatientDemoPage() -> impl IntoView {
                                                     on:click=move |_| active_tab.set(PatientTab::Roi)
                                                     class="inline-flex min-h-[38px] items-center rounded-full border border-white/15 bg-white/5 px-3.5 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-emerald-400/40 hover:text-white"
                                                 >
-                                                    "Automate ROI Forms →"
+                                                    "Send Record Requests (ROI) →"
                                                 </button>
                                             </div>
                                         </div>
@@ -1860,19 +1869,22 @@ pub fn PatientDemoPage() -> impl IntoView {
                                                     .problems
                                                     .iter()
                                                     .map(|prob| {
+                                                        let code = prob.code.clone();
                                                         view! {
                                                             <li class="rounded-xl border border-white/10 bg-slate-950/60 p-3.5">
-                                                                <div class="flex items-center justify-between gap-2">
-                                                                    <span class="font-mono text-xs font-semibold text-cyan-300">
-                                                                        {prob.code.clone()}
-                                                                    </span>
-                                                                    <span class="text-[11px] text-emerald-300">
+                                                                <div class="flex flex-wrap items-start justify-between gap-2">
+                                                                    <p class="text-sm font-semibold text-white">
+                                                                        {prob.label.clone()}
+                                                                    </p>
+                                                                    <span class="shrink-0 text-[11px] text-emerald-300">
                                                                         {prob.status.clone()}
                                                                     </span>
                                                                 </div>
-                                                                <p class="mt-1 text-sm font-medium text-slate-200">
-                                                                    {prob.label.clone()}
-                                                                </p>
+                                                                {move || (!layout_prefs.get().simple_mode).then(|| view! {
+                                                                    <p class="mt-1 font-mono text-[11px] text-slate-400">
+                                                                        {format!("Chart code (ICD-10): {code}")}
+                                                                    </p>
+                                                                })}
                                                             </li>
                                                         }
                                                     })
@@ -1896,21 +1908,21 @@ pub fn PatientDemoPage() -> impl IntoView {
                                     >
                                         <div class="flex flex-wrap items-start justify-between gap-3">
                                             <div>
-                                                <p class=move || if layout_prefs.get().show_technical_chrome {
-                                                    "text-xs font-semibold uppercase tracking-widest text-cyan-300"
-                                                } else {
-                                                    "hidden"
-                                                }>
-                                                    "Bounded Agentic Chat Harness (Patient Mode)"
+                                                <p class="text-xs font-semibold uppercase tracking-widest text-cyan-300">
+                                                    {move || if show_ai_traces.get() {
+                                                        "Bounded Agentic Chat Harness (Patient Mode)"
+                                                    } else {
+                                                        "Private On-Device Helper"
+                                                    }}
                                                 </p>
                                                 <h3 class=move || format!("mt-1 {}", layout_prefs.get().text_scale.heading_class())>
                                                     {move || t(locale.get(), Msg::PatientAskHeading)}
                                                 </h3>
                                                 <p class=move || format!("mt-1 text-slate-300 {}", layout_prefs.get().text_scale.detail_class())>
-                                                    {move || if layout_prefs.get().simple_mode {
-                                                        "Ask a plain-language question about your medicines, labs, or visits. Everything stays privately on your device."
-                                                    } else {
+                                                    {move || if show_ai_traces.get() {
                                                         "Multi-step tool-calling explanation scoped strictly to this sample profile on-device. Clinician-only review drafts remain hidden and unmatched questions cite nothing."
+                                                    } else {
+                                                        "Ask a plain-language question about your medicines, labs, or visits. Everything stays privately on your device, and every answer points to the exact record it came from."
                                                     }}
                                                 </p>
                                             </div>
@@ -2773,8 +2785,12 @@ fn PatientRecordCard(
                         {record.kind.label()}
                     </span>
                     {record.confidentiality.is_part2_sud().then(|| view! {
-                        <span class="rounded-full border border-amber-400/45 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-200">
-                            {record.confidentiality.short_badge()}
+                        <span class="inline-flex items-center gap-0.5 rounded-full border border-amber-400/45 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-200">
+                            <span>{record.confidentiality.short_badge()}</span>
+                            <InfoTip
+                                term="42 CFR Part 2"
+                                text="Extra federal privacy lock for substance-use records. Hidden from doctor handouts, Passport exports, and AI tools unless you explicitly opt in."
+                            />
                         </span>
                     })}
                     {is_cited.then(|| view! {
@@ -3119,13 +3135,17 @@ mod tests {
         assert!(html.contains("Carlos Mendez"));
         assert!(html.contains("Priya Nair"));
         assert!(html.contains("David Okafor"));
+        assert!(html.contains("Sample Data Only (No Real Health Records)"));
+        assert!(html.contains("data-plain-language-glossary=\"true\""));
+        assert!(html.contains("data-glossary-topic=\"patient-companion\""));
         assert!(html.contains("Your Health (You)"));
         assert!(html.contains("Doctor Portals (EHR)"));
         assert!(html.contains("For My Doctor"));
-        assert!(html.contains("Release of Info (ROI"));
+        assert!(html.contains("Request Clinic Records (ROI)"));
         assert!(html.contains("Private Notes (Never Shared)"));
         assert!(html.contains("Included for doctor"));
-        assert!(html.contains("Bounded Agentic Chat Harness (Patient Mode)"));
+        assert!(html.contains("Private On-Device Helper"));
+        assert!(!html.contains("Bounded Agentic Chat Harness (Patient Mode)"));
         assert!(html.contains(r#"data-ai-trace-toggle="true""#));
         assert!(html.contains("Show AI traces"));
         assert!(!html.contains(r#"data-agent-trace="true""#));

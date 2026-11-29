@@ -45,6 +45,7 @@ use crate::health_bridge::LocalLlmStatusUi;
 #[cfg(any(feature = "csr", feature = "hydrate"))]
 use crate::health_bridge::{generate_local_llm, prepare_local_llm, probe_local_llm};
 use crate::i18n::{t, use_locale, Locale, Msg};
+use crate::info_tip::{GlossaryTopic, InfoTip, PlainLanguageGlossary};
 use crate::local_ai_chat::LocalLlmStatusBanner;
 use crate::patient_demo::ClinicalSuiteSwitcher;
 use crate::sections::{CrestSize, DabneyCrestBadge, Footer, NavBar};
@@ -341,10 +342,10 @@ pub fn ClinicalOverviewPage() -> impl IntoView {
                             {move || format!("Curie {}", t(locale.get(), Msg::ToolClinicalSuite))}
                         </h1>
                         <p class="text-base leading-relaxed text-slate-300">
-                            "A local-first Rust and WebAssembly clinical systems showcase engineered from scratch: "
-                            "typed longitudinal patient charts, strict per-patient citation boundaries, patient-controlled Health Passports, a dedicated Diabetes & CGM Panel, and independent Mental Health & Recovery self-diagnostics. "
-                            "The physician demo runs its chart search entirely in your browser via WebAssembly and sends no chart data over the network; "
-                            "the same crate also serves a read-only JSON API at /clinical/api for scripted access."
+                            "A private, on-device clinical showcase built for both everyday people and practicing doctors: "
+                            "portable Health Passports (so you stop repeating your story at every clinic), a dedicated Diabetes & wearable blood sugar sensor (CGM) Panel, independent Mental Health & Recovery check-ins, and a fast clinician workspace with exact record citations. "
+                            "Chart search runs entirely in your browser via WebAssembly with zero cloud uploads; "
+                            "developers can also explore the read-only JSON API at /clinical/api."
                         </p>
                         <div class="flex flex-wrap gap-3 pt-2">
                             <A
@@ -410,12 +411,16 @@ pub fn ClinicalOverviewPage() -> impl IntoView {
             >
                 <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                        <p class="text-xs font-semibold uppercase tracking-widest text-emerald-300">
-                            {move || t(locale.get(), Msg::ZeroPhiBannerTitle)}
+                        <p class="flex flex-wrap items-center gap-1 text-xs font-semibold uppercase tracking-widest text-emerald-300">
+                            <span>{move || t(locale.get(), Msg::ZeroPhiBannerTitle)}</span>
+                            <InfoTip
+                                term="Zero PHI (Sample Data Only)"
+                                text="PHI means Protected Health Information — real personal medical records. Every person in this demo is 100% fictional, and nothing is sent to remote servers."
+                            />
                         </p>
                         <p class="mt-1 text-sm leading-relaxed text-slate-200">
                             {overview.synthetic_notice.clone()}
-                            " No real patient identifiers, EHR credentials, or protected health information are stored, transmitted, or logged anywhere in this workspace."
+                            " Sample data only — no real patient names, doctor portal logins, or personal health information (PHI) are stored, transmitted, or logged anywhere in this workspace."
                         </p>
                     </div>
                     <span class="shrink-0 self-start rounded-full border border-emerald-400/40 bg-slate-950/60 px-3 py-1 text-xs font-semibold text-emerald-300 sm:self-center">
@@ -423,6 +428,8 @@ pub fn ClinicalOverviewPage() -> impl IntoView {
                     </span>
                 </div>
             </section>
+
+            <PlainLanguageGlossary topic=GlossaryTopic::ClinicalOverview />
 
             // Architecture Pillars
             <section class="space-y-4">
@@ -467,11 +474,11 @@ pub fn ClinicalOverviewPage() -> impl IntoView {
                             "Independent Diabetes & Mental Health Panels"
                         </h3>
                         <p class="mt-2 text-sm leading-relaxed text-slate-400">
-                            "Track commercial CGM exports, 3D/2D glucose curves, HbA1c labs, and insulin on "
+                            "Track wearable blood sugar sensor (CGM) exports, 3D/2D glucose curves, 3-month blood sugar labs (HbA1c), and insulin on "
                             <A href="/clinical/diabetes" attr:class="text-cyan-300 underline decoration-cyan-400/40 underline-offset-2 hover:text-cyan-200">
                                 "/clinical/diabetes"
                             </A>
-                            " and independent PHQ-9, GAD-7, ASRM, and safety plans on "
+                            " and independent mood, anxiety, energy, and sleep checks (PHQ-9, GAD-7, ASRM, ISI) plus safety plans on "
                             <A href="/mental-health" attr:class="text-cyan-300 underline decoration-cyan-400/40 underline-offset-2 hover:text-cyan-200">
                                 "/mental-health"
                             </A>
@@ -1069,7 +1076,7 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
                         </h1>
                     </div>
                 </div>
-                <div class="flex flex-wrap items-center gap-2.5 text-xs">
+                <div class="hidden sm:flex flex-wrap items-center gap-2.5 text-xs">
                     <A
                         href="/clinical/patient"
                         attr:class="rounded-full border border-emerald-400/35 bg-emerald-500/15 px-4 py-2 font-medium text-emerald-200 transition hover:bg-emerald-500/25"
@@ -1548,6 +1555,12 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
                                             {move || format!("{} ({rec_total})", t(locale.get(), Msg::PhysicianJumpRecords))}
                                         </a>
                                     })}
+                                    <a
+                                        href="#panel-passport"
+                                        class="rounded-full border border-cyan-400/30 bg-cyan-500/10 px-2.5 py-1 font-medium text-cyan-200 transition hover:bg-cyan-500/20"
+                                    >
+                                        "Shift Sign-Out"
+                                    </a>
                                 </nav>
 
                                 // Selected patient header
@@ -1660,9 +1673,10 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
                                         config=byok_config
                                         audience=AgentAudience::Physician
                                         is_synthetic_demo_only=is_synthetic_demo_only
+                                        show_baa_checkbox=false
                                     />
 
-                                    // Always-visible Non-BAA Safe Mode & Executed BAA quick bar
+                                    // Always-visible Non-BAA Safe Mode & Executed BAA quick bar (single canonical checkbox)
                                     <div
                                         data-physician-baa-quick-bar="true"
                                         class="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-cyan-400/25 bg-slate-950/75 px-3.5 py-2.5 text-xs"
@@ -1671,12 +1685,16 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
                                             <p class="font-semibold text-white">
                                                 {move || {
                                                     let cfg = byok_config.get();
-                                                    if cfg.physician_executed_baa
-                                                        && cfg.baa_eligibility() != ProviderBaaEligibility::ConsumerNonBaa
-                                                    {
-                                                        "Executed HIPAA BAA Active — Full Panel Agentic Harness Unlocked"
-                                                    } else {
-                                                        "Non-BAA Safe Mode (Default) — Maximum Local Panel Workflow"
+                                                    match cfg.baa_eligibility() {
+                                                        ProviderBaaEligibility::EnterpriseBaaEligible if cfg.physician_executed_baa => {
+                                                            "Executed HIPAA BAA Active — Full Panel Cloud Agentic Harness Unlocked"
+                                                        }
+                                                        ProviderBaaEligibility::LocalOfflineSafe if cfg.physician_executed_baa => {
+                                                            "Executed HIPAA BAA Attested — Ready for Enterprise Cloud Backend"
+                                                        }
+                                                        _ => {
+                                                            "Non-BAA Safe Mode (Default) — Maximum Local Panel Workflow"
+                                                        }
                                                     }
                                                 }}
                                             </p>
@@ -1694,6 +1712,10 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
                                                         && cfg.baa_eligibility() == ProviderBaaEligibility::EnterpriseBaaEligible
                                                     {
                                                         "Panel-wide cloud agentic tools enabled under your practice's executed BAA. 42 CFR Part 2 Shield and draft-only reply review remain enforced.".to_string()
+                                                    } else if cfg.physician_executed_baa
+                                                        && cfg.baa_eligibility() == ProviderBaaEligibility::LocalOfflineSafe
+                                                    {
+                                                        "BAA attestation recorded. Currently running 100% locally (zero cloud PHI); select Anthropic Enterprise API, OpenAI API (under BAA), or Vertex AI in Connect Your AI above to run panel-wide cloud tool calls.".to_string()
                                                     } else {
                                                         "No BAA required for Health Passport import, cited chart review, offline deterministic Q&A, local Ollama/LM Studio, Care Tasks (.ics), draft reply review, or Shift Sign-Out exports.".to_string()
                                                     }
@@ -1704,6 +1726,7 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
                                             <input
                                                 type="checkbox"
                                                 data-physician-baa-quick-toggle="true"
+                                                data-physician-baa-toggle="true"
                                                 disabled=move || {
                                                     byok_config.get().baa_eligibility()
                                                         == ProviderBaaEligibility::ConsumerNonBaa
@@ -3101,6 +3124,8 @@ mod tests {
         assert!(html.contains("/clinical/physician"));
         assert!(html.contains("/mental-health"));
         assert!(html.contains("Synthetic Zero-PHI Guarantee"));
+        assert!(html.contains("data-plain-language-glossary=\"true\""));
+        assert!(html.contains("data-glossary-topic=\"clinical-overview\""));
         assert!(html.contains("Nadia Kulkarni"));
         assert!(html.contains("David Okafor"));
         for legacy_brand in [
@@ -3323,11 +3348,19 @@ mod tests {
             "42 CFR § 2.31(b) counseling opt-in must be disabled until general Part 2 opt-in is enabled: {counseling_input_tag}"
         );
 
-        // 5. Physician Non-BAA Safe Mode, Executed BAA Toggle, and hidden-by-default AI traces
+        // 5. Physician Non-BAA Safe Mode, single canonical Executed BAA Toggle, Shift Sign-Out jump link, and zero patronizing glossary bloat
         assert!(html.contains(r#"data-physician-compliance-banner="true""#));
         assert!(html.contains(r#"data-physician-baa-quick-bar="true""#));
         assert!(html.contains(r#"data-physician-baa-quick-toggle="true""#));
         assert!(html.contains(r#"data-physician-baa-toggle="true""#));
+        assert_eq!(
+            html.matches(r#"data-physician-baa-toggle="true""#).count(),
+            1,
+            "physician workspace must render a single canonical BAA toggle (no stacked duplicate checkboxes)"
+        );
+        assert!(html.contains(r##"href="#panel-passport""##));
+        assert!(html.contains("Shift Sign-Out"));
+        assert!(!html.contains(r#"data-plain-language-glossary="true""#));
         assert!(html.contains("Non-BAA Safe Mode"));
         assert!(html.contains("Executed BAA Agreement"));
         assert!(html.contains(r#"data-ai-trace-toggle="true""#));

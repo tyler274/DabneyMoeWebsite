@@ -248,13 +248,13 @@ pub fn PersonalCgmAiChatSection(
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <div>
                     <p class="text-xs font-semibold uppercase tracking-widest text-cyan-300">
-                        "On-Device Metabolic & Mood Assistant · Private"
+                        "On-Device Blood Sugar Assistant · Private"
                     </p>
                     <h2 class="mt-1 text-lg font-semibold text-white">
-                        "Ask About Your Glucose & Mood Trends"
+                        "Ask About Your Blood Sugar & Glucose Trends"
                     </h2>
                     <p class="mt-1 text-xs text-slate-400">
-                        "Answers are grounded strictly in your loaded glucose trends, 24-hour patterns, and logged check-ins — everything stays privately on your device."
+                        "Answers are grounded strictly in your loaded blood sugar trends and 24-hour patterns (plus optional mood check-ins only if you opt in) — everything stays privately on your device."
                     </p>
                 </div>
                 {move || (!chat_turns.get().is_empty()).then(|| view! {

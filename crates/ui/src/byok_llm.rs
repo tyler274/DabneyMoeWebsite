@@ -29,6 +29,7 @@ use crate::health_bridge::{
     probe_app_alerts, request_app_alert_permission, send_app_alert_notification,
     AppAlertNotificationUi,
 };
+use crate::info_tip::InfoTip;
 use crate::sections::open_site_or_external;
 
 /// Browser `localStorage` key for persisting non-secret BYOK provider settings
@@ -1798,6 +1799,11 @@ pub fn AiProviderConnectBar(
     audience: AgentAudience,
     #[prop(optional)] compact_default: bool,
     #[prop(optional)] is_synthetic_demo_only: Option<Signal<bool>>,
+    /// Render the BAA opt-in checkbox inside the expanded drawer (`true` by
+    /// default). Set to `false` when the parent page already displays an
+    /// always-visible BAA toggle directly adjacent.
+    #[prop(default = true)]
+    show_baa_checkbox: bool,
 ) -> impl IntoView {
     let expanded = RwSignal::new(false);
     let show_all_guides = RwSignal::new(false);
@@ -1970,18 +1976,26 @@ pub fn AiProviderConnectBar(
                     }}
                     <span class=move || {
                         if config.get().allow_part2_in_ai {
-                            "rounded-full border border-amber-400/45 bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-200"
+                            "inline-flex items-center gap-0.5 rounded-full border border-amber-400/45 bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-200"
                         } else {
-                            "rounded-full border border-emerald-400/35 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-200"
+                            "inline-flex items-center gap-0.5 rounded-full border border-emerald-400/35 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-200"
                         }
                     }>
-                        {move || {
-                            if config.get().allow_part2_in_ai {
-                                "Part 2 SUD Opt-In Active (§ 2.31(b) withheld)"
-                            } else {
-                                "42 CFR Part 2 Shield: ON"
-                            }
-                        }}
+                        <span>
+                            {move || {
+                                if config.get().allow_part2_in_ai {
+                                    "Part 2 SUD Opt-In Active (§ 2.31(b) withheld)"
+                                } else {
+                                    "42 CFR Part 2 Shield: ON"
+                                }
+                            }}
+                        </span>
+                        {(!is_physician).then(|| view! {
+                            <InfoTip
+                                term="42 CFR Part 2 Shield"
+                                text="Extra federal privacy lock: substance-use treatment records and counseling notes are stripped out before any AI helper reads your chart."
+                            />
+                        })}
                     </span>
                     {is_physician.then(|| view! {
                         <span
@@ -2047,9 +2061,26 @@ pub fn AiProviderConnectBar(
 
                 // Provider quick-preset buttons
                 <div class="space-y-1.5">
-                    <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                        "Choose AI Backend (Client-Side Tool Execution)"
+                    <p class="flex flex-wrap items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        <span>
+                            {if is_physician {
+                                "Choose AI Backend (Client-Side Tool Execution)"
+                            } else {
+                                "Optional: Connect Your Own AI (BYOK) — Free Built-In Offline Helper Active by Default"
+                            }}
+                        </span>
+                        {(!is_physician).then(|| view! {
+                            <InfoTip
+                                term="BYOK (Connect Your Own AI)"
+                                text="You don't need an account — Built-in Offline runs right in your browser. Optional: connect a local AI app on your computer (Ollama, LM Studio, or Ungate) or your own Claude/ChatGPT/Gemini API key."
+                            />
+                        })}
                     </p>
+                    {(!is_physician).then(|| view! {
+                        <p class="text-[11px] leading-relaxed text-slate-300">
+                            "Stay on Built-in Offline for zero accounts and zero internet calls, or pick a local AI app (Ollama, LM Studio, or Ungate) or your own cloud AI key (OpenRouter ZDR = Zero Data Retention)."
+                        </p>
+                    })}
                     <div class="flex flex-wrap gap-1.5">
                         {[
                             ("local", "Built-in Offline"),
@@ -2482,6 +2513,7 @@ pub fn AiProviderConnectBar(
                             </div>
                         </div>
 
+                        {show_baa_checkbox.then(|| view! {
                         <label class=move || {
                             let is_consumer = config.get().baa_eligibility()
                                 == ProviderBaaEligibility::ConsumerNonBaa;
@@ -2543,6 +2575,30 @@ pub fn AiProviderConnectBar(
                                 </span>
                             </span>
                         </label>
+                        })}
+                        {(!show_baa_checkbox).then(|| view! {
+                            <p class="rounded-lg border border-white/10 bg-slate-950/75 px-2.5 py-2 text-[11px] leading-relaxed text-slate-200">
+                                {move || match config.get().baa_eligibility() {
+                                    ProviderBaaEligibility::ConsumerNonBaa => {
+                                        "Blocked for consumer non-BAA backends (Ungate consumer Claude/ChatGPT/Gemini, Gemini AI Studio, OpenRouter). Select Anthropic Enterprise API, OpenAI API (under BAA), GCP Vertex AI, or 100% local Ollama / LM Studio."
+                                    }
+                                    ProviderBaaEligibility::LocalOfflineSafe => {
+                                        if config.get().physician_executed_baa {
+                                            "Executed BAA attested via the toggle directly below. Current backend runs 100% locally (zero cloud PHI); switch to Anthropic Enterprise API, OpenAI API (under BAA), or GCP Vertex AI above to run panel-wide cloud tool calls."
+                                        } else {
+                                            "Current backend runs 100% locally — no cloud BAA is required. Use the Executed BAA Agreement toggle below when switching to an enterprise BAA cloud endpoint."
+                                        }
+                                    }
+                                    ProviderBaaEligibility::EnterpriseBaaEligible => {
+                                        if config.get().physician_executed_baa {
+                                            "Executed BAA Mode active via the toggle below: full panel-wide cloud agentic harness unlocked. 42 CFR Part 2 fail-closed gating and draft-only clinician approval remain enforced."
+                                        } else {
+                                            "Non-BAA Safe Mode active: use the Executed BAA Agreement toggle below if your practice has an executed BAA with this provider."
+                                        }
+                                    }
+                                }}
+                            </p>
+                        })}
 
                         {move || (config.get().physician_executed_baa
                             && config.get().baa_eligibility() != ProviderBaaEligibility::ConsumerNonBaa)

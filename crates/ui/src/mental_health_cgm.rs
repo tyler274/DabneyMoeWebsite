@@ -3530,15 +3530,15 @@ pub fn AgpPercentileChart(
                 <div class="flex flex-wrap items-center gap-3 text-[10px] text-slate-400">
                     <span class="inline-flex items-center gap-1">
                         <span class="inline-block h-2 w-3 rounded-sm bg-cyan-400"></span>
-                        "Median (p50)"
+                        "Typical Middle (Median)"
                     </span>
                     <span class="inline-flex items-center gap-1">
                         <span class="inline-block h-2 w-3 rounded-sm bg-cyan-400/35"></span>
-                        "IQR (p25–p75)"
+                        "Usual Range (IQR p25–p75)"
                     </span>
                     <span class="inline-flex items-center gap-1">
                         <span class="inline-block h-2 w-3 rounded-sm bg-cyan-400/15"></span>
-                        "Outer (p5–p95)"
+                        "Outer Spread (p5–p95)"
                     </span>
                 </div>
             </div>

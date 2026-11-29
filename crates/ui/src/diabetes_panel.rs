@@ -33,7 +33,7 @@ use crate::health_bridge::{
     HealthBridgePermissionUi, HealthBridgeReadUi, PersonalVaultSaveUi,
 };
 use crate::i18n::{t, use_locale, Msg};
-use crate::info_tip::InfoTip;
+use crate::info_tip::{GlossaryTopic, InfoTip, PlainLanguageGlossary};
 use crate::local_ai_chat::{PersonalCgmAiChatSection, PersonalVaultBar};
 #[cfg(any(feature = "hydrate", feature = "csr"))]
 use crate::mental_health::STORAGE_KEY_MENTAL_HEALTH_CHECKINS;
@@ -1698,7 +1698,7 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                             {move || t(locale.get(), Msg::DiabetesTitle)}
                         </h1>
                         <p class="mt-3 text-base leading-relaxed text-slate-300">
-                            "Analyze commercial CGM & meter exports (Abbott Lingo, FreeStyle Libre, Dexcom G6/G7/Stelo, Medtronic, Eversense, Tandem, Glooko/Tidepool, Apple Health, Health Connect) alongside lab HbA1c, insulin & diabetes medications, target-range alerts, and interactive 3D/2D glucose views—kept strictly on your device and decoupled from mental health by default."
+                            "Understand your wearable blood sugar sensor (CGM) or meter exports (Abbott Lingo, FreeStyle Libre, Dexcom G6/G7/Stelo, Medtronic, Eversense, Tandem, Glooko/Tidepool, Apple Health, Health Connect) alongside your 3-month average blood sugar lab (HbA1c), insulin & diabetes medications, target-range alerts, and interactive 3D/2D glucose views—kept strictly on your device and separate from mental health by default."
                         </p>
                     </div>
                 </div>
@@ -1870,10 +1870,10 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                         >
                             <div class="space-y-1">
                                 <p class="font-semibold text-white">
-                                    {format!("Viewing sample {monitor_name} Diabetes Panel — Upload your CGM file ↓")}
+                                    {format!("Viewing sample {monitor_name} Diabetes Panel — Upload your wearable sensor (CGM) file ↓")}
                                 </p>
                                 <p class="text-[11px] text-cyan-100/85">
-                                    "1. Import CGM or meter data · 2. Log lab HbA1c, insulin & medications · 3. Share an Endocrinology-ready Health Passport."
+                                    "1. Import blood sugar sensor (CGM) or meter data · 2. Log 3-month lab HbA1c, insulin & medications · 3. Share an Endocrinology-ready Health Passport."
                                 </p>
                             </div>
                             <a
@@ -1887,6 +1887,10 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                     }.into_any()
                 }
             }}
+
+            <div class="mb-6">
+                <PlainLanguageGlossary topic=GlossaryTopic::Diabetes />
+            </div>
 
             // 5-Card Diabetes KPI Strip (strictly Diabetes & Metabolic metrics — no mental health KPI mixed in)
             <div class:hidden=move || {
@@ -1923,9 +1927,9 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                         .as_ref()
                         .map(|s| {
                             if s.ceiling_capped_readings > 0 {
-                                format!("SD {:.1} · clipped by cap (<36% target)", s.std_dev_mg_dl)
+                                format!("Spread (SD) {:.1} · clipped by cap (<36% goal)", s.std_dev_mg_dl)
                             } else {
-                                format!("SD {:.1} mg/dL (target <36%)", s.std_dev_mg_dl)
+                                format!("Spread (SD) {:.1} mg/dL (goal <36%)", s.std_dev_mg_dl)
                             }
                         })
                         .unwrap_or_default();
@@ -1941,7 +1945,7 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                         .as_ref()
                         .map(|s| {
                             format!(
-                                "{} · {} hypo · {} >140 exc.",
+                                "{} · {} low(s) · {} >140 spike(s)",
                                 s.gri_zone.label(),
                                 ep.level1_hypo_count,
                                 ep.lingo_excursion_gt_140_count
@@ -1965,44 +1969,44 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                     view! {
                         <div class="mb-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
                             <MetricCard
-                                label="Mean / GMI (est. A1C)"
+                                label="Avg. Blood Sugar & Est. A1c (GMI)"
                                 value=mean_value
                                 detail=mean_detail
                                 accent="text-cyan-300"
-                                tip_term="GMI"
-                                tip_text="Glucose Management Indicator estimates lab A1C from average sensor glucose over the active window. Most non-pregnant adults aim for GMI under 7.0%."
+                                tip_term="GMI (Estimated A1c)"
+                                tip_text="Glucose Management Indicator (GMI) turns your average sensor blood sugar into an estimated 3-month A1c number. Most non-pregnant adults aim for under 7.0%."
                             />
                             <MetricCard
-                                label="TIR 70–180 / Tight"
+                                label="Time in Healthy Range (TIR / Tight)"
                                 value=summary.as_ref().map(|s| format!("{:.0}% / {:.0}%", s.tir_70_180_pct, s.titr_70_140_pct)).unwrap_or_else(|| "—".to_string())
                                 detail=summary.as_ref().map(|s| format!("Wear {:.0}% · {} readings", s.estimated_active_wear_pct, s.reading_count)).unwrap_or_default()
                                 accent="text-emerald-300"
                                 tip_term="TIR & TITR"
-                                tip_text="Time in Range (70–180 mg/dL, ADA target ≥70%) and Time in Tight Range (70–140 mg/dL, narrower stability band)."
+                                tip_text="% of time your blood sugar stayed in the healthy 70–180 mg/dL zone (Time in Range, usual goal ≥70%) and the narrower 70–140 mg/dL stability band (Time in Tight Range)."
                             />
                             <MetricCard
-                                label="CV% / MAGE"
+                                label="How Steady Readings Stay (CV% / MAGE)"
                                 value=summary.as_ref().map(|s| format!("{:.1}% · {:.0}", s.cv_percent, s.mage_mg_dl)).unwrap_or_else(|| "—".to_string())
                                 detail=cv_detail
                                 accent="text-amber-300"
                                 tip_term="CV%, SD & MAGE"
-                                tip_text="Coefficient of Variation (CV% = SD ÷ Mean; target <36% for stable glucose) and Mean Amplitude of Glycemic Excursions."
+                                tip_text="Measures how big your blood sugar ups and downs are. Coefficient of Variation (CV%) under 36% usually means steady, calmer readings; MAGE tracks typical swing size."
                             />
                             <MetricCard
-                                label="GRI (Risk Index)"
+                                label="Low / High Risk Score (GRI)"
                                 value=gri_value
                                 detail=gri_detail
                                 accent="text-rose-300"
-                                tip_term="GRI"
-                                tip_text="Glycemia Risk Index (0–100): composite clinical risk score weighting low-glucose and high-glucose exposure."
+                                tip_term="GRI (Glycemia Risk Index)"
+                                tip_text="A 0–100 overall score combining both low and high blood sugar exposure. Lower scores mean calmer, lower-risk days."
                             />
                             <MetricCard
-                                label="Lab HbA1c & Regimen"
+                                label="3-Month Blood Sugar Lab (HbA1c)"
                                 value=hba1c_val
                                 detail=hba1c_detail
                                 accent="text-sky-300"
                                 tip_term="Lab HbA1c"
-                                tip_text="Laboratory HbA1c reflects 2–3 month average blood glucose alongside your tracked diabetes medications and insulin regimen."
+                                tip_text="Your 3-month average blood sugar blood test from a doctor's lab, shown alongside your active diabetes medications and insulin."
                             />
                         </div>
                     }
@@ -2266,14 +2270,18 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                                 <div class="flex flex-wrap items-center justify-between gap-3">
                                     <div>
                                         <h2 class="flex flex-wrap items-center gap-1 text-lg font-semibold text-white">
-                                            <span>"ADA 5-Band Time-in-Range & 24-Hour Ambulatory Glucose Profile (AGP)"</span>
+                                            <span>"Blood Sugar Range Breakdown & Typical 24-Hour Day (ADA 5-Band TIR & AGP)"</span>
+                                            <InfoTip
+                                                term="ADA 5-Band TIR"
+                                                text="Splits your readings into 5 standard medical zones: Very Low (<54), Low (54–69), Healthy In-Range (70–180, usual goal ≥70%), High (181–250), and Very High (>250 mg/dL)."
+                                            />
                                             <InfoTip
                                                 term="AGP"
-                                                text="Ambulatory Glucose Profile stacks every day in your selected window onto one 24-hour clock so you can see your typical daily curve and variability by hour."
+                                                text="Ambulatory Glucose Profile stacks every day in your selected window onto one 24-hour clock so you can see your typical daily curve and ups/downs by hour."
                                             />
                                         </h2>
                                         <p class="text-sm text-slate-400">
-                                            "Standard clinical glucose bands (Low <70, In-Range 70–180, Tight 70–140, High >180 mg/dL) paired with a 24-hour typical-day curve."
+                                            "How much of your day stayed in a healthy blood sugar zone (Low <70, Healthy Range 70–180, Tight 70–140, High >180 mg/dL) paired with a 24-hour typical-day curve."
                                         </p>
                                     </div>
                                     <span class="inline-flex rounded-full border border-cyan-400/30 bg-cyan-500/10 px-3 py-1 text-xs font-medium text-cyan-300">
@@ -2432,9 +2440,23 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                     // Lab HbA1c & Metabolic Labs
                     <section data-diabetes-labs="true" class="rounded-2xl border border-white/10 bg-white/[0.02] p-6 space-y-4">
                         <div>
-                            <h2 class="text-lg font-semibold text-white">"Lab HbA1c & Metabolic Labs"</h2>
+                            <h2 class="flex flex-wrap items-center gap-1 text-lg font-semibold text-white">
+                                <span>"Lab HbA1c & Metabolic Labs"</span>
+                                <InfoTip
+                                    term="HbA1c"
+                                    text="A routine blood test showing your average blood sugar over the past 2–3 months."
+                                />
+                                <InfoTip
+                                    term="eGFR"
+                                    text="Estimated Glomerular Filtration Rate — a routine blood test showing how well your kidneys filter waste."
+                                />
+                                <InfoTip
+                                    term="uACR"
+                                    text="Urine Albumin-to-Creatinine Ratio — a routine urine check for tiny amounts of protein to monitor kidney health."
+                                />
+                            </h2>
                             <p class="text-xs text-slate-400">
-                                "Track lab HbA1c, fasting glucose, eGFR, and urine ACR alongside your CGM Glucose Management Indicator (GMI)."
+                                "Track your 3-month average blood sugar lab (HbA1c), fasting blood sugar, kidney function (eGFR), and urine protein check (uACR) alongside your wearable sensor estimate (GMI)."
                             </p>
                         </div>
                         <ul class="divide-y divide-white/10 rounded-xl border border-white/10 bg-slate-950/60 px-3 text-xs">
@@ -2495,7 +2517,7 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                         <div>
                             <h2 class="text-lg font-semibold text-white">"Insulin & Diabetes Medications"</h2>
                             <p class="text-xs text-slate-400">
-                                "Keep your basal/bolus insulin doses, metformin, GLP-1, or SGLT2 regimen ready for Endocrinology and Primary Care visits."
+                                "Keep your background (basal) and mealtime (bolus) insulin doses, metformin, GLP-1, or SGLT2 medicines ready for Endocrinology and Primary Care visits."
                             </p>
                         </div>
                         <ul class="divide-y divide-white/10 rounded-xl border border-white/10 bg-slate-950/60 px-3 text-xs">
@@ -2574,9 +2596,9 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                 <div class="mb-8 grid gap-6 lg:grid-cols-2">
                     <section class="rounded-2xl border border-white/10 bg-white/[0.02] p-6 space-y-4">
                         <div>
-                            <h2 class="text-lg font-semibold text-white">"Meals, Activity & Hypoglycemia Notes"</h2>
+                            <h2 class="text-lg font-semibold text-white">"Meals, Activity & Low Blood Sugar (Hypoglycemia) Notes"</h2>
                             <p class="text-xs text-slate-400">
-                                "Capture carb estimates, insulin boluses, workouts, or low-glucose symptoms to discuss with your diabetes care team."
+                                "Capture carb estimates, mealtime insulin doses (boluses), workouts, or low-blood-sugar symptoms to discuss with your diabetes care team."
                             </p>
                         </div>
                         <ul class="space-y-2 text-xs">
@@ -2621,7 +2643,7 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                             <div>
                                 <h2 class="text-lg font-semibold text-white">"Diabetes Care Reminders"</h2>
                                 <p class="text-xs text-slate-400">
-                                    "Track quarterly HbA1c labs, retinal eye exams, foot checks, and CGM sensor changes."
+                                    "Track 3-month average blood sugar labs (HbA1c), retinal eye exams, foot checks, and wearable sensor (CGM) changes."
                                 </p>
                             </div>
                             {move || {
@@ -2636,7 +2658,7 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                                         download="curie-diabetes-care-reminders.ics"
                                         class="rounded-full border border-cyan-400/35 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20"
                                     >
-                                        "Export .ics"
+                                        "Add to Calendar (.ics)"
                                     </a>
                                 }
                             }}
@@ -2787,6 +2809,13 @@ mod tests {
         let html = render_diabetes_page();
         assert!(html.contains("data-diabetes-panel-page=\"true\""));
         assert!(html.contains("data-diabetes-3d-section=\"true\""));
+        assert!(html.contains("data-plain-language-glossary=\"true\""));
+        assert!(html.contains("data-glossary-topic=\"diabetes\""));
+        assert!(html.contains("Time in Healthy Range (TIR / Tight)"));
+        assert!(html.contains("Avg. Blood Sugar &amp; Est. A1c (GMI)"));
+        assert!(html.contains("How Steady Readings Stay (CV% / MAGE)"));
+        assert!(html.contains("Low / High Risk Score (GRI)"));
+        assert!(html.contains("3-Month Blood Sugar Lab (HbA1c)"));
         assert!(html.contains("3D View"));
         assert!(html.contains("Opt-in: Overlay Mood &amp; Anxiety"));
         // Mood overlay is OFF by default — correlation log must not appear on initial render.

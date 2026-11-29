@@ -688,10 +688,10 @@ pub fn TopCoolDownBanner(
         let ratio_note = summary
             .baseline
             .late_night_ratio
-            .map(|r| format!(" · {r:.1}× personal late-night baseline"))
+            .map(|r| format!(" (about {r:.1}× your usual late-night pace)"))
             .unwrap_or_default();
         let detail = format!(
-            "Self-monitoring signal (not a medical diagnosis): {} late-night events (00–05h), {} burst clusters{ratio_note}. Pause and review your pre-committed plan before messaging or publishing.",
+            "Personal self-check reminder (not a medical diagnosis): {} late-night activity logs (midnight–5 AM) and {} rapid-activity spikes{ratio_note}. Take a breath and review your personal cool-down plan before sending big messages or posting.",
             summary.late_night_events,
             summary.rapid_burst_clusters,
         );

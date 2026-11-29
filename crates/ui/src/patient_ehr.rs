@@ -29,6 +29,7 @@ use leptos::prelude::*;
 
 use crate::dashboard_layout::PatientTextScale;
 use crate::i18n::{t, use_locale, Locale, Msg};
+use crate::info_tip::InfoTip;
 
 const DEMO_TIMESTAMP: &str = "2026-11-26T04:30:00Z";
 const DEMO_DUE_30D: &str = "2026-12-26";
@@ -883,15 +884,19 @@ pub fn PatientEhrPortalsPanel(
             <section class="rounded-2xl border border-cyan-400/25 bg-slate-900/60 p-5 space-y-3">
                 <div class="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                        <p class="text-xs font-semibold uppercase tracking-widest text-cyan-300">
-                            "Patient Portal Link-Through · SMART on FHIR R4 + PKCE"
+                        <p class="flex flex-wrap items-center gap-1 text-xs font-semibold uppercase tracking-widest text-cyan-300">
+                            <span>"Secure Read-Only Portal Sign-In · SMART on FHIR R4 + PKCE"</span>
+                            <InfoTip
+                                term="SMART on FHIR & PKCE"
+                                text="The hospital-standard way to sign into your doctor's portal (like Epic MyChart or VA) directly on your device using a one-time security code — this app never sees your password and never changes your clinic's chart."
+                            />
                         </p>
                         <h2 class="mt-1 text-lg font-semibold text-white">
                             {move || t(locale.get(), Msg::PassportPortalsHeading)}
                         </h2>
                         <p class="mt-1 text-xs leading-relaxed text-slate-300">
-                            "Connect one or more health systems (Epic / MyChart, Oracle Health, athenahealth, VA, Medicare, or any SMART on FHIR R4 clinic) using read-only OAuth 2.0 PKCE (S256), or import a downloaded FHIR R4 bundle. "
-                            "Records merge straight into your chart and portable Health Passport—Dabney.moe never writes back to your doctor's EHR."
+                            "Sign into your hospital or clinic portal (Epic / MyChart, Oracle Health, athenahealth, VA, Medicare, or any clinic supporting SMART on FHIR R4) to pull a read-only copy of your records onto your device, or import a file you downloaded. "
+                            "Records merge straight into your chart and Health Passport—Dabney.moe never writes back to your doctor's chart."
                         </p>
                     </div>
                     <span class="shrink-0 rounded-full border border-emerald-400/40 bg-emerald-500/10 px-3 py-1 font-mono text-[11px] font-semibold text-emerald-300">
@@ -1262,6 +1267,13 @@ pub fn PatientEhrPortalsPanel(
                                 } else {
                                     org.fhir_base_url.clone()
                                 };
+                                let plain_connection_summary = if supports_smart {
+                                    "Direct read-only portal sign-in (pulls a copy onto your device)"
+                                } else if is_kipu {
+                                    "Substance-use clinic import (extra privacy lock on by default)"
+                                } else {
+                                    "Import downloaded clinic file or send a records request"
+                                };
                                 let org_for_btn = org.clone();
                                 view! {
                                     <article class="flex flex-col justify-between gap-3 rounded-xl border border-white/10 bg-slate-950/65 p-4 transition hover:border-cyan-400/35">
@@ -1272,28 +1284,36 @@ pub fn PatientEhrPortalsPanel(
                                                 </span>
                                                 {org.is_sandbox.then(|| view! {
                                                     <span class="rounded-full border border-emerald-400/35 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
-                                                        "Zero-PHI Sandbox"
+                                                        "Sample Sandbox"
                                                     </span>
                                                 })}
                                             </div>
                                             <h4 class="text-sm font-semibold text-white">{org.name}</h4>
                                             <p class="text-xs text-slate-400">{org.city_state}</p>
-                                            <div class="flex flex-wrap gap-1 pt-0.5">
-                                                {caps.into_iter().map(|cap| {
-                                                    let cls = capability_badge_class(cap);
-                                                    view! {
-                                                        <span class=format!("rounded-full border px-2 py-0.5 text-[10px] font-medium {cls}")>
-                                                            {cap.badge_label()}
-                                                        </span>
-                                                    }
-                                                }).collect_view()}
-                                            </div>
-                                            <p class="text-[11px] leading-snug text-slate-300">{notes}</p>
+                                            <p class="text-xs leading-snug text-slate-300">{plain_connection_summary}</p>
+                                            <details class="rounded-lg border border-white/10 bg-slate-900/60 px-2.5 py-1.5 text-[11px]">
+                                                <summary class="cursor-pointer select-none font-medium text-slate-300 hover:text-cyan-200">
+                                                    "Technical connection details ▾"
+                                                </summary>
+                                                <div class="mt-2 space-y-1.5 border-t border-white/10 pt-2">
+                                                    <div class="flex flex-wrap gap-1">
+                                                        {caps.into_iter().map(|cap| {
+                                                            let cls = capability_badge_class(cap);
+                                                            view! {
+                                                                <span class=format!("rounded-full border px-2 py-0.5 text-[10px] font-medium {cls}")>
+                                                                    {cap.badge_label()}
+                                                                </span>
+                                                            }
+                                                        }).collect_view()}
+                                                    </div>
+                                                    <p class="text-[11px] leading-snug text-slate-300">{notes}</p>
+                                                    <p class="break-all font-mono text-[10px] text-slate-400">
+                                                        {endpoint_preview}
+                                                    </p>
+                                                </div>
+                                            </details>
                                         </div>
-                                        <div class="flex items-center justify-between gap-2 border-t border-white/10 pt-2.5">
-                                            <span class="truncate font-mono text-[10px] text-slate-400">
-                                                {endpoint_preview}
-                                            </span>
+                                        <div class="flex items-center justify-end gap-2 border-t border-white/10 pt-2.5">
                                             {if supports_smart {
                                                 view! {
                                                     <button
@@ -1403,11 +1423,15 @@ pub fn PatientEhrPortalsPanel(
                 </section>
 
                 <section class="rounded-2xl border border-white/10 bg-white/[0.02] p-5 space-y-3">
-                    <h3 class="text-sm font-semibold text-white">
-                        "Import Downloaded FHIR R4 Bundle, Kipu JSON, C-CDA XML, HL7 v2, or shlink:/"
+                    <h3 class="flex flex-wrap items-center gap-1 text-sm font-semibold text-white">
+                        <span>"Import Downloaded Clinic Record File (FHIR R4, C-CDA XML, HL7 v2, Kipu, or shlink:/)"</span>
+                        <InfoTip
+                            term="Hospital Record Formats"
+                            text="FHIR R4, C-CDA XML, and HL7 v2 are standard file formats hospitals and labs give you when you download your records. A SMART Health Link (shlink:/) is a shareable QR code or link for vaccine cards or health summaries."
+                        />
                     </h3>
                     <p class="text-xs text-slate-300">
-                        "Auto-detects FHIR R4 (.json), KipuEMR API JSON (42 CFR Part 2), C-CDA R2.1 (.xml), HL7 v2 (.hl7), or SMART Health Links (`shlink:/`) locally in browser RAM."
+                        "Import Downloaded FHIR R4 Bundle, Kipu JSON (extra-protected substance-use records), C-CDA XML, HL7 v2 lab messages, or SMART Health Links (`shlink:/`) — auto-detected privately in your browser."
                     </p>
                     <label class="block">
                         <span class="sr-only">"Choose a clinical document file (.json, .xml, .hl7)"</span>
@@ -1915,15 +1939,15 @@ pub fn PortablePassportSection(
                     />
                     <span class="space-y-0.5">
                         <strong class="block text-sky-200">
-                            "Include Diabetes & CGM Panel Summary (Independent of Mental Health)"
+                            "Include Diabetes & Blood Sugar Sensor (CGM) Summary (Separate from Mental Health)"
                         </strong>
                         <span class="block text-[11px] leading-relaxed text-sky-100/90">
                             {move || match derived_chart_diabetes_summary.get() {
                                 Some(ds) => format!(
-                                    "Ready: {} ({} · TIR {} · GMI {}). Selected automatically for Endocrinology and Primary Care presets; unchecked by default for Psychiatrist and Therapist presets.",
+                                    "Ready: {} ({} · Time in Range {} · Est. A1c / GMI {}). Turned on automatically for Endocrinology and Primary Care visits; unchecked by default for Psychiatrist and Therapist visits.",
                                     ds.monitor_name, ds.window_label, ds.tir_70_180_pct, ds.gmi_percent
                                 ),
-                                None => "No Diabetes Panel snapshot loaded for this profile yet. Visit the Diabetes Panel (/clinical/diabetes) to import CGM data, lab HbA1c, or diabetes medications.".to_string(),
+                                None => "No Diabetes Panel summary loaded for this profile yet. Open the Diabetes Panel (/clinical/diabetes) to add wearable sensor (CGM) data, 3-month lab HbA1c, or diabetes medications.".to_string(),
                             }}
                         </span>
                     </span>
@@ -1941,7 +1965,7 @@ pub fn PortablePassportSection(
                     />
                     <span class="space-y-0.5">
                         <strong class="block text-violet-200">
-                            "Include Mental Health Self-Diagnostics Summary (Independent of Diabetes & Part 2)"
+                            "Include Mental Health Check-In Summary (Mood, Anxiety, Energy & Sleep — Separate from Diabetes)"
                         </strong>
                         <span class="block text-[11px] leading-relaxed text-violet-100/90">
                             {move || match saved_mental_health_snapshot.get() {
@@ -1949,10 +1973,10 @@ pub fn PortablePassportSection(
                                     let phq = mh.latest_phq9.as_deref().unwrap_or("—");
                                     let gad = mh.latest_gad7.as_deref().unwrap_or("—");
                                     format!(
-                                        "Ready: PHQ-9 {phq} · GAD-7 {gad}. Selected automatically for Psychiatrist and Therapist presets; unchecked by default for Endocrinology and Primary Care. Private journal notes (§ 2.31(b)) and 42 CFR Part 2 SUD records are never included here."
+                                        "Ready: Mood (PHQ-9) {phq} · Anxiety (GAD-7) {gad}. Turned on automatically for Psychiatrist and Therapist visits; unchecked by default for Endocrinology and Primary Care. Private journal notes (§ 2.31(b)) and extra-protected substance-use records (42 CFR Part 2) are never included here."
                                     )
                                 }
-                                None => "No Mental Health Self-Diagnostics snapshot saved yet. Complete a guided PHQ-9, GAD-7, ASRM, or ISI check-in on /mental-health to sync non-diagnostic screening scores here (private notes & Part 2 stay excluded).".to_string(),
+                                None => "No Mental Health Check-In summary saved yet. Complete a guided Mood (PHQ-9), Anxiety (GAD-7), Energy (ASRM), or Sleep (ISI) check-in on /mental-health to include non-diagnostic scores here (private notes & substance-use records stay hidden).".to_string(),
                             }}
                         </span>
                     </span>
@@ -1972,11 +1996,15 @@ pub fn PortablePassportSection(
                         class="mt-0.5 accent-amber-400"
                     />
                     <span class="space-y-0.5">
-                        <strong class="block text-amber-200">
-                            "Explicit 42 CFR Part 2 Opt-In (Substance Use Disorder Records — Default: Excluded)"
+                        <strong class="flex flex-wrap items-center gap-1 text-amber-200">
+                            <span>"Extra Privacy Lock for Substance-Use Records — Explicit 42 CFR Part 2 Opt-In (Default: Excluded)"</span>
+                            <InfoTip
+                                term="42 CFR Part 2"
+                                text="Stricter U.S. federal privacy protection for substance-use recovery records. These records stay hidden from your doctor handout and Passport exports unless you explicitly check this box."
+                            />
                         </strong>
                         <span class="block text-[11px] leading-relaxed text-amber-100/90">
-                            "Any 42 CFR Part 2-tagged records (e.g., KipuEMR behavioral health imports) are withheld from your Portable Health Passport by default. Checking this box includes general SUD records (still excluding separate § 2.31(b) counseling notes) and embeds the statutory 42 CFR § 2.32 Prohibition on Redisclosure notice across JSON, HTML, Markdown, and FHIR R4 IPS exports."
+                            "Substance-use recovery records protected by federal law (42 CFR Part 2, e.g., KipuEMR imports) stay hidden from your Health Passport by default. Checking this box includes general recovery records (still keeping separate counseling notes hidden) and attaches the required legal no-redisclosure notice."
                         </span>
                     </span>
                 </label>
@@ -2000,14 +2028,18 @@ pub fn PortablePassportSection(
                         class="mt-0.5 accent-rose-400"
                     />
                     <span class="space-y-0.5">
-                        <strong class=move || if include_part2_sud.get() { "block text-rose-200" } else { "block text-slate-300" }>
-                            "Separate 42 CFR § 2.31(b) Opt-In (SUD Counseling Notes — Default: Excluded)"
+                        <strong class=move || if include_part2_sud.get() { "flex flex-wrap items-center gap-1 text-rose-200" } else { "flex flex-wrap items-center gap-1 text-slate-300" }>
+                            <span>"Extra Privacy Lock for Substance-Use Counseling Notes — Separate 42 CFR § 2.31(b) Opt-In (Default: Excluded)"</span>
+                            <InfoTip
+                                term="42 CFR § 2.31(b)"
+                                text="Federal law treats private substance-use counseling notes separately from general recovery records, so they stay hidden unless you explicitly check both boxes."
+                            />
                         </strong>
                         <span class="block text-[11px] leading-relaxed">
                             {move || if include_part2_sud.get() {
-                                "Separately maintained SUD counseling notes are never included under a general Part 2 export and require this separate explicit opt-in."
+                                "Private substance-use counseling notes are never shared automatically and require this second separate checkbox."
                             } else {
-                                "Enable general 42 CFR Part 2 opt-in above first. Separately maintained § 2.31(b) SUD counseling notes remain strictly withheld until both boxes are checked."
+                                "Enable general 42 CFR Part 2 opt-in above first. Private substance-use counseling notes (§ 2.31(b)) stay hidden until both boxes are checked."
                             }}
                         </span>
                     </span>
@@ -2309,15 +2341,27 @@ pub fn PortablePassportSection(
                                         <span class="rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-0.5 text-emerald-200">
                                             "dabney.health_passport.v1"
                                         </span>
-                                        <span>{format!("SHA-256: {short_sha}…")}</span>
+                                        <span class="inline-flex items-center">
+                                            <span>{format!("SHA-256: {short_sha}…")}</span>
+                                            <InfoTip
+                                                term="SHA-256"
+                                                text="A tamper-check digital fingerprint embedded in your Passport file so reopening it verifies nothing was corrupted or altered."
+                                            />
+                                        </span>
                                     </div>
-                                    <a
-                                        href=ips_href
-                                        download=format!("dabney-ips-{slug}.fhir.json")
-                                        class="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-cyan-400/40 bg-cyan-500/10 px-3.5 py-1.5 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/20"
-                                    >
-                                        "Download FHIR R4 IPS (.fhir.json)"
-                                    </a>
+                                    <div class="flex items-center gap-1">
+                                        <a
+                                            href=ips_href
+                                            download=format!("dabney-ips-{slug}.fhir.json")
+                                            class="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-cyan-400/40 bg-cyan-500/10 px-3.5 py-1.5 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/20"
+                                        >
+                                            "Download FHIR R4 IPS (.fhir.json)"
+                                        </a>
+                                        <InfoTip
+                                            term="FHIR R4 IPS"
+                                            text="International Patient Summary — a universal electronic medical-record file format modern clinics and hospitals can import directly."
+                                        />
+                                    </div>
                                 </div>
                                 <div>
                                     <p class="mb-1.5 text-[11px] font-semibold text-slate-300">
@@ -2581,14 +2625,18 @@ pub fn AutomatedRoiPanel(
             <section class="rounded-2xl border border-emerald-400/35 bg-gradient-to-br from-[#01081b] via-slate-900/85 to-slate-950 p-5 space-y-4">
                 <div class="flex flex-wrap items-start justify-between gap-4">
                     <div class="max-w-2xl">
-                        <p class="text-xs font-semibold uppercase tracking-widest text-emerald-300">
-                            "Automated Release of Information · 45 CFR § 164.524 & § 164.508"
+                        <p class="flex flex-wrap items-center gap-1 text-xs font-semibold uppercase tracking-widest text-emerald-300">
+                            <span>"Request Records From a Clinic (ROI) · Federal Right of Access (45 CFR § 164.524 & § 164.508)"</span>
+                            <InfoTip
+                                term="ROI (Release of Information)"
+                                text="A formal request asking a past clinic or hospital's medical records office (HIM) to send you your records. Under U.S. federal law (HIPAA Right of Access), clinics generally have 30 days to fulfill it."
+                            />
                         </p>
                         <h2 class="mt-1 text-lg font-bold text-white">
                             {move || t(locale.get(), Msg::PassportRoiHeading)}
                         </h2>
                         <p class="mt-1 text-xs leading-relaxed text-slate-300">
-                            "Generate signed, legally structured HIPAA Right of Access & Third-Party ROI packets for prior clinics and hospitals, dispatch every signed request in one batch, track the federal 30-day fulfillment clock, and generate Day-15 / Day-30 follow-up reminders automatically."
+                            "Ask any past clinic or hospital to send you your medical records under federal law (HIPAA Right of Access). Sign once, send all signed requests in one batch, track the 30-day legal deadline, and generate Day-15 / Day-30 follow-up letters automatically."
                         </p>
                     </div>
                     {move || {
@@ -2646,11 +2694,15 @@ pub fn AutomatedRoiPanel(
             <section class="rounded-2xl border border-white/10 bg-white/[0.02] p-5 space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                        <h3 class="text-base font-semibold text-white">
-                            "Add a Clinic / Hospital ROI Request"
+                        <h3 class="flex flex-wrap items-center gap-1 text-base font-semibold text-white">
+                            <span>"Add a Clinic / Hospital Records Request (ROI)"</span>
+                            <InfoTip
+                                term="HIM (Medical Records Office)"
+                                text="Health Information Management (HIM) is the hospital or clinic department that handles medical record requests."
+                            />
                         </h3>
                         <p class="text-xs text-slate-300">
-                            "Prefill HIM email & fax from a known health system or enter any doctor's office."
+                            "Prefill the medical records office (HIM) email & fax from a known health system, or enter any doctor's office."
                         </p>
                     </div>
                 </div>
@@ -3304,7 +3356,8 @@ mod tests {
         assert!(passport_html.contains("aria-label=\"Load saved Health Passport JSON file\""));
         assert!(passport_html.contains("Enable general 42 CFR Part 2 opt-in above first"));
         assert!(passport_html.contains("Download Printable Brief"));
-        assert!(passport_html.contains("Persist Portable File"));
+        assert!(passport_html.contains("Save Backup File"));
+        assert!(passport_html.contains("Extra Privacy Lock for Substance-Use Records"));
         assert!(passport_html.contains("Download FHIR R4 IPS"));
 
         let roi_html = view! {
@@ -3314,7 +3367,7 @@ mod tests {
             />
         }
         .to_html();
-        assert!(roi_html.contains("Automate Sending Release of Information"));
+        assert!(roi_html.contains("Request Records From a Clinic"));
         assert!(roi_html.contains("45 CFR"));
         assert!(roi_html.contains("42 CFR Part 2 SUD Authorization"));
         assert!(roi_html.contains("Automate Send All Signed ROI Forms (1)"));

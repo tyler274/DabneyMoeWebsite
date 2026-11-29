@@ -235,7 +235,13 @@ pub fn AgenticTurnCard(
             <div class="flex flex-wrap items-start justify-between gap-2 border-b border-white/10 pb-2.5">
                 <div class="space-y-0.5">
                     <p class="text-[11px] font-mono uppercase tracking-wider text-slate-400">
-                        {format!("Turn {} · {}", turn.turn_index, turn.engine_label)}
+                        {move || {
+                            if is_physician || traces_visible() {
+                                format!("Turn {} · {}", turn.turn_index, turn.engine_label)
+                            } else {
+                                format!("Answer {} · Private On-Device Helper", turn.turn_index)
+                            }
+                        }}
                     </p>
                     <p class="text-sm font-semibold text-white">{turn.question}</p>
                 </div>

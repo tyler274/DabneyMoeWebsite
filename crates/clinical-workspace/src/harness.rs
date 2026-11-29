@@ -3911,7 +3911,7 @@ pub fn build_patient_passport_guide_turn(
 
     let checklist = [
         format!("- Medications & conditions: {med_count} active medication(s), {problem_count} focus area(s), {allergy_count} documented allergy/intolerance(s)."),
-        format!("- Selected records ready to share: {record_count} standard chart record(s) (Private Notes and 42 CFR Part 2 records stay hidden by default)."),
+        format!("- Selected records ready to share: {record_count} standard chart record(s) (Private Notes and extra-protected substance-use records stay hidden by default)."),
         format!(
             "- Visit questions & key context: {} visit question(s), {} \"Things to Know Up Front\" bullet(s).",
             visit_questions.len(),
@@ -3933,10 +3933,10 @@ pub fn build_patient_passport_guide_turn(
         next_steps.push("Add a \"Things I'm tired of explaining\" note so your next clinician sees key context immediately.");
     }
     if !has_mental_health_summary {
-        next_steps.push("Run a guided PHQ-9, GAD-7, ASRM, or ISI check-in on /mental-health and turn on a regular reminder cadence if you track mental health.");
+        next_steps.push("Take a quick mood, anxiety, energy, or sleep check-in (PHQ-9, GAD-7, ASRM, or ISI) on /mental-health and turn on gentle reminders if you track mental health.");
     }
     if !has_diabetes_summary {
-        next_steps.push("If you wear a CGM or track HbA1c/insulin, open /clinical/diabetes to sync a Diabetes Panel summary for Endocrinology or Primary Care.");
+        next_steps.push("If you wear a blood sugar sensor (CGM) or track your 3-month lab average (HbA1c) / insulin, open /clinical/diabetes to attach a Diabetes Panel summary for Endocrinology or Primary Care.");
     }
     next_steps.push("Choose your clinician preset below (New Primary Care, Endocrinology, Psychiatrist, Therapist, or Emergency Card) and print or download your 1-page Waiting-Room Handout.");
 
