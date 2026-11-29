@@ -9,11 +9,12 @@ use std::collections::{HashMap, HashSet};
 #[cfg(any(feature = "csr", feature = "hydrate"))]
 use clinical_workspace::build_harness_llm_prompt;
 use clinical_workspace::{
-    build_doctor_share_preview, default_allergies_for_patient, default_care_tasks_for_patient,
-    default_patient_demo_state, default_patient_questions, default_roi_requests_for_patient,
-    run_agent_turn, synthetic_panel, AgentAudience, AgentRunOptions, AgentThread, CareTask,
-    ChartRecord, DemoConnectionState, HealthPassport, LinkedPortalConnection, PassportAudience,
-    PatientVisitNote, RecordKind, RoiStatus, RunBudget, ShareDeliveryStatus, SharePacketPreview,
+    build_doctor_share_preview, build_patient_passport_guide_turn, default_allergies_for_patient,
+    default_care_tasks_for_patient, default_patient_demo_state, default_patient_questions,
+    default_roi_requests_for_patient, is_passport_guide_prompt, run_agent_turn, synthetic_panel,
+    AgentAudience, AgentRunOptions, AgentThread, CareTask, ChartRecord, DemoConnectionState,
+    HealthPassport, LinkedPortalConnection, PassportAudience, PatientVisitNote, RecordKind,
+    RoiStatus, RunBudget, ShareDeliveryStatus, SharePacketPreview,
 };
 use leptos::prelude::*;
 use leptos_meta::{Link, Meta, Title};
@@ -449,21 +450,54 @@ pub fn PatientDemoPage() -> impl IntoView {
         });
         let next_pair = charts.with_untracked(|map| {
             map.get(&active_id).map(|p| {
-                let turn = run_agent_turn(
-                    p,
-                    &trimmed,
-                    AgentAudience::Patient,
-                    turn_index,
-                    &prior_notes,
-                    AgentRunOptions {
-                        budget: RunBudget {
-                            max_steps,
-                            max_tool_calls: max_steps,
-                            max_citations: 4,
+                let turn = if is_passport_guide_prompt(&trimmed) {
+                    let pt_allergies = allergies_map
+                        .with_untracked(|m| m.get(&active_id).cloned().unwrap_or_default());
+                    let (pt_questions, pt_things) = demo_states.with_untracked(|m| {
+                        m.get(&active_id)
+                            .map(|st| (st.visit_questions.clone(), st.things_to_know.clone()))
+                            .unwrap_or_default()
+                    });
+                    let pt_tasks: Vec<CareTask> = care_tasks.with_untracked(|all| {
+                        all.iter()
+                            .filter(|t| t.patient_id == active_id)
+                            .cloned()
+                            .collect()
+                    });
+                    let has_diabetes =
+                        crate::diabetes_panel::load_saved_diabetes_passport_summary().is_some()
+                            || p.records.iter().any(|r| r.kind == RecordKind::CgmSummary);
+                    let has_mental_health =
+                        crate::mental_health_diagnostics::load_saved_mental_health_passport_summary()
+                            .is_some();
+                    build_patient_passport_guide_turn(
+                        p,
+                        &pt_allergies,
+                        &pt_questions,
+                        &pt_things,
+                        &pt_tasks,
+                        has_diabetes,
+                        has_mental_health,
+                        &trimmed,
+                        turn_index,
+                    )
+                } else {
+                    run_agent_turn(
+                        p,
+                        &trimmed,
+                        AgentAudience::Patient,
+                        turn_index,
+                        &prior_notes,
+                        AgentRunOptions {
+                            budget: RunBudget {
+                                max_steps,
+                                max_tool_calls: max_steps,
+                                max_citations: 4,
+                            },
+                            stop_after_step: None,
                         },
-                        stop_after_step: None,
-                    },
-                );
+                    )
+                };
                 (p.clone(), turn)
             })
         });
@@ -1953,6 +1987,65 @@ pub fn PatientDemoPage() -> impl IntoView {
                                             </button>
                                         </form>
 
+                                        // Interactive Health Passport & Self-Diagnostics Guide quick-launch chips
+                                        <div
+                                            data-passport-guide-chips="true"
+                                            class="rounded-xl border border-emerald-400/25 bg-emerald-500/[0.06] p-3 space-y-2"
+                                        >
+                                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                                <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-200">
+                                                    "Health Passport & Self-Diagnostics Guide"
+                                                </p>
+                                                <div class="flex flex-wrap items-center gap-2 text-[11px]">
+                                                    <button
+                                                        type="button"
+                                                        on:click=move |_| active_tab.set(PatientTab::Shared)
+                                                        class="font-semibold text-cyan-200 underline decoration-cyan-400/50 underline-offset-2 hover:text-white"
+                                                    >
+                                                        "Open Health Passport →"
+                                                    </button>
+                                                    <A
+                                                        href="/mental-health"
+                                                        attr:class="font-semibold text-violet-200 underline decoration-violet-400/50 underline-offset-2 hover:text-white"
+                                                    >
+                                                        "Mental Health Self-Diagnostics →"
+                                                    </A>
+                                                    <A
+                                                        href="/clinical/diabetes"
+                                                        attr:class="font-semibold text-sky-200 underline decoration-sky-400/50 underline-offset-2 hover:text-white"
+                                                    >
+                                                        "Diabetes Panel →"
+                                                    </A>
+                                                </div>
+                                            </div>
+                                            <div class="flex flex-wrap gap-2">
+                                                {[
+                                                    "Guide me through setting up my Health Passport",
+                                                    "What's missing before my next doctor visit?",
+                                                    "Help me set up regular mental health self-diagnostics",
+                                                    "Prepare my 1-page waiting-room handout",
+                                                ]
+                                                    .into_iter()
+                                                    .map(|guide_q| {
+                                                        view! {
+                                                            <button
+                                                                type="button"
+                                                                disabled=move || llm_thinking.get()
+                                                                on:click=move |_| {
+                                                                    let q = guide_q.to_string();
+                                                                    question_input.set(q.clone());
+                                                                    ask_patient_question(q);
+                                                                }
+                                                                class="min-h-[36px] rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3 py-1.5 text-xs font-medium text-emerald-100 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+                                                            >
+                                                                {guide_q}
+                                                            </button>
+                                                        }
+                                                    })
+                                                    .collect_view()}
+                                            </div>
+                                        </div>
+
                                         <div class="flex flex-wrap gap-2">
                                             {presets
                                                 .iter()
@@ -3123,7 +3216,11 @@ mod tests {
         assert!(html.contains("42 CFR Part 2 Shield: ON"));
         assert!(html.contains("HIPAA Business Associate Agreement (BAA)"));
 
-        // Patient personal healthcare AI starter chips
+        // Patient personal healthcare AI starter chips & Passport guide
+        assert!(html.contains(r#"data-passport-guide-chips="true""#));
+        assert!(html.contains("Guide me through setting up my Health Passport"));
+        assert!(html.contains("Help me set up regular mental health self-diagnostics"));
+        assert!(html.contains(r#"data-ai-trace-toggle="true""#));
         assert!(html.contains("Schedule a refill & lab reminder for next week"));
         assert!(html.contains("Add a question for my next doctor visit"));
 

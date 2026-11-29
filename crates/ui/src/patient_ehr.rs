@@ -1557,10 +1557,21 @@ pub fn PortablePassportSection(
         RwSignal::new(audience.get_untracked().includes_diabetes_by_default());
     let saved_diabetes_snapshot =
         RwSignal::new(crate::diabetes_panel::load_saved_diabetes_passport_summary());
+    // Independently toggleable Mental Health Self-Diagnostics summary: defaults to
+    // ON for Psychiatrist / Therapist and OFF for Endocrinology / Primary Care /
+    // Medical Specialist / Emergency so behavioral health and physical care remain
+    // cleanly separated unless explicitly selected.
+    let include_mental_health_summary =
+        RwSignal::new(audience.get_untracked().includes_mental_health_by_default());
+    let saved_mental_health_snapshot = RwSignal::new(
+        crate::mental_health_diagnostics::load_saved_mental_health_passport_summary(),
+    );
 
     #[cfg(any(feature = "hydrate", feature = "csr"))]
     Effect::new(move |_| {
         saved_diabetes_snapshot.set(crate::diabetes_panel::load_saved_diabetes_passport_summary());
+        saved_mental_health_snapshot
+            .set(crate::mental_health_diagnostics::load_saved_mental_health_passport_summary());
     });
 
     if let Some(tick) = reset_tick {
@@ -1571,6 +1582,8 @@ pub fn PortablePassportSection(
                 include_part2_counseling.set(false);
                 include_diabetes_summary
                     .set(audience.get_untracked().includes_diabetes_by_default());
+                include_mental_health_summary
+                    .set(audience.get_untracked().includes_mental_health_by_default());
                 copy_status.set(None);
                 import_status.set(None);
                 import_error.set(None);
@@ -1653,6 +1666,12 @@ pub fn PortablePassportSection(
         } else {
             None
         };
+        let inc_mental_health = include_mental_health_summary.get();
+        let mental_health_snap = if inc_mental_health {
+            saved_mental_health_snapshot.get()
+        } else {
+            None
+        };
         patient_sv.with_value(|p| {
             state_sv.with_value(|st| {
                 allergies_sv.with_value(|algs| {
@@ -1671,6 +1690,7 @@ pub fn PortablePassportSection(
                             },
                         )
                         .with_diabetes_summary(diabetes_snap)
+                        .with_mental_health_summary(mental_health_snap)
                     })
                 })
             })
@@ -1832,6 +1852,8 @@ pub fn PortablePassportSection(
                                         audience.set(preset);
                                         include_diabetes_summary
                                             .set(preset.includes_diabetes_by_default());
+                                        include_mental_health_summary
+                                            .set(preset.includes_mental_health_by_default());
                                     }
                                     class=move || {
                                         let hidden_cls = if is_simple()
@@ -1902,6 +1924,35 @@ pub fn PortablePassportSection(
                                     ds.monitor_name, ds.window_label, ds.tir_70_180_pct, ds.gmi_percent
                                 ),
                                 None => "No Diabetes Panel snapshot loaded for this profile yet. Visit the Diabetes Panel (/clinical/diabetes) to import CGM data, lab HbA1c, or diabetes medications.".to_string(),
+                            }}
+                        </span>
+                    </span>
+                </label>
+
+                <label class="flex cursor-pointer items-start gap-2.5 rounded-xl border border-violet-400/30 bg-violet-500/[0.06] p-3 text-xs text-violet-100">
+                    <input
+                        type="checkbox"
+                        data-passport-mental-health-toggle="true"
+                        prop:checked=move || include_mental_health_summary.get()
+                        on:change=move |ev| {
+                            include_mental_health_summary.set(event_target_checked(&ev));
+                        }
+                        class="mt-0.5 accent-violet-400"
+                    />
+                    <span class="space-y-0.5">
+                        <strong class="block text-violet-200">
+                            "Include Mental Health Self-Diagnostics Summary (Independent of Diabetes & Part 2)"
+                        </strong>
+                        <span class="block text-[11px] leading-relaxed text-violet-100/90">
+                            {move || match saved_mental_health_snapshot.get() {
+                                Some(mh) => {
+                                    let phq = mh.latest_phq9.as_deref().unwrap_or("—");
+                                    let gad = mh.latest_gad7.as_deref().unwrap_or("—");
+                                    format!(
+                                        "Ready: PHQ-9 {phq} · GAD-7 {gad}. Selected automatically for Psychiatrist and Therapist presets; unchecked by default for Endocrinology and Primary Care. Private journal notes (§ 2.31(b)) and 42 CFR Part 2 SUD records are never included here."
+                                    )
+                                }
+                                None => "No Mental Health Self-Diagnostics snapshot saved yet. Complete a guided PHQ-9, GAD-7, ASRM, or ISI check-in on /mental-health to sync non-diagnostic screening scores here (private notes & Part 2 stay excluded).".to_string(),
                             }}
                         </span>
                     </span>
@@ -2177,6 +2228,41 @@ pub fn PortablePassportSection(
                                             <ol class="mt-1 list-decimal ps-5 space-y-0.5 text-slate-800">
                                                 {card.visit_questions.iter().map(|q| view! { <li>{q.clone()}</li> }).collect_view()}
                                             </ol>
+                                        </div>
+                                    })}
+
+                                    {card.diabetes_summary.as_ref().map(|ds| view! {
+                                        <div class="rounded-xl border border-sky-300 bg-sky-50 p-3 text-xs">
+                                            <p class="font-bold uppercase tracking-wider text-sky-900">
+                                                {format!("Diabetes & CGM Summary · {} ({})", ds.monitor_name, ds.window_label)}
+                                            </p>
+                                            <p class="mt-1 text-slate-800">
+                                                {format!(
+                                                    "Mean {} · TIR {} · GMI {} · CV {}{}",
+                                                    ds.mean_mg_dl,
+                                                    ds.tir_70_180_pct,
+                                                    ds.gmi_percent,
+                                                    ds.cv_percent,
+                                                    ds.latest_hba1c.as_deref().map(|a| format!(" · Lab HbA1c {a}")).unwrap_or_default()
+                                                )}
+                                            </p>
+                                        </div>
+                                    })}
+
+                                    {card.mental_health_summary.as_ref().map(|mh| view! {
+                                        <div class="rounded-xl border border-violet-300 bg-violet-50 p-3 text-xs">
+                                            <p class="font-bold uppercase tracking-wider text-violet-900">
+                                                "Mental Health Self-Diagnostics Summary (Non-Diagnostic)"
+                                            </p>
+                                            <p class="mt-1 text-slate-800">
+                                                {format!(
+                                                    "PHQ-9: {} · GAD-7: {} · ASRM: {} · ISI: {}",
+                                                    mh.latest_phq9.as_deref().unwrap_or("—"),
+                                                    mh.latest_gad7.as_deref().unwrap_or("—"),
+                                                    mh.latest_asrm.as_deref().unwrap_or("—"),
+                                                    mh.latest_isi.as_deref().unwrap_or("—"),
+                                                )}
+                                            </p>
                                         </div>
                                     })}
                                 </section>

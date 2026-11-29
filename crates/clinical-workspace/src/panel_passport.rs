@@ -295,6 +295,96 @@ pub struct PanelImportSummary {
     pub imported_tasks: usize,
 }
 
+/// Converts optional Diabetes Panel and Mental Health Self-Diagnostics summaries
+/// carried inside an imported patient [`HealthPassport`] into structured, cited
+/// [`ChartRecord`] entries so physicians see them immediately in the chart view.
+fn synthesized_summary_records(patient_passport: &HealthPassport) -> Vec<ChartRecord> {
+    let mut out = Vec::new();
+    let slug = patient_passport.file_slug();
+    if let Some(ds) = &patient_passport.diabetes_summary {
+        let mut kvs = vec![
+            ("Monitor".into(), ds.monitor_name.clone()),
+            ("Window".into(), ds.window_label.clone()),
+            ("Mean".into(), ds.mean_mg_dl.clone()),
+            ("GMI".into(), ds.gmi_percent.clone()),
+            ("TIR 70-180".into(), ds.tir_70_180_pct.clone()),
+            ("CV%".into(), ds.cv_percent.clone()),
+        ];
+        if let Some(a1c) = &ds.latest_hba1c {
+            kvs.push(("Lab HbA1c".into(), a1c.clone()));
+        }
+        out.push(ChartRecord {
+            id: format!("hp-{slug}-diabetes-summary"),
+            kind: crate::RecordKind::CgmSummary,
+            title: format!("Imported Diabetes & CGM Panel Summary ({})", ds.monitor_name),
+            recorded_at: patient_passport.generated_at.clone(),
+            source_label: "Patient Health Passport · Diabetes Panel".into(),
+            body: format!(
+                "{} ({} window, {} readings, wear {}): Mean {}, GMI {}, TIR 70–180 {}, Tight 70–140 {}, CV {}, GRI {}, {} hypo episode(s).{}",
+                ds.monitor_name,
+                ds.window_label,
+                ds.reading_count,
+                ds.active_wear_pct,
+                ds.mean_mg_dl,
+                ds.gmi_percent,
+                ds.tir_70_180_pct,
+                ds.titr_70_140_pct,
+                ds.cv_percent,
+                ds.gri_score,
+                ds.hypo_episode_count,
+                if ds.diabetes_medications.is_empty() {
+                    String::new()
+                } else {
+                    format!(" Regimen: {}.", ds.diabetes_medications.join("; "))
+                }
+            ),
+            key_values: kvs,
+            confidentiality: crate::ConfidentialityClass::StandardHipaa,
+        });
+    }
+    if let Some(mh) = &patient_passport.mental_health_summary {
+        let mut kvs = Vec::new();
+        let mut parts = Vec::new();
+        if let Some(v) = &mh.latest_phq9 {
+            kvs.push(("PHQ-9".into(), v.clone()));
+            parts.push(format!("PHQ-9 {v}"));
+        }
+        if let Some(v) = &mh.latest_gad7 {
+            kvs.push(("GAD-7".into(), v.clone()));
+            parts.push(format!("GAD-7 {v}"));
+        }
+        if let Some(v) = &mh.latest_asrm {
+            kvs.push(("ASRM".into(), v.clone()));
+            parts.push(format!("ASRM {v}"));
+        }
+        if let Some(v) = &mh.latest_isi {
+            kvs.push(("ISI".into(), v.clone()));
+            parts.push(format!("ISI {v}"));
+        }
+        if let Some(c) = &mh.checkin_summary {
+            parts.push(c.clone());
+        }
+        if let Some(cad) = &mh.cadence_status {
+            parts.push(format!("Cadence: {cad}"));
+        }
+        out.push(ChartRecord {
+            id: format!("hp-{slug}-mental-health-summary"),
+            kind: crate::RecordKind::ProgressNote,
+            title: "Imported Mental Health Self-Diagnostics Summary (Non-Diagnostic)".into(),
+            recorded_at: patient_passport.generated_at.clone(),
+            source_label: "Patient Health Passport · Mental Health".into(),
+            body: if parts.is_empty() {
+                "Patient-shared mental health self-diagnostic summary.".into()
+            } else {
+                parts.join(" · ")
+            },
+            key_values: kvs,
+            confidentiality: crate::ConfidentialityClass::StandardHipaa,
+        });
+    }
+    out
+}
+
 /// Merges a verified patient [`HealthPassport`] directly into a physician's
 /// live panel (updating an existing patient matched by MRN or display name, or
 /// adding a new patient chart to the panel).
@@ -303,6 +393,7 @@ pub fn merge_patient_passport_into_panel(
     allergies_by_patient: &mut HashMap<String, Vec<AllergyEntry>>,
     patient_passport: &HealthPassport,
 ) -> PanelImportSummary {
+    let extra_summary_records = synthesized_summary_records(patient_passport);
     let existing_idx = panel.iter().position(|chart| {
         (!patient_passport.identifier.trim().is_empty()
             && chart.mrn.eq_ignore_ascii_case(&patient_passport.identifier))
@@ -314,7 +405,11 @@ pub fn merge_patient_passport_into_panel(
     if let Some(idx) = existing_idx {
         let chart = &mut panel[idx];
         let mut added_records = 0usize;
-        for rec in &patient_passport.records {
+        for rec in patient_passport
+            .records
+            .iter()
+            .chain(extra_summary_records.iter())
+        {
             if !chart.records.iter().any(|r| r.id == rec.id) {
                 chart.records.insert(0, rec.clone());
                 added_records += 1;
@@ -418,7 +513,11 @@ pub fn merge_patient_passport_into_panel(
             }),
             problems: patient_passport.problems.clone(),
             medications: patient_passport.medications.clone(),
-            records: patient_passport.records.clone(),
+            records: {
+                let mut recs = extra_summary_records;
+                recs.extend(patient_passport.records.iter().cloned());
+                recs
+            },
             follow_ups,
             reply_draft: None,
         };
@@ -832,5 +931,62 @@ mod tests {
         assert!(html.contains("&lt;script&gt;"));
         let md = render_panel_passport_markdown(&pp);
         assert!(md.contains("Shift Sign-Out"));
+    }
+
+    #[test]
+    fn merge_patient_passport_imports_diabetes_and_mental_health_summaries() {
+        let mut panel = synthetic_panel();
+        let mut allergies = HashMap::new();
+        let incoming = panel[0].clone();
+        let state = default_patient_demo_state(&incoming);
+        let hp = build_health_passport(
+            &incoming,
+            &state,
+            &[],
+            &[],
+            PassportAudience::FullPortableBackup,
+            "",
+            "2026-11-29",
+        )
+        .with_diabetes_summary(Some(crate::DiabetesPassportSummary {
+            monitor_name: "Dexcom Clarity".into(),
+            window_label: "Last 14 days".into(),
+            reading_count: 1400,
+            mean_mg_dl: "138 mg/dL".into(),
+            gmi_percent: "6.6%".into(),
+            tir_70_180_pct: "76%".into(),
+            titr_70_140_pct: "54%".into(),
+            cv_percent: "31%".into(),
+            gri_score: "24".into(),
+            hypo_episode_count: 1,
+            active_wear_pct: "96%".into(),
+            latest_hba1c: Some("6.7% (2026-10-12)".into()),
+            metabolic_labs: vec!["eGFR 92".into()],
+            diabetes_medications: vec!["Basal glargine 14u QHS".into()],
+            diabetes_notes: vec!["Post-breakfast spike improved".into()],
+        }))
+        .with_mental_health_summary(Some(crate::MentalHealthPassportSummary {
+            latest_phq9: Some("8/27 (Mild, -3 vs prior)".into()),
+            latest_gad7: Some("7/21 (Mild, -2 vs prior)".into()),
+            latest_asrm: Some("2/20 (Baseline)".into()),
+            latest_isi: Some("11/28 (Subthreshold)".into()),
+            checkin_summary: Some("14 check-ins logged".into()),
+            cadence_status: Some("Biweekly PHQ-9 + GAD-7".into()),
+            safety_plan_summary: Some("Safety plan saved on device".into()),
+            completed_screenings: vec!["2026-11-29: PHQ-9 8/27".into()],
+        }));
+
+        let result = merge_patient_passport_into_panel(&mut panel, &mut allergies, &hp);
+        assert!(!result.created_new);
+        assert_eq!(result.added_records, 2);
+        let merged = &panel[0];
+        assert!(merged
+            .records
+            .iter()
+            .any(|r| r.id.ends_with("-diabetes-summary") && r.body.contains("76%")));
+        assert!(merged
+            .records
+            .iter()
+            .any(|r| r.id.ends_with("-mental-health-summary") && r.body.contains("PHQ-9 8/27")));
     }
 }
