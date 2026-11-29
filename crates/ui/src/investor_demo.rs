@@ -269,6 +269,12 @@ pub fn InvestorDemoPage() -> impl IntoView {
                             >
                                 "Try Physician Workspace →"
                             </A>
+                            <a
+                                href="#business-model"
+                                class="inline-flex min-h-[44px] items-center rounded-full border border-amber-400/30 bg-amber-500/10 px-5 py-2.5 text-sm font-semibold text-amber-200 transition hover:border-amber-300/50 hover:bg-amber-500/20"
+                            >
+                                "Business Model & Unit Economics ↓"
+                            </a>
                         </div>
                     </div>
 
@@ -751,7 +757,140 @@ pub fn InvestorDemoPage() -> impl IntoView {
                 </div>
             </section>
 
-            // 6. Honest Scope, Engineering Transparency & Partner CTA
+            // 6. Business Model & Capital Efficiency (Planned Subscription Layer)
+            <section id="business-model" class="scroll-mt-24 space-y-6">
+                <div class="max-w-3xl space-y-2">
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <p class="text-xs font-semibold uppercase tracking-widest text-amber-300">
+                            "Business Model & Capital Efficiency"
+                        </p>
+                        <span class="rounded-full border border-amber-400/30 bg-amber-500/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-200">
+                            "Planned Paid Subscription Layer"
+                        </span>
+                    </div>
+                    <h2 class="text-2xl font-bold tracking-tight text-white sm:text-3xl">
+                        "~$1,000–$2,000/mo fixed cloud floor—monetizing 1-click BAA chat & zero-knowledge backup"
+                    </h2>
+                    <p class="text-sm leading-relaxed text-slate-300 sm:text-base">
+                        "Traditional health-tech platforms burn $15k–$40k/mo on managed PHI data lakes, separate mobile/web teams, and enterprise AI minimums. "
+                        "Because Curie runs clinical parsing, CGM analytics, and screening tools on the user's device, our commercialization layer charges a clean subscription fee for two high-margin conveniences: zero-setup BAA-covered AI chat and automated end-to-end encrypted Passport & Panel backups."
+                    </p>
+                </div>
+
+                // Three architectural economics pillars
+                <div class="grid gap-5 lg:grid-cols-3">
+                    <article class="rounded-2xl border border-cyan-400/25 bg-slate-950/80 p-5 space-y-3">
+                        <p class="text-[11px] font-semibold uppercase tracking-widest text-cyan-300">
+                            "01 · Pooled BAA LLM Gateway"
+                        </p>
+                        <h3 class="text-base font-semibold text-white">
+                            "One $499/mo Concentrate AI HIPAA org amortized across subscribers"
+                        </h3>
+                        <p class="text-xs leading-relaxed text-slate-300">
+                            "Rather than asking solo clinicians or patients to sign individual $500/mo+ vendor contracts and juggle API keys, Curie pairs a thin, stateless, zero-persistence Rust relay (on a BAA-covered cloud host) with "
+                            <a
+                                href="https://concentrate.ai/hipaa-llm-api"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="text-cyan-300 underline decoration-cyan-400/40 underline-offset-4 hover:text-cyan-200"
+                            >
+                                "Concentrate AI's HIPAA LLM API"
+                            </a>
+                            ": one flat $499/mo BAA spanning frontier models (OpenAI, Anthropic, Google Vertex, Azure) with Zero Data Retention (ZDR) locked on, prompt/response logging off, and zero token markup."
+                        </p>
+                    </article>
+
+                    <article class="rounded-2xl border border-emerald-400/25 bg-slate-950/80 p-5 space-y-3">
+                        <p class="text-[11px] font-semibold uppercase tracking-widest text-emerald-300">
+                            "02 · Zero-Knowledge Encrypted Backup"
+                        </p>
+                        <h3 class="text-base font-semibold text-white">
+                            "Automated Passport & Panel sync for pennies per user"
+                        </h3>
+                        <p class="text-xs leading-relaxed text-slate-300">
+                            "Paid accounts eliminate the #1 risk of local-only health apps—losing a phone or clearing browser storage—by syncing versioned "
+                            <code class="rounded bg-white/5 px-1 py-0.5 font-mono text-emerald-200">
+                                {HEALTH_PASSPORT_SCHEMA}
+                            </code>
+                            " and "
+                            <code class="rounded bg-white/5 px-1 py-0.5 font-mono text-cyan-200">
+                                {PANEL_PASSPORT_SCHEMA}
+                            </code>
+                            " snapshots across Web, Android, and Desktop. Client-side AEAD encryption runs before upload, so commodity object storage holds only opaque ciphertext + SHA-256 hashes—preserving Curie's \"we cannot read your chart\" promise."
+                        </p>
+                    </article>
+
+                    <article class="rounded-2xl border border-amber-400/25 bg-slate-950/80 p-5 space-y-3">
+                        <p class="text-[11px] font-semibold uppercase tracking-widest text-amber-300">
+                            "03 · Ultra-Lean Fixed Overhead"
+                        </p>
+                        <h3 class="text-base font-semibold text-white">
+                            "$1,000–$2,000/mo infra ceiling + single-codebase R&D"
+                        </h3>
+                        <p class="text-xs leading-relaxed text-slate-300">
+                            "All-in fixed platform costs sit around ~$1,000/mo ($2,000/mo tops): $499/mo Concentrate HIPAA org, ~$100–$350/mo BAA'd stateless relay & encrypted object storage, ~$100–$350/mo auth/billing/non-PHI monitoring, and ~$300–$800/mo cyber/E&O & legal buffer—plus engineering labor multiplied by shipping Web, Android, and Desktop from one Rust workspace."
+                        </p>
+                    </article>
+                </div>
+
+                // Subscription Tiers & Break-Even Strip
+                <div class="rounded-3xl border border-white/10 bg-slate-900/40 p-6 sm:p-7 space-y-5">
+                    <div class="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
+                        <h3 class="text-base font-semibold text-white">
+                            "Illustrative Packaging & Infrastructure Break-Even"
+                        </h3>
+                        <p class="text-xs text-slate-400">
+                            "Variable LLM tokens billed at provider list rates (zero gateway markup), bounded by monthly fair-use allowances"
+                        </p>
+                    </div>
+
+                    <div class="grid gap-4 md:grid-cols-3">
+                        <div class="rounded-2xl border border-white/10 bg-slate-950/75 p-4 space-y-2">
+                            <div class="flex items-baseline justify-between gap-2">
+                                <p class="text-sm font-semibold text-white">"Local-Only Core"</p>
+                                <span class="font-mono text-xs font-semibold text-slate-300">"$0 · Shipped"</span>
+                            </div>
+                            <p class="text-xs leading-relaxed text-slate-400">
+                                "Offline Rust harness, full Diabetes & Mental Health panels, manual Health & Panel Passport exports, and BYOK / local Ollama."
+                            </p>
+                        </div>
+
+                        <div class="rounded-2xl border border-emerald-400/25 bg-emerald-500/[0.04] p-4 space-y-2">
+                            <div class="flex items-baseline justify-between gap-2">
+                                <p class="text-sm font-semibold text-white">"Patient Plus"</p>
+                                <span class="font-mono text-xs font-semibold text-emerald-300">"~$9–$19/mo"</span>
+                            </div>
+                            <p class="text-xs leading-relaxed text-slate-300">
+                                "1-click ZDR private AI chat (no API keys or setup) plus automated end-to-end encrypted Health Passport, CGM & mental health backup across Web & Android."
+                            </p>
+                        </div>
+
+                        <div class="rounded-2xl border border-cyan-400/25 bg-cyan-500/[0.04] p-4 space-y-2">
+                            <div class="flex items-baseline justify-between gap-2">
+                                <p class="text-sm font-semibold text-white">"Physician / Small Clinic"</p>
+                                <span class="font-mono text-xs font-semibold text-cyan-300">"~$49–$99/mo seat"</span>
+                            </div>
+                            <p class="text-xs leading-relaxed text-slate-300">
+                                "Executed Curie BAA (backed by Concentrate's BAA chain), 1-click multi-model BAA agentic harness, and automated encrypted Panel Passport & shift sign-out backups."
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="rounded-2xl border border-white/10 bg-slate-950/70 p-4 text-xs leading-relaxed text-slate-300 space-y-1.5">
+                        <p>
+                            <strong class="text-white">"Capital-efficient break-even: "</strong>
+                            "At illustrative ~77%–85% gross margins after Stripe fees and at-cost list-rate tokens, just "
+                            <strong class="text-cyan-200">"15–30 physician seats"</strong>
+                            " (or ~87–174 Patient Plus subscribers) cover the entire $1,000–$2,000/mo fixed infrastructure floor—allowing early revenue from solo practices and consumers to fund ongoing engineering labor and future enterprise certifications (such as SOC 2 Type II for large hospital systems) without heavy upfront burn."
+                        </p>
+                        <p class="text-[11px] text-slate-400">
+                            "Compliance guardrails on planned paid tiers: written confirmation of multi-tenant subcontractor BAA flow-down with Concentrate prior to onboarding covered-entity clinics; BAA-covered cloud host for the stateless relay; and fail-closed 42 CFR Part 2 client-side isolation kept ON by default (a HIPAA BAA never waives Part 2 consent)."
+                        </p>
+                    </div>
+                </div>
+            </section>
+
+            // 7. Honest Scope, Engineering Transparency & Partner CTA
             <section
                 id="transparency"
                 class="rounded-3xl border border-white/10 bg-gradient-to-br from-slate-900/90 to-slate-950 p-6 sm:p-8 space-y-6"
@@ -883,6 +1022,11 @@ mod tests {
             "Gemini Nano",
             "Easy Reading",
             "9 Languages + Arabic RTL",
+            "https://concentrate.ai/hipaa-llm-api",
+            "$499/mo",
+            "$1,000–$2,000/mo",
+            "Zero-Knowledge Encrypted Backup",
+            "Planned Paid Subscription Layer",
             "not FDA-cleared medical software",
         ] {
             assert!(
