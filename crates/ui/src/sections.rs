@@ -85,14 +85,18 @@ pub(crate) fn open_site_or_external(path_or_url: &str) -> bool {
     try_tauri_open(&target)
 }
 
+#[cfg(not(any(feature = "csr", feature = "hydrate")))]
+#[allow(dead_code)]
+pub(crate) fn open_site_or_external(_path_or_url: &str) -> bool {
+    false
+}
+
 const MOBILE_NAV_LINK: &str =
     "block rounded-lg px-3 py-2.5 text-slate-300 transition hover:bg-white/5 hover:text-white";
 const MOBILE_NAV_SUBLINK: &str =
-    "block rounded-lg py-2 ps-6 pe-3 text-sm text-slate-400 transition hover:bg-white/5 hover:text-white";
+    "block rounded-lg py-2 ps-6 pe-3 text-sm text-slate-200 transition hover:bg-white/5 hover:text-white";
 const NAV_MENU_ITEM: &str =
     "block px-4 py-2 text-slate-200 transition hover:bg-white/5 hover:text-white focus:bg-white/5 focus:text-white focus:outline-none";
-const NAV_MENU_ITEM_ACCENT: &str =
-    "block px-4 py-2 text-emerald-300 transition hover:bg-white/5 hover:text-emerald-200 focus:bg-white/5 focus:text-emerald-200 focus:outline-none";
 
 /// Which desktop navbar dropdown is open. One signal owns the choice, so
 /// opening one menu closes the other.
@@ -138,7 +142,8 @@ pub struct NavMenuLink {
     pub href: &'static str,
     pub label: &'static str,
     pub msg: Option<Msg>,
-    pub accent: bool,
+    /// Optional subtle group heading rendered above this item in dropdowns and mobile drawers.
+    pub section: Option<Msg>,
     /// When `true`, render a full-document `<a rel="external">` instead of a
     /// client-side Leptos router `<A>` (for standalone static WASM apps like `/dux/`).
     pub external: bool,
@@ -190,23 +195,31 @@ pub fn NavDropdown(
                 >
                     {links
                         .iter()
-                        .map(|link| {
-                            let item_cls = if link.accent {
-                                NAV_MENU_ITEM_ACCENT
-                            } else {
-                                NAV_MENU_ITEM
-                            };
+                        .enumerate()
+                        .map(|(idx, link)| {
+                            let section_header = link.section.map(|sec_msg| {
+                                let cls = if idx == 0 {
+                                    "px-4 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-widest text-slate-400"
+                                } else {
+                                    "mt-1.5 border-t border-white/10 px-4 pt-2.5 pb-1 text-[10px] font-semibold uppercase tracking-widest text-slate-400"
+                                };
+                                view! {
+                                    <p role="presentation" class=cls>
+                                        {move || t(locale.get(), sec_msg)}
+                                    </p>
+                                }
+                            });
                             let text = move || match link.msg {
                                 Some(msg) => t(locale.get(), msg),
                                 None => link.label,
                             };
                             let href = link.href;
-                            if link.external {
+                            let item_view = if link.external {
                                 view! {
                                     <a
                                         href=href
                                         rel="external"
-                                        class=item_cls
+                                        class=NAV_MENU_ITEM
                                         role="menuitem"
                                         on:click=move |_ev| {
                                             #[cfg(any(feature = "csr", feature = "hydrate"))]
@@ -222,11 +235,15 @@ pub fn NavDropdown(
                                 .into_any()
                             } else {
                                 view! {
-                                    <A href=href attr:class=item_cls attr:role="menuitem" on:click=close>
+                                    <A href=href attr:class=NAV_MENU_ITEM attr:role="menuitem" on:click=close>
                                         {text}
                                     </A>
                                 }
                                 .into_any()
+                            };
+                            view! {
+                                {section_header}
+                                {item_view}
                             }
                         })
                         .collect_view()}
@@ -255,13 +272,26 @@ fn MobileNavGroup(
         </p>
         {links
             .iter()
-            .map(|link| {
+            .enumerate()
+            .map(|(idx, link)| {
+                let section_header = link.section.map(|sec_msg| {
+                    let cls = if idx == 0 {
+                        "ps-6 pe-3 pt-1.5 pb-1 text-[10px] font-semibold uppercase tracking-widest text-slate-500"
+                    } else {
+                        "mx-3 mt-2 border-t border-white/10 ps-3 pe-0 pt-2.5 pb-1 text-[10px] font-semibold uppercase tracking-widest text-slate-500"
+                    };
+                    view! {
+                        <p class=cls>
+                            {move || t(locale.get(), sec_msg)}
+                        </p>
+                    }
+                });
                 let text = move || match link.msg {
                     Some(msg) => t(locale.get(), msg),
                     None => link.label,
                 };
                 let href = link.href;
-                if link.external {
+                let item_view = if link.external {
                     view! {
                         <a
                             href=href
@@ -286,6 +316,10 @@ fn MobileNavGroup(
                         </A>
                     }
                     .into_any()
+                };
+                view! {
+                    {section_header}
+                    {item_view}
                 }
             })
             .collect_view()}
@@ -1029,31 +1063,44 @@ fn DemoAppBottomNav() -> impl IntoView {
             });
         }
     });
-    let tab_cls = move |target: &'static str| -> &'static str {
+    let is_recovery_query = move || {
+        let search = location.search.get();
+        search
+            .trim_start_matches('?')
+            .split('&')
+            .any(|pair| pair == "tab=recovery")
+    };
+    let is_active = move |target: &'static str| -> bool {
         let current = location.pathname.get();
         let trimmed = current.trim_end_matches('/');
-        let is_active = match target {
-            "/" => trimmed.is_empty() || trimmed == "/clinical/patient",
-            other => trimmed == other,
-        };
-        if is_active {
-            "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl bg-emerald-500/15 px-1 py-2 text-[11px] font-semibold text-emerald-300 transition"
+        let normalized = if trimmed.is_empty() { "/" } else { trimmed };
+        match target {
+            "/" => normalized == "/" || normalized == "/clinical/patient",
+            "/clinical/diabetes" => normalized == "/clinical/diabetes" || normalized == "/diabetes",
+            "/mental-health" => normalized == "/mental-health" && !is_recovery_query(),
+            "/mental-health?tab=recovery" => {
+                (normalized == "/mental-health" && is_recovery_query())
+                    || normalized == "/tools/recovery"
+            }
+            other => normalized == other,
+        }
+    };
+    let tab_cls = move |target: &'static str| -> &'static str {
+        if is_active(target) {
+            "flex min-h-[48px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl bg-emerald-500/15 px-1 py-1.5 text-[10px] font-semibold text-emerald-300 transition"
         } else {
-            "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-2 text-[11px] font-medium text-slate-400 transition hover:bg-white/5 hover:text-white"
+            "flex min-h-[48px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[10px] font-medium text-slate-400 transition hover:bg-white/5 hover:text-white"
         }
     };
 
-    #[cfg(any(feature = "csr", feature = "hydrate"))]
     let open_web = move |ev: leptos::ev::MouseEvent| {
         if open_site_or_external("/clinical") {
             ev.prevent_default();
         }
     };
-    #[cfg(not(any(feature = "csr", feature = "hydrate")))]
-    let open_web = move |_ev: leptos::ev::MouseEvent| {};
 
     view! {
-        <div class="mx-auto max-w-4xl px-4 pb-28 pt-2 text-center text-[11px] text-slate-400 sm:px-6">
+        <div class="print-hide print:hidden mx-auto max-w-4xl px-4 pb-28 pt-2 text-center text-[11px] text-slate-400 sm:px-6">
             <p>
                 {move || {
                     let loc = locale.get();
@@ -1066,7 +1113,7 @@ fn DemoAppBottomNav() -> impl IntoView {
                 <a
                     href="https://dabney.moe/clinical"
                     target="_blank"
-                    rel="noopener"
+                    rel="noopener noreferrer"
                     on:click=open_web
                     class="text-cyan-400 underline hover:text-cyan-300"
                 >
@@ -1079,19 +1126,64 @@ fn DemoAppBottomNav() -> impl IntoView {
             </p>
         </div>
         <nav
+            data-demo-app-bottom-nav="true"
             aria-label=move || t(locale.get(), Msg::SuiteAriaLabel)
-            class="fixed inset-x-0 bottom-0 z-50 border-t border-white/10 bg-slate-950/95 px-2 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))] backdrop-blur"
+            class="print-hide print:hidden fixed inset-x-0 bottom-0 z-50 border-t border-white/10 bg-slate-950/95 px-1.5 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))] backdrop-blur"
         >
-            <div class="mx-auto flex max-w-4xl items-center gap-1">
-                <A href="/" attr:class=move || tab_cls("/")>
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
+            <div class="mx-auto flex max-w-4xl items-center gap-0.5">
+                <A
+                    href="/"
+                    attr:class=move || tab_cls("/")
+                    attr:aria-current=move || is_active("/").then_some("page")
+                    attr:title=move || t(locale.get(), Msg::SuitePatient)
+                >
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4 shrink-0">
                         <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
                         <circle cx="12" cy="7" r="4" />
                     </svg>
                     <span class="max-w-full truncate">{move || t(locale.get(), Msg::SuitePatient)}</span>
                 </A>
-                <A href="/clinical/physician" attr:class=move || tab_cls("/clinical/physician")>
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
+                <A
+                    href="/clinical/diabetes"
+                    attr:class=move || tab_cls("/clinical/diabetes")
+                    attr:aria-current=move || is_active("/clinical/diabetes").then_some("page")
+                    attr:title=move || t(locale.get(), Msg::SuiteDiabetes)
+                >
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4 shrink-0">
+                        <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
+                    </svg>
+                    <span class="max-w-full truncate">{move || t(locale.get(), Msg::SuiteDiabetes)}</span>
+                </A>
+                <A
+                    href="/mental-health"
+                    attr:class=move || tab_cls("/mental-health")
+                    attr:aria-current=move || is_active("/mental-health").then_some("page")
+                    attr:title=move || t(locale.get(), Msg::SuiteMentalHealth)
+                >
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4 shrink-0">
+                        <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
+                    </svg>
+                    <span class="max-w-full truncate">{move || t(locale.get(), Msg::SuiteMentalHealth)}</span>
+                </A>
+                <A
+                    href="/mental-health?tab=recovery"
+                    attr:class=move || tab_cls("/mental-health?tab=recovery")
+                    attr:aria-current=move || is_active("/mental-health?tab=recovery").then_some("page")
+                    attr:title=move || t(locale.get(), Msg::SuiteRecoveryFinder)
+                >
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4 shrink-0">
+                        <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
+                        <circle cx="12" cy="10" r="3" />
+                    </svg>
+                    <span class="max-w-full truncate">{move || t(locale.get(), Msg::SuiteRecoveryFinder)}</span>
+                </A>
+                <A
+                    href="/clinical/physician"
+                    attr:class=move || tab_cls("/clinical/physician")
+                    attr:aria-current=move || is_active("/clinical/physician").then_some("page")
+                    attr:title=move || t(locale.get(), Msg::SuitePhysician)
+                >
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4 shrink-0">
                         <path d="M11 2v2" />
                         <path d="M5 2v2" />
                         <path d="M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1" />
@@ -1100,20 +1192,13 @@ fn DemoAppBottomNav() -> impl IntoView {
                     </svg>
                     <span class="max-w-full truncate">{move || t(locale.get(), Msg::SuitePhysician)}</span>
                 </A>
-                <A href="/clinical/diabetes" attr:class=move || tab_cls("/clinical/diabetes")>
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
-                        <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
-                    </svg>
-                    <span class="max-w-full truncate">{move || t(locale.get(), Msg::SuiteDiabetes)}</span>
-                </A>
-                <A href="/mental-health" attr:class=move || tab_cls("/mental-health")>
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
-                        <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
-                    </svg>
-                    <span class="max-w-full truncate">{move || t(locale.get(), Msg::SuiteMentalHealth)}</span>
-                </A>
-                <A href="/clinical" attr:class=move || tab_cls("/clinical")>
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
+                <A
+                    href="/clinical"
+                    attr:class=move || tab_cls("/clinical")
+                    attr:aria-current=move || is_active("/clinical").then_some("page")
+                    attr:title=move || t(locale.get(), Msg::SuiteOverview)
+                >
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4 shrink-0">
                         <rect width="7" height="7" x="3" y="3" rx="1" />
                         <rect width="7" height="7" x="14" y="3" rx="1" />
                         <rect width="7" height="7" x="14" y="14" rx="1" />
@@ -1388,6 +1473,96 @@ mod nav_render_tests {
         assert!(html.contains(r#"aria-expanded="false""#));
         assert!(html.contains(r#"id="nav-trigger-commissions""#));
         assert!(html.contains(r#"id="nav-trigger-tools""#));
+    }
+
+    #[test]
+    fn tools_menu_uses_uniform_item_colors_in_desktop_and_mobile() {
+        let owner = Owner::new();
+        let desktop_html = owner.with(|| {
+            provide_context(RequestUrl::new("/"));
+            let open = RwSignal::new(OpenNavMenu::Tools);
+            view! {
+                <Router>
+                    <ToolsMenu open=open />
+                </Router>
+            }
+            .to_html()
+        });
+        drop(owner);
+
+        // No disparate emerald accent text color on any Tools menu link.
+        assert!(
+            !desktop_html.contains("text-emerald-"),
+            "desktop Tools dropdown must not use disparate emerald accent classes"
+        );
+        assert!(
+            desktop_html.contains(r#"href="/demo""#),
+            "desktop Tools dropdown must link to /demo"
+        );
+        assert!(
+            desktop_html.contains("Android App (Free Download)"),
+            "desktop Tools dropdown must use plain-English Android label"
+        );
+        assert!(
+            desktop_html.contains("Clinical &amp; Health")
+                || desktop_html.contains("Clinical & Health")
+        );
+        assert!(
+            desktop_html.contains("Utilities &amp; Research")
+                || desktop_html.contains("Utilities & Research")
+        );
+
+        for link in crate::tools::TOOLS_LINKS {
+            let anchor = desktop_html
+                .split("<a ")
+                .find(|tag| tag.contains(&format!(r#"href="{}""#, link.href)))
+                .unwrap_or_else(|| panic!("missing desktop link {}", link.href));
+            let open_tag = anchor.split('>').next().unwrap();
+            assert!(
+                open_tag.contains("text-slate-200")
+                    && open_tag.contains("hover:bg-white/5")
+                    && open_tag.contains("hover:text-white"),
+                "desktop item {} missing uniform styling: {open_tag}",
+                link.href
+            );
+        }
+
+        let owner = Owner::new();
+        let mobile_html = owner.with(|| {
+            provide_context(RequestUrl::new("/"));
+            let mobile_open = RwSignal::new(true);
+            view! {
+                <Router>
+                    <MobileNavGroup
+                        heading="Tools"
+                        heading_msg=Msg::NavTools
+                        links=crate::tools::TOOLS_LINKS
+                        mobile_open=mobile_open
+                    />
+                </Router>
+            }
+            .to_html()
+        });
+        drop(owner);
+
+        assert!(
+            !mobile_html.contains("text-emerald-"),
+            "mobile Tools drawer must not use disparate emerald accent classes"
+        );
+        for link in crate::tools::TOOLS_LINKS {
+            let anchor = mobile_html
+                .split("<a ")
+                .find(|tag| tag.contains(&format!(r#"href="{}""#, link.href)))
+                .unwrap_or_else(|| panic!("missing mobile link {}", link.href));
+            let open_tag = anchor.split('>').next().unwrap();
+            assert!(
+                open_tag.contains("text-slate-200")
+                    && open_tag.contains("hover:bg-white/5")
+                    && open_tag.contains("hover:text-white"),
+                "mobile item {} missing uniform styling: {open_tag}",
+                link.href
+            );
+        }
     }
 
     #[test]

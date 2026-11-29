@@ -118,29 +118,32 @@ pub fn SensorSaturationBanner(
             </div>
 
             <div class="space-y-1.5 text-[11px] leading-relaxed text-slate-200">
+                <p class="font-medium text-amber-100">
+                    "Plain-English summary: Some readings went past this wearable sensor's measurement cap, so your true average or high/low time may be slightly higher or lower than shown."
+                </p>
                 {has_ceiling.then(|| view! {
                     <p>
-                        <strong class="text-orange-200">"Ceiling clipping: "</strong>
-                        "Because readings above the sensor ceiling are reported at the cap (≥201 = >200 mg/dL), "
-                        <strong>"Mean, GMI (est. A1C), and TAR >250 are lower bounds"</strong>
-                        " in this window, and "
-                        <strong>"SD / CV% may be artificially suppressed"</strong>
-                        " during flat-line ceiling plateaus."
+                        <strong class="text-orange-200">"Upper sensor cap: "</strong>
+                        "Readings above the sensor's top limit are recorded at the cap (≥201 = >200 mg/dL), so "
+                        <strong>"Average, Est. A1c (GMI), and Very High time (TAR >250) are lower bounds"</strong>
+                        " and "
+                        <strong>"steadiness scores (SD / CV%) may look smoother than reality"</strong>
+                        " during flat-line high plateaus."
                     </p>
                 })}
                 {has_floor.then(|| view! {
                     <p>
-                        <strong class="text-rose-200">"Floor clipping: "</strong>
-                        "Readings at the sensor floor (≤54 = <55 mg/dL) cannot distinguish 54 from <54 mg/dL; "
-                        <strong>"TBR <54 may be understated"</strong>
-                        " — review the sustained Level 2 / floor hypoglycemia episode count below."
+                        <strong class="text-rose-200">"Lower sensor cap: "</strong>
+                        "Readings at the sensor's bottom limit (≤54 = <55 mg/dL) cannot distinguish 54 from even lower readings; "
+                        <strong>"Very Low time (TBR <54) may be understated"</strong>
+                        " — check the sustained Very Low episode count below."
                     </p>
                 })}
                 {(out_of_range_rows > 0).then(|| view! {
                     <p>
                         <strong class="text-amber-200">"Out-of-range rows: "</strong>
                         {format!(
-                            "{out_of_range_rows} non-numeric \"Out of range\" status row(s) were preserved in diagnostics separately from malformed CSV rows; these commonly occur alongside sustained sensor ceiling or floor saturation."
+                            "{out_of_range_rows} text \"Out of range\" sensor row(s) were kept separately in import diagnostics; these usually appear when readings hit the upper or lower sensor limit."
                         )}
                     </p>
                 })}
@@ -240,7 +243,7 @@ pub fn PeriodComparisonCard(comparison: PeriodComparison) -> impl IntoView {
 
                 <div class="rounded-xl border border-white/10 bg-slate-950/60 p-3">
                     <p class="flex items-center text-[11px] font-medium text-slate-400">
-                        <span>"TIR 70–180"</span>
+                        <span>"Healthy Range (TIR)"</span>
                         <InfoTip
                             term="TIR"
                             text="Time in Range (70–180 mg/dL). Delta is in percentage points (pp) vs. the prior 14-day period."
@@ -259,7 +262,7 @@ pub fn PeriodComparisonCard(comparison: PeriodComparison) -> impl IntoView {
 
                 <div class="rounded-xl border border-white/10 bg-slate-950/60 p-3">
                     <p class="flex items-center text-[11px] font-medium text-slate-400">
-                        <span>"Tight TIR 70–140"</span>
+                        <span>"Tight Range (TITR)"</span>
                         <InfoTip
                             term="TITR"
                             text="Time in Tight Range (70–140 mg/dL). Higher percentage points (pp) indicate tighter day-to-day stability."
@@ -278,10 +281,10 @@ pub fn PeriodComparisonCard(comparison: PeriodComparison) -> impl IntoView {
 
                 <div class="rounded-xl border border-white/10 bg-slate-950/60 p-3">
                     <p class="flex items-center text-[11px] font-medium text-slate-400">
-                        <span>"TBR <70"</span>
+                        <span>"Low Time (TBR <70)"</span>
                         <InfoTip
                             term="TBR"
-                            text="Time Below Range (<70 mg/dL). Clinical target is under 4% to reduce hypoglycemia risk."
+                            text="Time Below Range (<70 mg/dL). Clinical target is under 4% to reduce low blood sugar (hypoglycemia) risk."
                         />
                     </p>
                     <p class="mt-1 font-mono text-lg font-bold text-rose-300">
@@ -337,15 +340,16 @@ pub fn CircadianBreakdownSection(periods: Vec<CircadianPeriodSummary>) -> impl I
                         <span>"Time-of-Day (Circadian) Breakdown"</span>
                         <InfoTip
                             term="Circadian"
-                            text="Groups your readings into four 6-hour blocks of local clock time (Overnight, Morning, Afternoon, Evening) so you can spot repeating daily patterns such as dawn rises or evening peaks."
+                            text="Groups your readings into four 6-hour blocks of local clock time (Overnight, Morning, Afternoon, Evening) so you can spot repeating daily patterns such as morning rises or evening peaks."
                         />
+                    </h2>
+                    <p class="text-sm text-slate-400">
+                        <span>"Average, middle value, 95th percentile peak (p95)"</span>
                         <InfoTip
                             term="p95"
                             text="95th percentile (p95): 95% of readings in that 6-hour block fall below this level, highlighting typical upper peaks without single-point outliers."
                         />
-                    </h2>
-                    <p class="text-sm text-slate-400">
-                        "Mean, median, 95th percentile (p95), TIR 70–180%, TBR <70%, and ceiling saturation across four 6-hour periods."
+                        <span>", Healthy Range (TIR 70–180%), Low Time (TBR <70%), and sensor cap across four 6-hour periods."</span>
                     </p>
                 </div>
                 <div class="flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
@@ -486,24 +490,25 @@ pub fn GlycemicEpisodesAndRocSection(
         >
             <div>
                 <h2 class="flex flex-wrap items-center gap-1 text-lg font-semibold text-white">
-                    <span>"Sustained Glycemic Episodes (≥15 min) & 15-Min Rate of Change"</span>
+                    <span>"Sustained Glycemic Episodes (≥15 min · ATTD)"</span>
                     <InfoTip
                         term="ATTD"
-                        text="International consensus (ATTD) defines a clinically distinct hypo- or hyperglycemic episode as staying past a threshold for at least 15 continuous minutes."
+                        text="International consensus (ATTD) defines a distinct low or high blood sugar episode as staying past a threshold for at least 15 continuous minutes."
                     />
+                    <span class="ms-1">"& 15-Min Speed of Change (RoC)"</span>
                     <InfoTip
                         term="RoC"
-                        text="Rate of Change measures how quickly glucose rises or falls in mg/dL per minute. Swings of ±2.0 mg/dL/min or faster indicate rapid glycemic transitions."
+                        text="Rate of Change measures how quickly blood sugar rises or falls in mg/dL per minute. Swings of ±2.0 mg/dL/min or faster indicate rapid changes."
                     />
                 </h2>
                 <p class="text-sm text-slate-400">
-                    "Distinct ATTD sustained events (broken across >30 min sensor gaps) paired with unbroken 15-minute glucose velocity."
+                    "Distinct low or high blood sugar episodes lasting at least 15 minutes (split across >30 min sensor gaps) paired with 15-minute speed of change."
                 </p>
             </div>
 
             <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <div class="rounded-xl border border-rose-400/20 bg-slate-950/60 p-3.5">
-                    <p class="text-xs font-medium text-slate-400">"Level 2 Hypo (<54 / <55 floor)"</p>
+                    <p class="text-xs font-medium text-slate-300">"Very Low Blood Sugar (Level 2 Hypo <54)"</p>
                     <p class="mt-1 font-mono text-2xl font-bold text-red-400">{counts.level2_hypo_count}</p>
                     <p class="mt-0.5 text-[11px] text-slate-400">
                         {format!("Total duration: {}", format_duration_minutes(counts.level2_hypo_minutes))}
@@ -511,7 +516,7 @@ pub fn GlycemicEpisodesAndRocSection(
                 </div>
 
                 <div class="rounded-xl border border-rose-400/15 bg-slate-950/60 p-3.5">
-                    <p class="text-xs font-medium text-slate-400">"Level 1 Hypo (<70 mg/dL)"</p>
+                    <p class="text-xs font-medium text-slate-300">"Low Blood Sugar (Level 1 Hypo <70)"</p>
                     <p class="mt-1 font-mono text-2xl font-bold text-rose-300">{counts.level1_hypo_count}</p>
                     <p class="mt-0.5 text-[11px] text-slate-400">
                         {format!("Total duration: {}", format_duration_minutes(counts.level1_hypo_minutes))}
@@ -519,7 +524,7 @@ pub fn GlycemicEpisodesAndRocSection(
                 </div>
 
                 <div class="rounded-xl border border-orange-400/20 bg-slate-950/60 p-3.5">
-                    <p class="text-xs font-medium text-slate-400">"Hyperglycemia (>180 mg/dL)"</p>
+                    <p class="text-xs font-medium text-slate-300">"High Blood Sugar (Hyperglycemia >180)"</p>
                     <p class="mt-1 font-mono text-2xl font-bold text-orange-300">{counts.hyper_gt_180_count}</p>
                     <p class="mt-0.5 text-[11px] text-slate-400">
                         {format!("Total duration: {}", format_duration_minutes(counts.hyper_gt_180_minutes))}
@@ -527,7 +532,7 @@ pub fn GlycemicEpisodesAndRocSection(
                 </div>
 
                 <div class="rounded-xl border border-amber-400/20 bg-slate-950/60 p-3.5">
-                    <p class="text-xs font-medium text-slate-400">"Excursions (>140 mg/dL)"</p>
+                    <p class="text-xs font-medium text-slate-300">"Mild Spikes (>140 mg/dL)"</p>
                     <p class="mt-1 font-mono text-2xl font-bold text-amber-300">{counts.lingo_excursion_gt_140_count}</p>
                     <p class="mt-0.5 text-[11px] text-slate-400">
                         {format!("Total duration: {}", format_duration_minutes(counts.lingo_excursion_gt_140_minutes))}

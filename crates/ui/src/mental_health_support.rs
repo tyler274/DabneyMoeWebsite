@@ -933,7 +933,7 @@ pub fn SupportAndClinicianBriefSection(
                             "1-Page Clinician Visit Brief"
                         </h2>
                         <p class="mt-1 text-xs text-slate-400">
-                            "Bring a structured summary of PHQ-9, GAD-7, ASRM, sleep, ADA CGM/AGP metrics, and aggregate cadence to your doctor or therapist."
+                            "Bring a clear 1-page summary of your mood (PHQ-9), anxiety (GAD-7), elevated energy (ASRM), sleep, and daily check-in patterns to your doctor or therapist."
                         </p>
                     </div>
                     {move || {

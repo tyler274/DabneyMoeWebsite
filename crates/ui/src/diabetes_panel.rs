@@ -6,9 +6,11 @@
 //! interactive 3D WebGL2 / 2D glucose visualization, and a live snapshot wired
 //! into the Portable Health Passport (`dabney.health_passport.v1`).
 //!
-//! Hard decoupling invariant: mental health check-ins are NEVER automatically
-//! linked or displayed here. Patients who want to compare glucose alongside
-//! mood/anxiety in the 3D/2D chart must explicitly enable the opt-in overlay.
+//! Separate-views / linked-tracking design: Diabetes and Mental Health live on
+//! dedicated, uncluttered pages so neither screen is overloaded with info, while
+//! on-device mood & anxiety check-ins remain linked with the 3D/2D glucose chart
+//! by default (and can be hidden/unlinked anytime with one click; Health Passport
+//! sharing remains independently controlled per clinician preset).
 
 use clinical_workspace::{
     data_download_uri, render_care_tasks_ics, CareTask, CareTaskCategory, CareTaskPriority,
@@ -33,7 +35,7 @@ use crate::health_bridge::{
     HealthBridgePermissionUi, HealthBridgeReadUi, PersonalVaultSaveUi,
 };
 use crate::i18n::{t, use_locale, Msg};
-use crate::info_tip::InfoTip;
+use crate::info_tip::{GlossaryTopic, InfoTip, PlainLanguageGlossary};
 use crate::local_ai_chat::{PersonalCgmAiChatSection, PersonalVaultBar};
 #[cfg(any(feature = "hydrate", feature = "csr"))]
 use crate::mental_health::STORAGE_KEY_MENTAL_HEALTH_CHECKINS;
@@ -77,10 +79,11 @@ use crate::mental_health_lingo::{
 };
 use crate::patient_demo::ClinicalSuiteSwitcher;
 use crate::sections::{CrestSize, DabneyCrestBadge, Footer, NavBar};
+use crate::AppShellMode;
 
-/// `localStorage` key storing the explicit opt-in preference for overlaying
-/// mental health check-ins onto the Diabetes Panel 3D/2D glucose timeline.
-pub const STORAGE_KEY_DIABETES_MOOD_OVERLAY: &str = "dabney.diabetes.v1.opt_in_mood_overlay";
+/// `localStorage` key storing whether mental health check-ins are linked and
+/// overlaid onto the Diabetes Panel 3D/2D glucose timeline (defaults to `true`).
+pub const STORAGE_KEY_DIABETES_MOOD_OVERLAY: &str = "dabney.diabetes.v1.linked_mood_overlay";
 
 /// `localStorage` key storing the patient's local Diabetes Panel profile
 /// (lab HbA1c/metabolic labs, diabetes medications, carb/hypo notes, care reminders).
@@ -429,9 +432,10 @@ pub fn DiabetesPanelPage() -> impl IntoView {
     let active_tab = RwSignal::new(DiabetesPanelTab::Overview);
     let chart_mode = RwSignal::new(DiabetesChartMode::WebGl3D);
 
-    // Explicit opt-in for overlaying mental health check-ins onto the 3D/2D glucose chart.
-    // Defaults to `false` so Mental Health and CGM are NEVER automatically linked.
-    let opt_in_mood_overlay = RwSignal::new(false);
+    // Linked on-device tracking: mental health check-ins stay linked and overlaid
+    // on the 3D/2D glucose chart by default so patients see mood + glucose patterns
+    // without overloading either page, and can unlink anytime with one click.
+    let opt_in_mood_overlay = RwSignal::new(true);
     let opt_in_checkins_source = RwSignal::new(sample_lingo_6mo_checkins());
     let has_personal_checkins = RwSignal::new(false);
 
@@ -712,15 +716,28 @@ pub fn DiabetesPanelPage() -> impl IntoView {
     let reset_sample = move |_| {
         confirm_reset_hero.set(false);
         confirm_reset_banner.set(false);
-        opt_in_mood_overlay.set(false);
+        opt_in_mood_overlay.set(true);
         diabetes_profile.set(DiabetesCareProfile::default());
         #[cfg(any(feature = "hydrate", feature = "csr"))]
         {
-            save_json_to_storage(STORAGE_KEY_DIABETES_MOOD_OVERLAY, &false);
-            save_json_to_storage(
-                STORAGE_KEY_DIABETES_PROFILE,
-                &DiabetesCareProfile::default(),
-            );
+            let default_profile = DiabetesCareProfile::default();
+            save_json_to_storage(STORAGE_KEY_DIABETES_MOOD_OVERLAY, &true);
+            save_json_to_storage(STORAGE_KEY_DIABETES_PROFILE, &default_profile);
+            if vault_status.get_untracked().is_some_and(|v| v.enabled) {
+                if let Ok(encoded) = serde_json::to_string(&default_profile) {
+                    save_personal_vault(
+                        &PersonalVaultSaveUi {
+                            diabetes_profile_json: Some(encoded),
+                            ..Default::default()
+                        },
+                        move |res| {
+                            if let Ok(updated) = res {
+                                vault_status.set(Some(updated));
+                            }
+                        },
+                    );
+                }
+            }
         }
         load_monitor_preset(GlucoseMonitor::AbbottLingo);
         hc_message.set(None);
@@ -877,6 +894,21 @@ pub fn DiabetesPanelPage() -> impl IntoView {
         }
     };
 
+    #[cfg(any(feature = "hydrate", feature = "csr"))]
+    let persist_diabetes_profile =
+        move |profile: &DiabetesCareProfile, saved_note: &'static str| {
+            save_json_to_storage(STORAGE_KEY_DIABETES_PROFILE, profile);
+            if let Ok(encoded) = serde_json::to_string(profile) {
+                persist_vault_update(
+                    PersonalVaultSaveUi {
+                        diabetes_profile_json: Some(encoded),
+                        ..Default::default()
+                    },
+                    saved_note,
+                );
+            }
+        };
+
     // Hydrate saved Diabetes Panel state & opt-in preferences on client mount.
     Effect::new(move |_| {
         refresh_health_connect_status();
@@ -905,7 +937,9 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                 }
             }
             probe_personal_vault(move |status| {
-                let has_saved_data = status.has_cgm_snapshot || status.chat_turn_count > 0;
+                let has_saved_data = status.has_cgm_snapshot
+                    || status.chat_turn_count > 0
+                    || status.has_diabetes_profile;
                 vault_status.set(Some(status));
                 if has_saved_data {
                     load_personal_vault(move |res| {
@@ -924,6 +958,17 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                                 csv_input.set(compact_textarea_preview(&cgm_json));
                                 apply_glucose_text(&cgm_json, None, Some(restored_label));
                             }
+                            if let Some(prof_raw) = snap.diabetes_profile_json {
+                                if let Ok(restored_prof) =
+                                    serde_json::from_str::<DiabetesCareProfile>(&prof_raw)
+                                {
+                                    save_json_to_storage(
+                                        STORAGE_KEY_DIABETES_PROFILE,
+                                        &restored_prof,
+                                    );
+                                    diabetes_profile.set(restored_prof);
+                                }
+                            }
                             if let Some(chat_raw) = snap.chat_history_json {
                                 if let Ok(restored) =
                                     serde_json::from_str::<Vec<LocalChatTurn>>(&chat_raw)
@@ -933,7 +978,7 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                                 }
                             }
                             vault_notice.set(Some(
-                                "Restored encrypted personal CGM snapshot from local vault."
+                                "Restored encrypted personal Diabetes & CGM data from local vault."
                                     .to_string(),
                             ));
                         }
@@ -1203,6 +1248,15 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                 match res {
                     Ok(empty_status) => {
                         vault_status.set(Some(empty_status));
+                        opt_in_mood_overlay.set(true);
+                        diabetes_profile.set(DiabetesCareProfile::default());
+                        if let Some(storage) =
+                            web_sys::window().and_then(|w| w.local_storage().ok().flatten())
+                        {
+                            let _ = storage.remove_item(STORAGE_KEY_DIABETES_PROFILE);
+                            let _ = storage.remove_item(STORAGE_KEY_DIABETES_PASSPORT_SNAPSHOT);
+                            let _ = storage.remove_item(STORAGE_KEY_DIABETES_MOOD_OVERLAY);
+                        }
                         load_monitor_preset(GlucoseMonitor::AbbottLingo);
                         chat_turns.set(Vec::new());
                         hc_message.set(None);
@@ -1547,7 +1601,7 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                 },
             );
             #[cfg(any(feature = "hydrate", feature = "csr"))]
-            save_json_to_storage(STORAGE_KEY_DIABETES_PROFILE, p);
+            persist_diabetes_profile(p, "Saved encrypted diabetes lab to local vault.");
         });
         new_lab_value.set(String::new());
         profile_notice.set(Some(
@@ -1582,7 +1636,7 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                 },
             });
             #[cfg(any(feature = "hydrate", feature = "csr"))]
-            save_json_to_storage(STORAGE_KEY_DIABETES_PROFILE, p);
+            persist_diabetes_profile(p, "Saved encrypted diabetes medication to local vault.");
         });
         new_med_name.set(String::new());
         new_med_dose.set(String::new());
@@ -1611,10 +1665,17 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                 },
             );
             #[cfg(any(feature = "hydrate", feature = "csr"))]
-            save_json_to_storage(STORAGE_KEY_DIABETES_PROFILE, p);
+            persist_diabetes_profile(p, "Saved encrypted diabetes note to local vault.");
         });
         new_event_detail.set(String::new());
         profile_notice.set(Some("Logged diabetes care note on-device.".into()));
+    };
+
+    let app_mode = use_context::<AppShellMode>().unwrap_or(AppShellMode::Website);
+    let page_container_cls = if app_mode == AppShellMode::ClinicalDemoApp {
+        "mx-auto max-w-6xl overflow-x-clip px-4 pt-6 pb-28 sm:px-6 sm:pt-10"
+    } else {
+        "mx-auto max-w-6xl overflow-x-clip px-4 py-8 sm:px-6 sm:py-12"
     };
 
     view! {
@@ -1627,7 +1688,7 @@ pub fn DiabetesPanelPage() -> impl IntoView {
 
         <NavBar />
 
-        <div data-diabetes-panel-page="true" class="mx-auto max-w-6xl overflow-x-clip px-4 py-8 sm:px-6 sm:py-12">
+        <div data-diabetes-panel-page="true" class=page_container_cls>
             // Hero
             <div class="mb-8 flex flex-col gap-6 border-b border-white/10 pb-8 md:flex-row md:items-end md:justify-between">
                 <div class="flex max-w-2xl items-start gap-4">
@@ -1640,7 +1701,7 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                             {move || t(locale.get(), Msg::DiabetesTitle)}
                         </h1>
                         <p class="mt-3 text-base leading-relaxed text-slate-300">
-                            "Analyze commercial CGM & meter exports (Abbott Lingo, FreeStyle Libre, Dexcom G6/G7/Stelo, Medtronic, Eversense, Tandem, Glooko/Tidepool, Apple Health, Health Connect) alongside lab HbA1c, insulin & diabetes medications, target-range alerts, and interactive 3D/2D glucose views—kept strictly on your device and decoupled from mental health by default."
+                            "Understand your wearable blood sugar sensor (CGM) or meter exports (Abbott Lingo, FreeStyle Libre, Dexcom G6/G7/Stelo, Medtronic, Eversense, Tandem, Glooko/Tidepool, Apple Health, Health Connect) alongside your 3-month average blood sugar lab (HbA1c), insulin & diabetes medications, target-range alerts, and interactive 3D/2D glucose views—kept strictly on your device in an uncluttered workspace that stays linked with your on-device mood & anxiety check-ins by default (unlink anytime)."
                         </p>
                     </div>
                 </div>
@@ -1812,10 +1873,10 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                         >
                             <div class="space-y-1">
                                 <p class="font-semibold text-white">
-                                    {format!("Viewing sample {monitor_name} Diabetes Panel — Upload your CGM file ↓")}
+                                    {format!("Viewing sample {monitor_name} Diabetes Panel — Upload your wearable sensor (CGM) file ↓")}
                                 </p>
                                 <p class="text-[11px] text-cyan-100/85">
-                                    "1. Import CGM or meter data · 2. Log lab HbA1c, insulin & medications · 3. Share an Endocrinology-ready Health Passport."
+                                    "1. Import blood sugar sensor (CGM) or meter data · 2. Log 3-month lab HbA1c, insulin & medications · 3. Share an Endocrinology-ready Health Passport."
                                 </p>
                             </div>
                             <a
@@ -1829,6 +1890,10 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                     }.into_any()
                 }
             }}
+
+            <div class="mb-6">
+                <PlainLanguageGlossary topic=GlossaryTopic::Diabetes />
+            </div>
 
             // 5-Card Diabetes KPI Strip (strictly Diabetes & Metabolic metrics — no mental health KPI mixed in)
             <div class:hidden=move || {
@@ -1865,9 +1930,9 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                         .as_ref()
                         .map(|s| {
                             if s.ceiling_capped_readings > 0 {
-                                format!("SD {:.1} · clipped by cap (<36% target)", s.std_dev_mg_dl)
+                                format!("Spread (SD) {:.1} · clipped by cap (<36% goal)", s.std_dev_mg_dl)
                             } else {
-                                format!("SD {:.1} mg/dL (target <36%)", s.std_dev_mg_dl)
+                                format!("Spread (SD) {:.1} mg/dL (goal <36%)", s.std_dev_mg_dl)
                             }
                         })
                         .unwrap_or_default();
@@ -1883,7 +1948,7 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                         .as_ref()
                         .map(|s| {
                             format!(
-                                "{} · {} hypo · {} >140 exc.",
+                                "{} · {} low(s) · {} >140 spike(s)",
                                 s.gri_zone.label(),
                                 ep.level1_hypo_count,
                                 ep.lingo_excursion_gt_140_count
@@ -1907,44 +1972,44 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                     view! {
                         <div class="mb-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
                             <MetricCard
-                                label="Mean / GMI (est. A1C)"
+                                label="Avg. Blood Sugar & Est. A1c (GMI)"
                                 value=mean_value
                                 detail=mean_detail
                                 accent="text-cyan-300"
-                                tip_term="GMI"
-                                tip_text="Glucose Management Indicator estimates lab A1C from average sensor glucose over the active window. Most non-pregnant adults aim for GMI under 7.0%."
+                                tip_term="GMI (Estimated A1c)"
+                                tip_text="Glucose Management Indicator (GMI) turns your average sensor blood sugar into an estimated 3-month A1c number. Most non-pregnant adults aim for under 7.0%."
                             />
                             <MetricCard
-                                label="TIR 70–180 / Tight"
+                                label="Time in Healthy Range (TIR / Tight)"
                                 value=summary.as_ref().map(|s| format!("{:.0}% / {:.0}%", s.tir_70_180_pct, s.titr_70_140_pct)).unwrap_or_else(|| "—".to_string())
                                 detail=summary.as_ref().map(|s| format!("Wear {:.0}% · {} readings", s.estimated_active_wear_pct, s.reading_count)).unwrap_or_default()
                                 accent="text-emerald-300"
                                 tip_term="TIR & TITR"
-                                tip_text="Time in Range (70–180 mg/dL, ADA target ≥70%) and Time in Tight Range (70–140 mg/dL, narrower stability band)."
+                                tip_text="% of time your blood sugar stayed in the healthy 70–180 mg/dL zone (Time in Range, usual goal ≥70%) and the narrower 70–140 mg/dL stability band (Time in Tight Range)."
                             />
                             <MetricCard
-                                label="CV% / MAGE"
+                                label="How Steady Readings Stay (CV% / MAGE)"
                                 value=summary.as_ref().map(|s| format!("{:.1}% · {:.0}", s.cv_percent, s.mage_mg_dl)).unwrap_or_else(|| "—".to_string())
                                 detail=cv_detail
                                 accent="text-amber-300"
                                 tip_term="CV%, SD & MAGE"
-                                tip_text="Coefficient of Variation (CV% = SD ÷ Mean; target <36% for stable glucose) and Mean Amplitude of Glycemic Excursions."
+                                tip_text="Measures how big your blood sugar ups and downs are. Coefficient of Variation (CV%) under 36% usually means steady, calmer readings; MAGE tracks typical swing size."
                             />
                             <MetricCard
-                                label="GRI (Risk Index)"
+                                label="Low / High Risk Score (GRI)"
                                 value=gri_value
                                 detail=gri_detail
                                 accent="text-rose-300"
-                                tip_term="GRI"
-                                tip_text="Glycemia Risk Index (0–100): composite clinical risk score weighting low-glucose and high-glucose exposure."
+                                tip_term="GRI (Glycemia Risk Index)"
+                                tip_text="A 0–100 overall score combining both low and high blood sugar exposure. Lower scores mean calmer, lower-risk days."
                             />
                             <MetricCard
-                                label="Lab HbA1c & Regimen"
+                                label="3-Month Blood Sugar Lab (HbA1c)"
                                 value=hba1c_val
                                 detail=hba1c_detail
                                 accent="text-sky-300"
                                 tip_term="Lab HbA1c"
-                                tip_text="Laboratory HbA1c reflects 2–3 month average blood glucose alongside your tracked diabetes medications and insulin regimen."
+                                tip_text="Your 3-month average blood sugar blood test from a doctor's lab, shown alongside your active diabetes medications and insulin."
                             />
                         </div>
                     }
@@ -1968,7 +2033,7 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                                 {move || {
                                     let mon = detected_monitor.get().display_name();
                                     if opt_in_mood_overlay.get() {
-                                        format!("{mon} — 3D/2D Glucose Timeline + Opt-In Mood Overlay")
+                                        format!("{mon} — 3D/2D Glucose Timeline + Linked Mood & Anxiety")
                                     } else {
                                         format!("{mon} — Interactive 3D / 2D Glucose Timeline")
                                     }
@@ -1979,11 +2044,11 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                                     let (low, high) = target_range_signal.get();
                                     if opt_in_mood_overlay.get() {
                                         format!(
-                                            "Exploring your {low:.0}–{high:.0} mg/dL target zone with opt-in mood (emerald) and anxiety (rose) check-ins overlaid."
+                                            "Exploring your {low:.0}–{high:.0} mg/dL target zone with linked on-device mood (emerald) and anxiety (rose) check-ins overlaid. Unlink anytime for glucose-only."
                                         )
                                     } else {
                                         format!(
-                                            "Explore your {low:.0}–{high:.0} mg/dL target zone in interactive 3D or 2D view. Mental health check-ins stay separate unless you opt in."
+                                            "Explore your {low:.0}–{high:.0} mg/dL target zone in interactive 3D or 2D view. Re-link mood & anxiety check-ins anytime."
                                         )
                                     }
                                 }}
@@ -2053,9 +2118,9 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                                 }
                             >
                                 {move || if opt_in_mood_overlay.get() {
-                                    "Mood overlay: On (opt-in)"
+                                    "Mood tracking: Linked (click to hide)"
                                 } else {
-                                    "Opt-in: Overlay Mood & Anxiety"
+                                    "Link Mood & Anxiety Overlay"
                                 }}
                             </button>
                         </div>
@@ -2070,11 +2135,11 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                             <>
                                 <span class="flex items-center gap-1.5">
                                     <span class="inline-block h-2.5 w-2.5 rounded-full bg-emerald-400"></span>
-                                    "Mood (1–10 · opt-in)"
+                                    "Mood (1–10 · linked)"
                                 </span>
                                 <span class="flex items-center gap-1.5">
                                     <span class="inline-block h-2.5 w-2.5 rounded-full bg-rose-400"></span>
-                                    "Anxiety (1–10 · opt-in)"
+                                    "Anxiety (1–10 · linked)"
                                 </span>
                             </>
                         })}
@@ -2123,10 +2188,10 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                                 <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                                     <div>
                                         <h3 class="text-sm font-semibold text-white">
-                                            "Opt-In Glucose & Mood Correlation Log"
+                                            "Linked Glucose & Mood Correlation Log"
                                         </h3>
                                         <p class="text-xs text-slate-400">
-                                            "Shown only because you enabled the optional Mood & Anxiety overlay."
+                                            "Automatically linked on-device with your Mental Health check-ins. Toggle Mood tracking off above anytime for a glucose-only view."
                                         </p>
                                     </div>
                                     <a
@@ -2208,14 +2273,18 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                                 <div class="flex flex-wrap items-center justify-between gap-3">
                                     <div>
                                         <h2 class="flex flex-wrap items-center gap-1 text-lg font-semibold text-white">
-                                            <span>"ADA 5-Band Time-in-Range & 24-Hour Ambulatory Glucose Profile (AGP)"</span>
+                                            <span>"Blood Sugar Range Breakdown & Typical 24-Hour Day (ADA 5-Band TIR & AGP)"</span>
+                                            <InfoTip
+                                                term="ADA 5-Band TIR"
+                                                text="Splits your readings into 5 standard medical zones: Very Low (<54), Low (54–69), Healthy In-Range (70–180, usual goal ≥70%), High (181–250), and Very High (>250 mg/dL)."
+                                            />
                                             <InfoTip
                                                 term="AGP"
-                                                text="Ambulatory Glucose Profile stacks every day in your selected window onto one 24-hour clock so you can see your typical daily curve and variability by hour."
+                                                text="Ambulatory Glucose Profile stacks every day in your selected window onto one 24-hour clock so you can see your typical daily curve and ups/downs by hour."
                                             />
                                         </h2>
                                         <p class="text-sm text-slate-400">
-                                            "Standard clinical glucose bands (Low <70, In-Range 70–180, Tight 70–140, High >180 mg/dL) paired with a 24-hour typical-day curve."
+                                            "How much of your day stayed in a healthy blood sugar zone (Low <70, Healthy Range 70–180, Tight 70–140, High >180 mg/dL) paired with a 24-hour typical-day curve."
                                         </p>
                                     </div>
                                     <span class="inline-flex rounded-full border border-cyan-400/30 bg-cyan-500/10 px-3 py-1 text-xs font-medium text-cyan-300">
@@ -2374,9 +2443,23 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                     // Lab HbA1c & Metabolic Labs
                     <section data-diabetes-labs="true" class="rounded-2xl border border-white/10 bg-white/[0.02] p-6 space-y-4">
                         <div>
-                            <h2 class="text-lg font-semibold text-white">"Lab HbA1c & Metabolic Labs"</h2>
+                            <h2 class="flex flex-wrap items-center gap-1 text-lg font-semibold text-white">
+                                <span>"Lab HbA1c & Metabolic Labs"</span>
+                                <InfoTip
+                                    term="HbA1c"
+                                    text="A routine blood test showing your average blood sugar over the past 2–3 months."
+                                />
+                                <InfoTip
+                                    term="eGFR"
+                                    text="Estimated Glomerular Filtration Rate — a routine blood test showing how well your kidneys filter waste."
+                                />
+                                <InfoTip
+                                    term="uACR"
+                                    text="Urine Albumin-to-Creatinine Ratio — a routine urine check for tiny amounts of protein to monitor kidney health."
+                                />
+                            </h2>
                             <p class="text-xs text-slate-400">
-                                "Track lab HbA1c, fasting glucose, eGFR, and urine ACR alongside your CGM Glucose Management Indicator (GMI)."
+                                "Track your 3-month average blood sugar lab (HbA1c), fasting blood sugar, kidney function (eGFR), and urine protein check (uACR) alongside your wearable sensor estimate (GMI)."
                             </p>
                         </div>
                         <ul class="divide-y divide-white/10 rounded-xl border border-white/10 bg-slate-950/60 px-3 text-xs">
@@ -2437,7 +2520,7 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                         <div>
                             <h2 class="text-lg font-semibold text-white">"Insulin & Diabetes Medications"</h2>
                             <p class="text-xs text-slate-400">
-                                "Keep your basal/bolus insulin doses, metformin, GLP-1, or SGLT2 regimen ready for Endocrinology and Primary Care visits."
+                                "Keep your background (basal) and mealtime (bolus) insulin doses, metformin, GLP-1, or SGLT2 medicines ready for Endocrinology and Primary Care visits."
                             </p>
                         </div>
                         <ul class="divide-y divide-white/10 rounded-xl border border-white/10 bg-slate-950/60 px-3 text-xs">
@@ -2457,7 +2540,10 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                                                 diabetes_profile.update(|p| {
                                                     p.medications.retain(|m| m.id != med_id);
                                                     #[cfg(any(feature = "hydrate", feature = "csr"))]
-                                                    save_json_to_storage(STORAGE_KEY_DIABETES_PROFILE, p);
+                                                    persist_diabetes_profile(
+                                                        p,
+                                                        "Updated encrypted diabetes medications in local vault.",
+                                                    );
                                                 });
                                             }
                                             class="rounded-full border border-white/15 px-2.5 py-1 text-[11px] text-slate-300 hover:bg-white/10"
@@ -2513,9 +2599,9 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                 <div class="mb-8 grid gap-6 lg:grid-cols-2">
                     <section class="rounded-2xl border border-white/10 bg-white/[0.02] p-6 space-y-4">
                         <div>
-                            <h2 class="text-lg font-semibold text-white">"Meals, Activity & Hypoglycemia Notes"</h2>
+                            <h2 class="text-lg font-semibold text-white">"Meals, Activity & Low Blood Sugar (Hypoglycemia) Notes"</h2>
                             <p class="text-xs text-slate-400">
-                                "Capture carb estimates, insulin boluses, workouts, or low-glucose symptoms to discuss with your diabetes care team."
+                                "Capture carb estimates, mealtime insulin doses (boluses), workouts, or low-blood-sugar symptoms to discuss with your diabetes care team."
                             </p>
                         </div>
                         <ul class="space-y-2 text-xs">
@@ -2560,7 +2646,7 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                             <div>
                                 <h2 class="text-lg font-semibold text-white">"Diabetes Care Reminders"</h2>
                                 <p class="text-xs text-slate-400">
-                                    "Track quarterly HbA1c labs, retinal eye exams, foot checks, and CGM sensor changes."
+                                    "Track 3-month average blood sugar labs (HbA1c), retinal eye exams, foot checks, and wearable sensor (CGM) changes."
                                 </p>
                             </div>
                             {move || {
@@ -2575,7 +2661,7 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                                         download="curie-diabetes-care-reminders.ics"
                                         class="rounded-full border border-cyan-400/35 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20"
                                     >
-                                        "Export .ics"
+                                        "Add to Calendar (.ics)"
                                     </a>
                                 }
                             }}
@@ -2606,7 +2692,10 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                                                         };
                                                     }
                                                     #[cfg(any(feature = "hydrate", feature = "csr"))]
-                                                    save_json_to_storage(STORAGE_KEY_DIABETES_PROFILE, p);
+                                                    persist_diabetes_profile(
+                                                        p,
+                                                        "Updated encrypted diabetes care reminder in local vault.",
+                                                    );
                                                 });
                                             }
                                             class="shrink-0 rounded-full border border-white/15 px-2.5 py-1 text-[11px] text-slate-200 hover:bg-white/10"
@@ -2719,14 +2808,21 @@ mod tests {
     }
 
     #[test]
-    fn diabetes_panel_renders_cgm_3d_labs_meds_and_defaults_mood_overlay_off() {
+    fn diabetes_panel_renders_cgm_3d_labs_meds_and_links_mood_overlay_by_default() {
         let html = render_diabetes_page();
         assert!(html.contains("data-diabetes-panel-page=\"true\""));
         assert!(html.contains("data-diabetes-3d-section=\"true\""));
+        assert!(html.contains("data-plain-language-glossary=\"true\""));
+        assert!(html.contains("data-glossary-topic=\"diabetes\""));
+        assert!(html.contains("Time in Healthy Range (TIR / Tight)"));
+        assert!(html.contains("Avg. Blood Sugar &amp; Est. A1c (GMI)"));
+        assert!(html.contains("How Steady Readings Stay (CV% / MAGE)"));
+        assert!(html.contains("Low / High Risk Score (GRI)"));
+        assert!(html.contains("3-Month Blood Sugar Lab (HbA1c)"));
         assert!(html.contains("3D View"));
-        assert!(html.contains("Opt-in: Overlay Mood &amp; Anxiety"));
-        // Mood overlay is OFF by default — correlation log must not appear on initial render.
-        assert!(!html.contains("Opt-In Glucose &amp; Mood Correlation Log"));
+        assert!(html.contains("Mood tracking: Linked (click to hide)"));
+        // Mood tracking stays linked by default while pages stay uncluttered.
+        assert!(html.contains("Linked Glucose &amp; Mood Correlation Log"));
         assert!(html.contains("Lab HbA1c &amp; Metabolic Labs"));
         assert!(html.contains("Insulin &amp; Diabetes Medications"));
         assert!(html.contains("Diabetes Care Reminders"));

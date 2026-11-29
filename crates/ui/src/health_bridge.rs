@@ -124,6 +124,10 @@ pub struct PersonalVaultStatusUi {
     pub checkin_count: usize,
     pub note_count: usize,
     pub chat_turn_count: usize,
+    #[serde(default)]
+    pub has_diabetes_profile: bool,
+    #[serde(default)]
+    pub screening_count: usize,
     pub total_bytes: u64,
 }
 
@@ -142,6 +146,12 @@ pub struct PersonalVaultSnapshotUi {
     pub passport_json: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub roi_requests_json: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diabetes_profile_json: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mh_screenings_json: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mh_cadence_json: Option<String>,
 }
 
 /// Partial update merged into `personal_vault_save`.
@@ -164,6 +174,12 @@ pub struct PersonalVaultSaveUi {
     pub passport_json: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub roi_requests_json: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diabetes_profile_json: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mh_screenings_json: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mh_cadence_json: Option<String>,
 }
 
 /// Availability classification of the native on-device LLM backend.
@@ -1833,6 +1849,39 @@ mod tests {
         .unwrap();
         assert!(vault.enabled && vault.encrypted);
         assert_eq!(vault.cgm_reading_count, 288);
+        assert!(!vault.has_diabetes_profile);
+        assert_eq!(vault.screening_count, 0);
+
+        let extended_snap: PersonalVaultSnapshotUi = serde_json::from_str(
+            r#"{
+                "found": true,
+                "cgm_bridge_json": null,
+                "cgm_source_label": null,
+                "cgm_saved_at": null,
+                "cgm_reading_count": 0,
+                "checkins_json": null,
+                "notes_json": null,
+                "chat_history_json": null,
+                "diabetes_profile_json": "{\"labs\":[]}",
+                "mh_screenings_json": "[{\"id\":\"scr-1\"}]",
+                "mh_cadence_json": "{\"privacy_safe_notifications\":true}"
+            }"#,
+        )
+        .unwrap();
+        assert!(extended_snap.diabetes_profile_json.is_some());
+        assert!(extended_snap.mh_screenings_json.is_some());
+        assert!(extended_snap.mh_cadence_json.is_some());
+
+        let save_req = PersonalVaultSaveUi {
+            diabetes_profile_json: Some("{\"labs\":[]}".to_string()),
+            mh_screenings_json: Some("[]".to_string()),
+            mh_cadence_json: Some("{\"daily_brief_checkin\":true}".to_string()),
+            ..Default::default()
+        };
+        let encoded_save = serde_json::to_string(&save_req).unwrap();
+        assert!(encoded_save.contains("diabetes_profile_json"));
+        assert!(encoded_save.contains("mh_screenings_json"));
+        assert!(encoded_save.contains("mh_cadence_json"));
 
         let llm: LocalLlmStatusUi = serde_json::from_str(
             r#"{

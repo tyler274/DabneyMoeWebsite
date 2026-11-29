@@ -433,6 +433,9 @@ pub enum Msg {
     ToolAndroidApp,
     ToolDuxAncestry,
     ToolOwnership,
+    ToolProductDemo,
+    ToolGroupClinical,
+    ToolGroupOther,
 
     // Clinical Suite Switcher & Overview
     SuiteAriaLabel,
@@ -648,6 +651,9 @@ impl Msg {
         Msg::ToolAndroidApp,
         Msg::ToolDuxAncestry,
         Msg::ToolOwnership,
+        Msg::ToolProductDemo,
+        Msg::ToolGroupClinical,
+        Msg::ToolGroupOther,
         // Clinical Suite Switcher & Overview
         Msg::SuiteAriaLabel,
         Msg::SuitePatient,
@@ -866,9 +872,12 @@ const fn translate_en(key: Msg) -> &'static str {
         Msg::ToolPatientDemo => "Patient Experience Demo",
         Msg::ToolPhysicianDemo => "Physician Workspace Demo",
         Msg::ToolPortfolio => "Investment Account Calculator",
-        Msg::ToolAndroidApp => "Android App (F-Droid / APK)",
+        Msg::ToolAndroidApp => "Android App (Free Download)",
         Msg::ToolDuxAncestry => "Dux Ancestry & Genetics",
         Msg::ToolOwnership => "Code Ownership Report",
+        Msg::ToolProductDemo => "Product Demo & Investors",
+        Msg::ToolGroupClinical => "Clinical & Health",
+        Msg::ToolGroupOther => "Utilities & Research",
 
         // Clinical Suite Switcher & Overview
         Msg::SuiteAriaLabel => "Clinical demo suite",
@@ -1024,7 +1033,7 @@ const fn translate_en(key: Msg) -> &'static str {
         Msg::CitationCitedRecordsHeading => "Cited Source Records",
         Msg::CitationSourceLanguageNote => "Original record language: English (verbatim)",
         Msg::PatientTabPortals => "Doctor Portals (EHR)",
-        Msg::PatientTabRoi => "Release of Info (ROI)",
+        Msg::PatientTabRoi => "Request Clinic Records (ROI)",
         Msg::PassportEyebrow => "Portable Health Passport · Share With Any Doctor or Anyone",
         Msg::PassportHeading => "Your Portable Health Passport (No Repeating Yourself)",
         Msg::PassportSubtitle => "Keep your scattered paper records, emails, and portal history in one file you own—ready to hand to any new primary care doctor, specialist, psychiatrist, or therapist with zero cloud account.",
@@ -1032,7 +1041,7 @@ const fn translate_en(key: Msg) -> &'static str {
         Msg::PassportWhoSeeing => "Step 1 · Who are you seeing?",
         Msg::PassportOnePageHandout => "1-Page Waiting-Room Handout (.html)",
         Msg::PassportPrintableBrief => "Download Printable Brief (.html / PDF)",
-        Msg::PassportSaveBackup => "Persist Portable File (.json)",
+        Msg::PassportSaveBackup => "Save Backup File (.json)",
         Msg::PassportCopySummary => "Copy Quick Summary",
         Msg::PassportWaitingRoomShow => "Show 1-Page Waiting-Room Card",
         Msg::PassportWaitingRoomHide => "Hide Waiting-Room Card",
@@ -1042,9 +1051,9 @@ const fn translate_en(key: Msg) -> &'static str {
         Msg::PassportThingsPlaceholder => "e.g., Immediate-release metformin upsets my stomach; office BP runs higher than home cuff…",
         Msg::PassportThingsAdd => "Add point",
         Msg::PassportAddWhatYouHave => "Add What You Have (Paper, PDFs, Emails, or Quick Notes)",
-        Msg::PassportPart2BehavioralHint => "Seeing a psychiatrist or therapist? 42 CFR Part 2 substance-use records stay hidden by default — check the box below only if you choose to include them.",
+        Msg::PassportPart2BehavioralHint => "Seeing a psychiatrist or therapist? Extra-protected substance-use records (42 CFR Part 2) stay hidden by default — check the box below only if you choose to include them.",
         Msg::PassportPortalsHeading => "Sign Into Your Doctors' Portals & Pull Records Locally",
-        Msg::PassportRoiHeading => "Automate Sending Release of Information (ROI) Forms",
+        Msg::PassportRoiHeading => "Request Records From a Clinic (Automated Release of Information / ROI)",
         Msg::LayoutPresetEasyReading => "Simple & Large Text",
         Msg::LayoutPresetPowerUser => "Power User (All Tools)",
         Msg::LayoutTextStandard => "Standard text",
@@ -1083,9 +1092,12 @@ const fn translate_es(key: Msg) -> &'static str {
         Msg::ToolPatientDemo => "Demo de Experiencia del Paciente",
         Msg::ToolPhysicianDemo => "Demo de Espacio Médico",
         Msg::ToolPortfolio => "Calculadora de Cuenta de Inversión",
-        Msg::ToolAndroidApp => "App Android (F-Droid / APK)",
+        Msg::ToolAndroidApp => "Aplicación Android (Descarga gratuita)",
         Msg::ToolDuxAncestry => "Dux Ascendencia y Genética",
         Msg::ToolOwnership => "Informe de Propiedad del Código",
+        Msg::ToolProductDemo => "Demo de Producto e Inversores",
+        Msg::ToolGroupClinical => "Salud y Clínica",
+        Msg::ToolGroupOther => "Utilidades e Investigación",
 
         // Clinical Suite Switcher & Overview
         Msg::SuiteAriaLabel => "Suite clínica de demostración",
@@ -1302,9 +1314,12 @@ const fn translate_fr(key: Msg) -> &'static str {
         Msg::ToolPatientDemo => "Démo Expérience Patient",
         Msg::ToolPhysicianDemo => "Démo Espace Médecin",
         Msg::ToolPortfolio => "Calculateur de Compte d'Investissement",
-        Msg::ToolAndroidApp => "Application Android (F-Droid / APK)",
+        Msg::ToolAndroidApp => "Application Android (Téléchargement gratuit)",
         Msg::ToolDuxAncestry => "Dux Ascendance et Génétique",
         Msg::ToolOwnership => "Rapport de Propriété du Code",
+        Msg::ToolProductDemo => "Démo Produit & Investisseurs",
+        Msg::ToolGroupClinical => "Clinique et Santé",
+        Msg::ToolGroupOther => "Utilitaires et Recherche",
 
         // Clinical Suite Switcher & Overview
         Msg::SuiteAriaLabel => "Suite clinique de démonstration",
@@ -1519,9 +1534,12 @@ const fn translate_pt(key: Msg) -> &'static str {
         Msg::ToolPatientDemo => "Demo da Experiência do Paciente",
         Msg::ToolPhysicianDemo => "Demo do Espaço Médico",
         Msg::ToolPortfolio => "Calculadora de Conta de Investimento",
-        Msg::ToolAndroidApp => "App Android (F-Droid / APK)",
+        Msg::ToolAndroidApp => "App Android (Download gratuito)",
         Msg::ToolDuxAncestry => "Dux Ancestralidade e Genética",
         Msg::ToolOwnership => "Relatório de Propriedade do Código",
+        Msg::ToolProductDemo => "Demo do Produto e Investidores",
+        Msg::ToolGroupClinical => "Clínica e Saúde",
+        Msg::ToolGroupOther => "Utilitários e Pesquisa",
 
         // Clinical Suite Switcher & Overview
         Msg::SuiteAriaLabel => "Suíte clínica de demonstração",
@@ -1736,9 +1754,12 @@ const fn translate_de(key: Msg) -> &'static str {
         Msg::ToolPatientDemo => "Patientenerlebnis-Demo",
         Msg::ToolPhysicianDemo => "Arzt-Arbeitsbereich-Demo",
         Msg::ToolPortfolio => "Anlagekonto-Rechner",
-        Msg::ToolAndroidApp => "Android-App (F-Droid / APK)",
+        Msg::ToolAndroidApp => "Android-App (Kostenloser Download)",
         Msg::ToolDuxAncestry => "Dux Abstammung & Genetik",
         Msg::ToolOwnership => "Code-Eigentümerschaftsbericht",
+        Msg::ToolProductDemo => "Produktdemo & Investoren",
+        Msg::ToolGroupClinical => "Klinik & Gesundheit",
+        Msg::ToolGroupOther => "Werkzeuge & Forschung",
 
         // Clinical Suite Switcher & Overview
         Msg::SuiteAriaLabel => "Klinische Demo-Suite",
@@ -1953,9 +1974,12 @@ const fn translate_zh_hans(key: Msg) -> &'static str {
         Msg::ToolPatientDemo => "患者体验演示",
         Msg::ToolPhysicianDemo => "医生工作台演示",
         Msg::ToolPortfolio => "投资账户计算器",
-        Msg::ToolAndroidApp => "Android 应用（F-Droid / APK）",
+        Msg::ToolAndroidApp => "Android 应用（免费下载）",
         Msg::ToolDuxAncestry => "Dux 祖源与遗传分析",
         Msg::ToolOwnership => "代码归属报告",
+        Msg::ToolProductDemo => "产品演示与投资人介绍",
+        Msg::ToolGroupClinical => "临床与健康",
+        Msg::ToolGroupOther => "工具与研究",
 
         // Clinical Suite Switcher & Overview
         Msg::SuiteAriaLabel => "临床演示套件",
@@ -2166,9 +2190,12 @@ const fn translate_ja(key: Msg) -> &'static str {
         Msg::ToolPatientDemo => "患者向け体験デモ",
         Msg::ToolPhysicianDemo => "医師向けワークスペースデモ",
         Msg::ToolPortfolio => "投資口座計算ツール",
-        Msg::ToolAndroidApp => "Android アプリ（F-Droid / APK）",
+        Msg::ToolAndroidApp => "Android アプリ（無料ダウンロード）",
         Msg::ToolDuxAncestry => "Dux 祖先・遺伝解析",
         Msg::ToolOwnership => "コード所有権レポート",
+        Msg::ToolProductDemo => "製品デモ・投資家向け紹介",
+        Msg::ToolGroupClinical => "臨床・ヘルスケア",
+        Msg::ToolGroupOther => "ツール・リサーチ",
 
         // Clinical Suite Switcher & Overview
         Msg::SuiteAriaLabel => "クリニカルデモスイート",
@@ -2381,9 +2408,12 @@ const fn translate_ko(key: Msg) -> &'static str {
         Msg::ToolPatientDemo => "환자 경험 데모",
         Msg::ToolPhysicianDemo => "의료진 워크스페이스 데모",
         Msg::ToolPortfolio => "투자 계좌 계산기",
-        Msg::ToolAndroidApp => "Android 앱 (F-Droid / APK)",
+        Msg::ToolAndroidApp => "Android 앱 (무료 다운로드)",
         Msg::ToolDuxAncestry => "Dux 조상·유전 분석",
         Msg::ToolOwnership => "코드 소유권 보고서",
+        Msg::ToolProductDemo => "제품 데모 및 투자자 안내",
+        Msg::ToolGroupClinical => "임상 및 건강",
+        Msg::ToolGroupOther => "도구 및 리서치",
 
         // Clinical Suite Switcher & Overview
         Msg::SuiteAriaLabel => "임상 데모 스위트",
@@ -2594,9 +2624,12 @@ const fn translate_ar(key: Msg) -> &'static str {
         Msg::ToolPatientDemo => "عرض تجربة المريض",
         Msg::ToolPhysicianDemo => "عرض مساحة الطبيب",
         Msg::ToolPortfolio => "حاسبة حساب الاستثمار",
-        Msg::ToolAndroidApp => "تطبيق أندرويد (F-Droid / APK)",
+        Msg::ToolAndroidApp => "تطبيق أندرويد (تنزيل مجاني)",
         Msg::ToolDuxAncestry => "Dux تحليل الأصول والوراثة",
         Msg::ToolOwnership => "تقرير ملكية الشيفرة",
+        Msg::ToolProductDemo => "عرض المنتج والمستثمرين",
+        Msg::ToolGroupClinical => "الصحة والعيادة",
+        Msg::ToolGroupOther => "الأدوات والأبحاث",
 
         // Clinical Suite Switcher & Overview
         Msg::SuiteAriaLabel => "حزمة العرض السريري",

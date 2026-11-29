@@ -22,13 +22,17 @@ use crate::health_bridge::{
 };
 use crate::health_bridge::{HealthBridgeStatusUi, PersonalVaultStatusUi};
 use crate::i18n::{t, use_locale, Msg};
-use crate::info_tip::InfoTip;
+use crate::info_tip::{GlossaryTopic, InfoTip, PlainLanguageGlossary};
 use crate::local_ai_chat::PersonalVaultBar;
 use crate::mental_health_cgm::{
     glucose_axis_domain, glucose_axis_ticks, parse_timestamp, select_notable_spike_peaks_above,
     timeline_hour_span, GlucoseImportDiagnostics, MeasurementMethod, ValidationLevel,
 };
 use crate::mental_health_cgm_analytics::{downsample_segments_for_chart, DEFAULT_CHART_GAP_HOURS};
+#[cfg(any(feature = "hydrate", feature = "csr"))]
+use crate::mental_health_diagnostics::{
+    STORAGE_KEY_MH_CADENCE, STORAGE_KEY_MH_PASSPORT_SNAPSHOT, STORAGE_KEY_MH_SCREENINGS,
+};
 use crate::mental_health_episodes::{
     classify_asrm, summarize_episode_cadence, EpisodeActivationSection, TopCoolDownBanner,
 };
@@ -43,6 +47,7 @@ use crate::mental_health_support::{PersonalSupportCard, SupportAndClinicianBrief
 use crate::patient_demo::ClinicalSuiteSwitcher;
 use crate::recovery_search::{RecoverySearchSection, SavedCareTeamFacility};
 use crate::sections::{CrestSize, DabneyCrestBadge, Footer, NavBar};
+use crate::AppShellMode;
 
 /// `localStorage` key storing the patient's on-device mental health check-ins.
 /// Read by the Diabetes Panel ONLY when the patient explicitly opts in to the
@@ -198,6 +203,8 @@ pub fn MentalHealthPage() -> impl IntoView {
     let vault_status = RwSignal::new(Option::<PersonalVaultStatusUi>::None);
     let vault_busy = RwSignal::new(false);
     let vault_notice = RwSignal::new(Option::<String>::None);
+    let vault_wipe_epoch = RwSignal::new(0u32);
+    let app_mode = use_context::<AppShellMode>().unwrap_or(AppShellMode::Website);
 
     let asrm_score = RwSignal::new(Some(7u8));
     let platform_consent = RwSignal::new(PlatformConsentState::default());
@@ -333,6 +340,16 @@ pub fn MentalHealthPage() -> impl IntoView {
                         vault_status.set(Some(empty_status));
                         user_added_checkins.set(false);
                         checkins.set(sample_lingo_6mo_checkins());
+                        asrm_score.set(Some(7));
+                        if let Some(storage) =
+                            web_sys::window().and_then(|w| w.local_storage().ok().flatten())
+                        {
+                            let _ = storage.remove_item(STORAGE_KEY_MENTAL_HEALTH_CHECKINS);
+                            let _ = storage.remove_item(STORAGE_KEY_MH_SCREENINGS);
+                            let _ = storage.remove_item(STORAGE_KEY_MH_CADENCE);
+                            let _ = storage.remove_item(STORAGE_KEY_MH_PASSPORT_SNAPSHOT);
+                        }
+                        vault_wipe_epoch.update(|n| *n = n.saturating_add(1));
                         form_status.set(None);
                         vault_notice.set(Some(
                             "Encrypted vault wiped and Android Keystore master key destroyed."
@@ -433,7 +450,7 @@ pub fn MentalHealthPage() -> impl IntoView {
         }
         note_input.set(String::new());
         form_status.set(Some(
-            "Check-in saved privately on your device (not linked to CGM).".to_string(),
+            "Check-in saved privately on your device and synced with your Diabetes Panel mood overlay.".to_string(),
         ));
     };
 
@@ -459,8 +476,13 @@ pub fn MentalHealthPage() -> impl IntoView {
         <div
             data-mental-health-decoupled="true"
             class=move || {
+                let pad = if app_mode == AppShellMode::ClinicalDemoApp {
+                    "px-4 pt-6 pb-28 sm:px-6 sm:pt-10"
+                } else {
+                    "px-6 py-12"
+                };
                 format!(
-                    "print-brief-page mx-auto {} px-6 py-12",
+                    "print-brief-page mx-auto {} {pad}",
                     layout_prefs.get().density.container_width_class()
                 )
             }
@@ -477,7 +499,7 @@ pub fn MentalHealthPage() -> impl IntoView {
                             {move || t(locale.get(), Msg::MhTitle)}
                         </h1>
                         <p class="mt-3 text-base leading-relaxed text-slate-300">
-                            "Track PHQ-9, GAD-7, ASRM, daily mood/anxiety/sleep check-ins, episode cadence cool-down signals, your personal crisis safety plan, and local recovery care—strictly on your device and completely separate from CGM or diabetes tracking."
+                            "Check in on your mood & depression (PHQ-9), anxiety (GAD-7), elevated energy (ASRM), and sleep (ISI), spot early high-energy patterns, keep a personal crisis safety plan, and find local recovery care—in a calm, uncluttered space on your device whose check-ins stay linked by default with your Diabetes & Blood Sugar Panel (unlink anytime on the Diabetes Panel)."
                         </p>
                     </div>
                 </div>
@@ -640,6 +662,10 @@ pub fn MentalHealthPage() -> impl IntoView {
                 />
             </div>
 
+            <div class="print-hide print:hidden mb-6">
+                <PlainLanguageGlossary topic=GlossaryTopic::MentalHealth />
+            </div>
+
             // Mental Health KPI Strip (purely mental health — zero CGM / glucose metrics)
             <div
                 class="print-hide print:hidden"
@@ -662,31 +688,31 @@ pub fn MentalHealthPage() -> impl IntoView {
                     view! {
                         <div class="mb-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
                             <MetricCard
-                                label="Latest PHQ-9"
+                                label="Mood & Depression (PHQ-9)"
                                 value=latest_phq9.map(|v| format!("{v} / 27")).unwrap_or_else(|| "—".into())
                                 detail=latest_phq9.map(|v| classify_phq9(v).label().to_string()).unwrap_or_else(|| "Unscored".into())
                                 accent="text-violet-300"
-                                tip_term="PHQ-9"
-                                tip_text="9-item depression self-screener (0–27): 0–4 Minimal · 5–9 Mild · 10–14 Moderate · 15–19 Moderately Severe · 20–27 Severe."
+                                tip_term="PHQ-9 (Mood & Depression)"
+                                tip_text="9-question mood & depression self-check (0–27): 0–4 Minimal · 5–9 Mild · 10–14 Moderate · 15–19 Moderately Severe · 20–27 Severe."
                             />
                             <MetricCard
-                                label="Latest GAD-7"
+                                label="Anxiety Check (GAD-7)"
                                 value=latest_gad7.map(|v| format!("{v} / 21")).unwrap_or_else(|| "—".into())
                                 detail=latest_gad7.map(|v| classify_gad7(v).label().to_string()).unwrap_or_else(|| "Unscored".into())
                                 accent="text-rose-300"
-                                tip_term="GAD-7"
-                                tip_text="7-item anxiety self-screener (0–21): 0–4 Minimal · 5–9 Mild · 10–14 Moderate · 15–21 Severe."
+                                tip_term="GAD-7 (Anxiety)"
+                                tip_text="7-question anxiety self-check (0–21): 0–4 Minimal · 5–9 Mild · 10–14 Moderate · 15–21 Severe."
                             />
                             <MetricCard
-                                label="ASRM Activation"
+                                label="Elevated Energy (ASRM)"
                                 value=current_asrm.map(|v| format!("{v} / 20")).unwrap_or_else(|| "—".into())
                                 detail=current_asrm.map(|v| classify_asrm(v).label().to_string()).unwrap_or_else(|| "Unscored".into())
                                 accent="text-amber-300"
-                                tip_term="ASRM"
-                                tip_text="Altman Self-Rating Mania Scale (0–20): scores ≥6 suggest elevated activation worth discussing with your care team."
+                                tip_term="ASRM (Elevated Energy & Mood)"
+                                tip_text="Altman Self-Rating Mania Scale (0–20): scores of 6 or higher suggest elevated energy or racing thoughts worth discussing with your care team."
                             />
                             <MetricCard
-                                label="Mood · Anx · Energy"
+                                label="Mood · Anxiety · Energy"
                                 value=latest.map(|c| format!("{} · {} · {}", c.mood, c.anxiety, c.energy)).unwrap_or_else(|| "—".into())
                                 detail=latest.map(|c| format!("Logged {}", c.recorded_at)).unwrap_or_else(|| "No check-ins yet".into())
                                 accent="text-emerald-300"
@@ -698,8 +724,8 @@ pub fn MentalHealthPage() -> impl IntoView {
                                 value=format!("{sleep_h:.1} h")
                                 detail=format!("{} check-in(s) stored locally", current_checkins.len())
                                 accent="text-cyan-300"
-                                tip_term="Sleep & Cadence"
-                                tip_text="Recent sleep hours paired with total on-device check-ins ready for your clinician brief."
+                                tip_term="Sleep & Check-In History"
+                                tip_text="Recent sleep hours paired with total on-device check-ins ready for your visit summary."
                             />
                         </div>
                     }
@@ -731,6 +757,9 @@ pub fn MentalHealthPage() -> impl IntoView {
                         on_open_safety_plan=Callback::new(move |()| {
                             active_tab.set(MentalHealthTab::CareBrief);
                         })
+                        vault_status=vault_status
+                        vault_notice=vault_notice
+                        vault_wipe_epoch=vault_wipe_epoch
                     />
                 </div>
 
@@ -738,14 +767,14 @@ pub fn MentalHealthPage() -> impl IntoView {
                     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
                         <div>
                             <h2 class="flex items-center text-lg font-semibold text-white">
-                                <span>"PHQ-9 & GAD-7 Longitudinal Trajectory"</span>
+                                <span>"Mood & Anxiety Score History Over Time (PHQ-9 & GAD-7)"</span>
                                 <InfoTip
                                     term="PHQ-9 & GAD-7"
-                                    text="Validated symptom screening scores over time: 0–4 Minimal · 5–9 Mild · 10–14 Moderate · 15–19 Moderately Severe (PHQ-9) · 20–27 / 15–21 Severe."
+                                    text="Trusted symptom self-check scores over time: 0–4 Minimal · 5–9 Mild · 10–14 Moderate · 15–19 Moderately Severe (PHQ-9) · 20–27 / 15–21 Severe."
                                 />
                             </h2>
                             <p class="text-sm text-slate-400">
-                                "Multi-week depression (PHQ-9, 0–27) and anxiety (GAD-7, 0–21) scores with Mild (5) and Moderate (10) clinical thresholds."
+                                "Multi-week mood & depression (PHQ-9, 0–27) and anxiety (GAD-7, 0–21) scores — lower scores mean milder symptoms; dashed lines mark Mild (5) and Moderate (10) levels."
                             </p>
                         </div>
                         <div class="flex flex-wrap gap-4 text-xs text-slate-300">
@@ -785,21 +814,21 @@ pub fn MentalHealthPage() -> impl IntoView {
                     }}
                 </section>
 
-                // Non-intrusive notice confirming CGM lives in the dedicated Diabetes Panel
+                // Calm pointer confirming uncluttered separate pages with default-linked on-device tracking
                 <section class="mb-8 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-cyan-400/20 bg-cyan-500/[0.04] px-5 py-4">
                     <div class="max-w-2xl space-y-1">
                         <p class="text-xs font-semibold uppercase tracking-widest text-cyan-300">
-                            "Separate by Design"
+                            "Uncluttered Views · Linked On-Device Tracking"
                         </p>
                         <p class="text-xs leading-relaxed text-slate-300">
-                            "Mental health check-ins and continuous glucose monitoring (CGM) are not automatically linked. If you also track diabetes or wear a CGM, open the dedicated Diabetes Panel (where 3D/2D glucose + optional mood overlay live)."
+                            "Mental Health and Diabetes live on separate pages so neither screen feels overloaded, while your on-device mood, anxiety, and sleep check-ins stay linked by default with your Diabetes & Blood Sugar Panel for combined 3D/2D trends (unlink anytime, and Health Passport sharing stays independently controlled per clinician)."
                         </p>
                     </div>
                     <A
                         href="/clinical/diabetes"
                         attr:class="inline-flex min-h-[38px] shrink-0 items-center rounded-full border border-cyan-400/35 bg-cyan-500/15 px-4 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-500/25"
                     >
-                        "Open Diabetes Panel →"
+                        "View Combined Glucose + Mood →"
                     </A>
                 </section>
             </div>
@@ -894,10 +923,10 @@ pub fn MentalHealthPage() -> impl IntoView {
                                 </label>
                                 <label class="block text-xs text-slate-300">
                                     <span class="inline-flex items-center">
-                                        "PHQ-9 (0–27, optional)"
+                                        "Mood & Depression — PHQ-9 (0–27, optional)"
                                         <InfoTip
                                             term="PHQ-9"
-                                            text="9-item depression screener (0–27): 0–4 Minimal · 5–9 Mild · 10–14 Moderate · 15–19 Moderately Severe · 20–27 Severe."
+                                            text="9-question mood & depression self-check (0–27): 0–4 Minimal · 5–9 Mild · 10–14 Moderate · 15–19 Moderately Severe · 20–27 Severe."
                                         />
                                     </span>
                                     <input
@@ -912,10 +941,10 @@ pub fn MentalHealthPage() -> impl IntoView {
                                 </label>
                                 <label class="block text-xs text-slate-300">
                                     <span class="inline-flex items-center">
-                                        "GAD-7 (0–21, optional)"
+                                        "Anxiety — GAD-7 (0–21, optional)"
                                         <InfoTip
                                             term="GAD-7"
-                                            text="7-item anxiety screener (0–21): 0–4 Minimal · 5–9 Mild · 10–14 Moderate · 15–21 Severe."
+                                            text="7-question anxiety self-check (0–21): 0–4 Minimal · 5–9 Mild · 10–14 Moderate · 15–21 Severe."
                                         />
                                     </span>
                                     <input
@@ -2529,8 +2558,15 @@ mod tests {
 
         assert!(html.contains("data-mental-health-decoupled=\"true\""));
         assert!(html.contains("data-guided-self-diagnostics=\"true\""));
+        assert!(html.contains("data-plain-language-glossary=\"true\""));
+        assert!(html.contains("data-glossary-topic=\"mental-health\""));
+        assert!(html.contains("Mood &amp; Depression Check (PHQ-9)"));
+        assert!(html.contains("Anxiety Check (GAD-7)"));
+        assert!(html.contains("Elevated Energy &amp; Mood Check (ASRM)"));
+        assert!(html.contains("Sleep &amp; Insomnia Check (ISI)"));
         assert!(html.contains("/clinical/patient?preset=psychiatrist"));
-        assert!(html.contains("PHQ-9 &amp; GAD-7 Longitudinal Trajectory"));
+        assert!(html.contains("Mood &amp; Anxiety Score History Over Time (PHQ-9 &amp; GAD-7)"));
+        assert!(html.contains("Add to Calendar (.ics)"));
         assert!(html.contains("Mental Health Check-In History"));
         assert!(html.contains("/clinical/diabetes"));
         // CGM uploader, 3D glucose chart, and CGM range alerts must NOT appear on /mental-health!

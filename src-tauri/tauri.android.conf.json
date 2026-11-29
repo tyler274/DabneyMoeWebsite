@@ -5,7 +5,7 @@
   "identifier": "moe.dabney.demo",
   "bundle": {
     "shortDescription": "Zero-PHI clinical demo for patients & clinicians.",
-    "longDescription": "Zero-PHI interactive demonstration of the Dabney.moe clinical suite: fictional synthetic patient records, For My Doctor sharing preview, physician chart Q&A, and on-device mental health & CGM tools.",
+    "longDescription": "Zero-PHI interactive demonstration of the Dabney.moe clinical suite with full web parity: Portable Health Passport, standalone Diabetes & CGM Panel, Guided Mental Health Self-Diagnostics & Crisis Safety Plan, Physician Panel (Non-BAA Safe Mode + BAA Toggle), and Recovery Care Finder.",
     "android": {
       "minSdkVersion": 26,
       "versionCode": 1

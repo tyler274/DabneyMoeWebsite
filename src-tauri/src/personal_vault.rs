@@ -26,6 +26,10 @@ pub struct PersonalVaultStatus {
     pub checkin_count: usize,
     pub note_count: usize,
     pub chat_turn_count: usize,
+    #[serde(default)]
+    pub has_diabetes_profile: bool,
+    #[serde(default)]
+    pub screening_count: usize,
     pub total_bytes: u64,
 }
 
@@ -44,6 +48,12 @@ pub struct PersonalVaultSnapshot {
     pub passport_json: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub roi_requests_json: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diabetes_profile_json: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mh_screenings_json: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mh_cadence_json: Option<String>,
 }
 
 /// Partial update payload merged into the encrypted personal vault.
@@ -65,6 +75,12 @@ pub struct PersonalVaultSaveRequest {
     pub passport_json: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub roi_requests_json: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diabetes_profile_json: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mh_screenings_json: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mh_cadence_json: Option<String>,
 }
 
 impl PersonalVaultSaveRequest {
@@ -76,6 +92,9 @@ impl PersonalVaultSaveRequest {
             + self.chat_history_json.as_deref().map_or(0, str::len)
             + self.passport_json.as_deref().map_or(0, str::len)
             + self.roi_requests_json.as_deref().map_or(0, str::len)
+            + self.diabetes_profile_json.as_deref().map_or(0, str::len)
+            + self.mh_screenings_json.as_deref().map_or(0, str::len)
+            + self.mh_cadence_json.as_deref().map_or(0, str::len)
     }
 
     pub fn validate(&self) -> Result<(), String> {
@@ -131,6 +150,8 @@ pub async fn personal_vault_status(app: tauri::AppHandle) -> Result<PersonalVaul
             checkin_count: 0,
             note_count: 0,
             chat_turn_count: 0,
+            has_diabetes_profile: false,
+            screening_count: 0,
             total_bytes: 0,
         })
     }
@@ -162,6 +183,9 @@ pub async fn personal_vault_load(app: tauri::AppHandle) -> Result<PersonalVaultS
             chat_history_json: None,
             passport_json: None,
             roi_requests_json: None,
+            diabetes_profile_json: None,
+            mh_screenings_json: None,
+            mh_cadence_json: None,
         })
     }
 }
@@ -226,10 +250,25 @@ mod tests {
             ..Default::default()
         };
         assert!(oversized.validate().is_err());
+
+        let oversized_diabetes = PersonalVaultSaveRequest {
+            diabetes_profile_json: Some("d".repeat(MAX_VAULT_PAYLOAD_BYTES + 1)),
+            ..Default::default()
+        };
+        assert!(oversized_diabetes.validate().is_err());
+
+        let with_new_fields = PersonalVaultSaveRequest {
+            diabetes_profile_json: Some("{\"labs\":[]}".to_string()),
+            mh_screenings_json: Some("[{\"id\":\"s1\"}]".to_string()),
+            mh_cadence_json: Some("{\"privacy_safe_notifications\":true}".to_string()),
+            ..Default::default()
+        };
+        assert!(with_new_fields.validate().is_ok());
+        assert!(with_new_fields.total_bytes() > 0);
     }
 
     #[test]
-    fn vault_status_roundtrips_json() {
+    fn vault_status_and_snapshot_roundtrip_and_stay_backwards_compatible() {
         let status = PersonalVaultStatus {
             enabled: true,
             encrypted: true,
@@ -241,10 +280,50 @@ mod tests {
             checkin_count: 3,
             note_count: 2,
             chat_turn_count: 4,
+            has_diabetes_profile: true,
+            screening_count: 2,
             total_bytes: 8192,
         };
         let encoded = serde_json::to_string(&status).unwrap();
         let decoded: PersonalVaultStatus = serde_json::from_str(&encoded).unwrap();
         assert_eq!(decoded, status);
+
+        // Legacy v1 status payload without new fields must still deserialize cleanly.
+        let legacy_status_json = r#"{
+            "enabled": true,
+            "encrypted": true,
+            "cipher": "AES-256-GCM (Android Keystore)",
+            "storage_backend": "android_keystore_files",
+            "has_cgm_snapshot": false,
+            "cgm_reading_count": 0,
+            "cgm_saved_at": null,
+            "checkin_count": 1,
+            "note_count": 0,
+            "chat_turn_count": 0,
+            "total_bytes": 512
+        }"#;
+        let legacy_status: PersonalVaultStatus =
+            serde_json::from_str(legacy_status_json).expect("deserialize legacy status");
+        assert!(!legacy_status.has_diabetes_profile);
+        assert_eq!(legacy_status.screening_count, 0);
+
+        let snap = PersonalVaultSnapshot {
+            found: true,
+            cgm_bridge_json: None,
+            cgm_source_label: None,
+            cgm_saved_at: None,
+            cgm_reading_count: 0,
+            checkins_json: Some("[]".to_string()),
+            notes_json: None,
+            chat_history_json: None,
+            passport_json: Some("{\"version\":1}".to_string()),
+            roi_requests_json: None,
+            diabetes_profile_json: Some("{\"labs\":[]}".to_string()),
+            mh_screenings_json: Some("[{\"id\":\"scr-1\"}]".to_string()),
+            mh_cadence_json: Some("{\"privacy_safe_notifications\":true}".to_string()),
+        };
+        let snap_encoded = serde_json::to_string(&snap).unwrap();
+        let snap_decoded: PersonalVaultSnapshot = serde_json::from_str(&snap_encoded).unwrap();
+        assert_eq!(snap_decoded, snap);
     }
 }

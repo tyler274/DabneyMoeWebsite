@@ -30,7 +30,26 @@ pub fn PersonalVaultBar(
     let cgm_count = status.cgm_reading_count;
     let checkins = status.checkin_count;
     let chats = status.chat_turn_count;
-    let has_data = status.total_bytes > 0 || status.has_cgm_snapshot || checkins > 0 || chats > 0;
+    let screenings = status.screening_count;
+    let has_diabetes_profile = status.has_diabetes_profile;
+    let has_data = status.total_bytes > 0
+        || status.has_cgm_snapshot
+        || checkins > 0
+        || chats > 0
+        || screenings > 0
+        || has_diabetes_profile;
+    let mut parts = vec![
+        format!("{cgm_count} glucose readings"),
+        format!("{checkins} check-ins"),
+    ];
+    if screenings > 0 {
+        parts.push(format!("{screenings} self-screenings"));
+    }
+    if has_diabetes_profile {
+        parts.push("diabetes profile".to_string());
+    }
+    parts.push(format!("{chats} chat turns"));
+    let summary_counts = parts.join(" · ");
     let confirm_wipe = RwSignal::new(false);
 
     view! {
@@ -45,7 +64,7 @@ pub fn PersonalVaultBar(
                     </p>
                     <p class="mt-0.5 text-[11px] text-slate-300">
                         {format!(
-                            "Stored encrypted on this device only · {cgm_count} glucose readings · {checkins} check-ins · {chats} chat turns · {kb:.1} KB (cloud backup disabled)"
+                            "Stored encrypted on this device only · {summary_counts} · {kb:.1} KB (cloud backup disabled)"
                         )}
                     </p>
                     <details class="mt-1 text-[10px] text-slate-400">
@@ -229,13 +248,13 @@ pub fn PersonalCgmAiChatSection(
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <div>
                     <p class="text-xs font-semibold uppercase tracking-widest text-cyan-300">
-                        "On-Device Metabolic & Mood Assistant · Private"
+                        "On-Device Blood Sugar Assistant · Private"
                     </p>
                     <h2 class="mt-1 text-lg font-semibold text-white">
-                        "Ask About Your Glucose & Mood Trends"
+                        "Ask About Your Blood Sugar & Linked Mood Trends"
                     </h2>
                     <p class="mt-1 text-xs text-slate-400">
-                        "Answers are grounded strictly in your loaded glucose trends, 24-hour patterns, and logged check-ins — everything stays privately on your device."
+                        "Answers are grounded strictly in your loaded blood sugar trends and 24-hour patterns (plus optional mood check-ins only if you opt in) — everything stays privately on your device."
                     </p>
                 </div>
                 {move || (!chat_turns.get().is_empty()).then(|| view! {
@@ -457,6 +476,8 @@ mod tests {
             checkin_count: 3,
             note_count: 1,
             chat_turn_count: 2,
+            has_diabetes_profile: true,
+            screening_count: 2,
             total_bytes: 10240,
         };
         let busy = RwSignal::new(false);
@@ -468,6 +489,8 @@ mod tests {
         .to_html();
         assert!(vault_html.contains("AES-256-GCM (Android Keystore)"));
         assert!(vault_html.contains("144 glucose readings"));
+        assert!(vault_html.contains("2 self-screenings"));
+        assert!(vault_html.contains("diabetes profile"));
         assert!(vault_html.contains("Erase local data"));
         assert!(vault_html.contains("Stored encrypted on this device only"));
 

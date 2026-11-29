@@ -36,75 +36,85 @@ fn fmt_usd(amount: f64) -> String {
 }
 
 /// Tool pages, shared by the desktop dropdown and the mobile menu.
+///
+/// Every item uses uniform cohesive typography with subtle group labels separating
+/// clinical/health workspaces from general utilities & research tools.
 pub const TOOLS_LINKS: &[NavMenuLink] = &[
+    NavMenuLink {
+        href: "/demo",
+        label: "Product Demo & Investors",
+        msg: Some(Msg::ToolProductDemo),
+        section: Some(Msg::ToolGroupClinical),
+        external: false,
+    },
     NavMenuLink {
         href: "/clinical",
         label: "Clinical Workspace",
         msg: Some(Msg::ToolClinicalSuite),
-        accent: false,
+        section: None,
         external: false,
     },
     NavMenuLink {
         href: "/clinical/patient",
         label: "Patient Experience Demo",
         msg: Some(Msg::ToolPatientDemo),
-        accent: false,
+        section: None,
         external: false,
     },
     NavMenuLink {
         href: "/clinical/physician",
         label: "Physician Workspace Demo",
         msg: Some(Msg::ToolPhysicianDemo),
-        accent: false,
+        section: None,
         external: false,
     },
     NavMenuLink {
         href: "/clinical/diabetes",
         label: "Diabetes Panel & CGM",
         msg: Some(Msg::SuiteDiabetes),
-        accent: false,
+        section: None,
         external: false,
     },
     NavMenuLink {
         href: "/mental-health",
         label: "Mental Health & Self-Diagnostics",
         msg: Some(Msg::SuiteMentalHealth),
-        accent: false,
+        section: None,
         external: false,
     },
     NavMenuLink {
         href: "/tools/recovery",
         label: "Recovery & Mental Health Finder",
         msg: Some(Msg::ToolRecoveryFinder),
-        accent: true,
+        section: None,
         external: false,
     },
     NavMenuLink {
         href: "/android",
-        label: "Android App (APK & F-Droid)",
+        label: "Android App (Free Download)",
         msg: Some(Msg::ToolAndroidApp),
-        accent: true,
+        section: None,
         external: false,
     },
     NavMenuLink {
         href: "/dux/",
         label: "Dux Ancestry & Genetics",
         msg: Some(Msg::ToolDuxAncestry),
-        accent: true,
+        section: Some(Msg::ToolGroupOther),
         external: true,
     },
     NavMenuLink {
         href: "/tools/investment-account",
         label: "Investment Account Calculator",
         msg: Some(Msg::ToolPortfolio),
-        accent: false,
+        section: None,
         external: false,
     },
     NavMenuLink {
         href: "/ownership",
         label: "Code Ownership Report",
         msg: Some(Msg::ToolOwnership),
-        accent: false,
+        section: None,
         external: false,
     },
 ];
@@ -118,7 +128,7 @@ pub fn ToolsMenu(open: RwSignal<OpenNavMenu>) -> impl IntoView {
             menu=OpenNavMenu::Tools
             open=open
             links=TOOLS_LINKS
-            width="min-w-56"
+            width="min-w-64"
         />
     }
 }

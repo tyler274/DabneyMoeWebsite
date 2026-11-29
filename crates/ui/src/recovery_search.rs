@@ -22,7 +22,9 @@ pub use recovery_index::*;
 use crate::i18n::{t, use_locale, Locale, Msg};
 use crate::info_tip::InfoTip;
 use crate::mental_health_support::CRISIS_RESOURCES;
-use crate::sections::{Footer, NavBar};
+use crate::patient_demo::ClinicalSuiteSwitcher;
+use crate::sections::{open_site_or_external, Footer, NavBar};
+use crate::AppShellMode;
 
 /// Embedded state/territory directory index so SSR renders all 56 jurisdictions, facility counts,
 /// enrichment counts, and shard SHA-256 digests immediately without a network round-trip.
@@ -405,7 +407,13 @@ fn state_from_query(search: &str) -> Option<String> {
 pub fn RecoveryToolPage() -> impl IntoView {
     let location = use_location();
     let locale = use_locale();
+    let app_mode = use_context::<AppShellMode>().unwrap_or(AppShellMode::Website);
     let initial_state = state_from_query(&location.search.get_untracked());
+    let section_cls = if app_mode == AppShellMode::ClinicalDemoApp {
+        "border-b border-white/5 px-4 pt-6 pb-28 sm:px-6 sm:pt-10"
+    } else {
+        "border-b border-white/5 px-4 py-12 sm:px-6 sm:py-16"
+    };
 
     view! {
         <Title text="Recovery & Mental Health Facility Finder | Tools | dabney.moe" />
@@ -415,7 +423,7 @@ pub fn RecoveryToolPage() -> impl IntoView {
         />
         <Link rel="canonical" href="https://dabney.moe/tools/recovery" />
         <NavBar />
-        <section class="border-b border-white/5 px-4 py-12 sm:px-6 sm:py-16">
+        <section data-recovery-tool-page="true" class=section_cls>
             <div class="mx-auto max-w-6xl space-y-6">
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <div>
@@ -433,7 +441,7 @@ pub fn RecoveryToolPage() -> impl IntoView {
                             }}
                         </h1>
                         <p class="mt-2 max-w-3xl text-sm leading-relaxed text-slate-300">
-                            "Moved from dei.dabney.moe into dabney.moe Tools. Compare U.S. treatment facilities privately on your device, including everything aside from the care (pools, hot tubs, rooms, food situation, electronic device rules, smoking/vaping) and exact clinical staff licensure (MD vs DO, Psychiatrist vs Nurse Practitioner)."
+                            "Compare U.S. treatment facilities privately on your device, including everything aside from the care (pools, hot tubs, rooms, food situation, electronic device rules, smoking/vaping) and exact clinical staff licensure (MD vs DO, Psychiatrist vs Nurse Practitioner)."
                         </p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2 text-xs">
@@ -444,6 +452,10 @@ pub fn RecoveryToolPage() -> impl IntoView {
                             </span>
                         </A>
                     </div>
+                </div>
+
+                <div class="print-hide print:hidden">
+                    <ClinicalSuiteSwitcher />
                 </div>
 
                 <RecoverySearchSection
@@ -1865,11 +1877,17 @@ pub fn RecoverySearchSection(
                                                                 }
                                                             })}
                                                             {verify_url.map(|url| {
+                                                                let click_url = url.clone();
                                                                 view! {
                                                                     <a
                                                                         href=url
                                                                         target="_blank"
                                                                         rel="noopener noreferrer"
+                                                                        on:click=move |ev| {
+                                                                            if open_site_or_external(&click_url) {
+                                                                                ev.prevent_default();
+                                                                            }
+                                                                        }
                                                                         class="text-[10px] font-medium text-cyan-300 underline-offset-2 hover:underline"
                                                                     >
                                                                         "Verify"
@@ -2431,11 +2449,17 @@ fn render_facility_card(
                                                     }
                                                 })}
                                                 {verify_url.map(|url| {
+                                                    let click_url = url.clone();
                                                     view! {
                                                         <a
                                                             href=url
                                                             target="_blank"
                                                             rel="noopener noreferrer"
+                                                            on:click=move |ev| {
+                                                                if open_site_or_external(&click_url) {
+                                                                    ev.prevent_default();
+                                                                }
+                                                            }
                                                             class="text-[10px] font-medium text-cyan-300 underline-offset-2 hover:underline"
                                                         >
                                                             "Verify"
@@ -2712,20 +2736,36 @@ fn render_facility_card(
                         }
                     })
                 })}
-                <a
-                    href=maps
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="inline-flex min-h-[38px] items-center rounded-lg border border-white/15 bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-white/30 hover:text-white"
-                >
-                    {move || t(locale.get(), Msg::RecoveryDirections)}
-                </a>
+                {
+                    let maps_click = maps.clone();
+                    view! {
+                        <a
+                            href=maps
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            on:click=move |ev| {
+                                if open_site_or_external(&maps_click) {
+                                    ev.prevent_default();
+                                }
+                            }
+                            class="inline-flex min-h-[38px] items-center rounded-lg border border-white/15 bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-white/30 hover:text-white"
+                        >
+                            {move || t(locale.get(), Msg::RecoveryDirections)}
+                        </a>
+                    }
+                }
                 {website.map(|url| {
+                    let click_url = url.clone();
                     view! {
                         <a
                             href=url
                             target="_blank"
                             rel="noopener noreferrer"
+                            on:click=move |ev| {
+                                if open_site_or_external(&click_url) {
+                                    ev.prevent_default();
+                                }
+                            }
                             class="inline-flex min-h-[38px] items-center rounded-lg border border-white/15 bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-white/30 hover:text-white"
                         >
                             {move || t(locale.get(), Msg::RecoveryWebsite)}
