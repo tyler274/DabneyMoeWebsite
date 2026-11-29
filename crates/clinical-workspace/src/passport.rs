@@ -197,6 +197,9 @@ pub struct HealthPassport {
     /// `part2_sud_included` is `true`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part2_redisclosure_notice: Option<String>,
+    /// Scheduled care tasks & follow-up reminders persisted alongside the passport.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub care_tasks: Vec<crate::tasks::CareTask>,
     pub integrity_sha256: String,
 }
 
@@ -445,6 +448,7 @@ pub fn build_health_passport_with_options(
         excluded_part2_record_count,
         excluded_part2_counseling_note_count,
         part2_redisclosure_notice,
+        care_tasks: Vec::new(),
         integrity_sha256: String::new(),
     };
     passport.integrity_sha256 = compute_passport_digest(&passport);

@@ -9,11 +9,11 @@ use std::collections::{HashMap, HashSet};
 #[cfg(any(feature = "csr", feature = "hydrate"))]
 use clinical_workspace::build_harness_llm_prompt;
 use clinical_workspace::{
-    build_doctor_share_preview, default_allergies_for_patient, default_patient_demo_state,
-    default_patient_questions, default_roi_requests_for_patient, run_agent_turn, synthetic_panel,
-    AgentAudience, AgentRunOptions, AgentThread, ChartRecord, DemoConnectionState, HealthPassport,
-    LinkedPortalConnection, PassportAudience, PatientVisitNote, RecordKind, RoiStatus, RunBudget,
-    ShareDeliveryStatus, SharePacketPreview,
+    build_doctor_share_preview, default_allergies_for_patient, default_care_tasks_for_patient,
+    default_patient_demo_state, default_patient_questions, default_roi_requests_for_patient,
+    run_agent_turn, synthetic_panel, AgentAudience, AgentRunOptions, AgentThread, CareTask,
+    ChartRecord, DemoConnectionState, HealthPassport, LinkedPortalConnection, PassportAudience,
+    PatientVisitNote, RecordKind, RoiStatus, RunBudget, ShareDeliveryStatus, SharePacketPreview,
 };
 use leptos::prelude::*;
 use leptos_meta::{Link, Meta, Title};
@@ -21,6 +21,9 @@ use leptos_router::components::A;
 use leptos_router::hooks::use_location;
 
 use crate::agent_chat::{AgentToolCatalogBar, AgenticThreadView};
+#[cfg(any(feature = "csr", feature = "hydrate"))]
+use crate::byok_llm::{load_byok_config, run_live_agentic_loop, LiveAgenticInput};
+use crate::byok_llm::{AiProviderConnectBar, CareTasksPanel, LlmProviderConfig};
 use crate::chart_citations::{
     record_anchor_id, scroll_to_record_anchor, CitationAccent, CitationBadgeLink,
 };
@@ -172,6 +175,7 @@ pub fn PatientDemoPage() -> impl IntoView {
         initial_states,
         initial_allergies,
         initial_rois,
+        initial_care_tasks,
         initial_question,
         initial_threads,
     ) = baseline_charts.with_value(|list| {
@@ -179,12 +183,14 @@ pub fn PatientDemoPage() -> impl IntoView {
         let mut states = HashMap::new();
         let mut allergies = HashMap::new();
         let mut rois = HashMap::new();
+        let mut all_care_tasks: Vec<CareTask> = Vec::new();
         let mut threads = HashMap::new();
         for chart in list {
             charts_map.insert(chart.id.clone(), chart.clone());
             states.insert(chart.id.clone(), default_patient_demo_state(chart));
             allergies.insert(chart.id.clone(), default_allergies_for_patient(&chart.id));
             rois.insert(chart.id.clone(), default_roi_requests_for_patient(chart));
+            all_care_tasks.extend(default_care_tasks_for_patient(chart));
         }
         if let Some(first) = list.first() {
             let q = default_patient_questions(&first.id)
@@ -209,6 +215,7 @@ pub fn PatientDemoPage() -> impl IntoView {
                 states,
                 allergies,
                 rois,
+                all_care_tasks,
                 q,
                 threads,
             )
@@ -219,6 +226,7 @@ pub fn PatientDemoPage() -> impl IntoView {
                 states,
                 allergies,
                 rois,
+                all_care_tasks,
                 String::new(),
                 threads,
             )
@@ -236,6 +244,17 @@ pub fn PatientDemoPage() -> impl IntoView {
     let allergies_map = RwSignal::new(initial_allergies);
     let linked_portals = RwSignal::new(HashMap::<String, Vec<LinkedPortalConnection>>::new());
     let roi_map = RwSignal::new(initial_rois);
+    let care_tasks = RwSignal::new(initial_care_tasks);
+    let byok_config = RwSignal::new(LlmProviderConfig::default());
+    let active_patient_id_sig = Signal::derive(move || selected_id.get());
+    let active_patient_name_sig = Signal::derive(move || {
+        let id = selected_id.get();
+        charts.with(|map| {
+            map.get(&id)
+                .map(|p| p.display_name.clone())
+                .unwrap_or_default()
+        })
+    });
     let passport_audience = RwSignal::new(PassportAudience::DoctorOrSpecialist);
     let emergency_note = RwSignal::new(String::new());
     let reset_tick = RwSignal::new(0u32);
@@ -261,6 +280,7 @@ pub fn PatientDemoPage() -> impl IntoView {
     Effect::new(move |_| {
         #[cfg(any(feature = "csr", feature = "hydrate"))]
         {
+            byok_config.set(load_byok_config());
             if let Some(saved) = load_layout_prefs::<PatientLayoutPrefs>(STORAGE_KEY_PATIENT_LAYOUT)
             {
                 active_tab.set(match saved.start_tab {
@@ -427,14 +447,84 @@ pub fn PatientDemoPage() -> impl IntoView {
         let req_id = llm_req_seq.get_untracked() + 1;
         llm_req_seq.set(req_id);
 
-        let should_run_llm = use_local_llm.get_untracked()
+        let active_byok = byok_config.get_untracked();
+        let should_run_local_llm = !active_byok.is_external_provider()
+            && use_local_llm.get_untracked()
             && turn.grounded
             && llm_status
                 .get_untracked()
                 .is_some_and(|s| s.enabled && s.availability == "available");
 
         #[cfg(any(feature = "csr", feature = "hydrate"))]
-        if should_run_llm {
+        if active_byok.is_external_provider() {
+            let target_pid = active_id.clone();
+            let mut single_patient_allergies = HashMap::new();
+            let pt_allergies = allergies_map
+                .with_untracked(|map| map.get(&active_id).cloned().unwrap_or_default());
+            single_patient_allergies.insert(active_id.clone(), pt_allergies);
+            let pt_tasks: Vec<CareTask> = care_tasks.with_untracked(|all| {
+                all.iter()
+                    .filter(|t| t.patient_id == active_id)
+                    .cloned()
+                    .collect()
+            });
+            let pt_visit_questions = demo_states.with_untracked(|map| {
+                map.get(&active_id)
+                    .map(|st| st.visit_questions.clone())
+                    .unwrap_or_default()
+            });
+            let live_input = LiveAgenticInput {
+                config: active_byok,
+                audience: AgentAudience::Patient,
+                question: trimmed,
+                turn_index,
+                max_steps,
+                active_patient: patient_chart.clone(),
+                panel: vec![patient_chart],
+                allergies_by_patient: single_patient_allergies,
+                care_tasks: pt_tasks,
+                visit_questions: pt_visit_questions,
+                prepared_reply_drafts: HashMap::new(),
+                prior_working_notes: prior_notes,
+                panel_wide_scope: false,
+            };
+            llm_thinking.set(true);
+            wasm_bindgen_futures::spawn_local(async move {
+                let res = run_live_agentic_loop(live_input).await;
+                if llm_req_seq.get_untracked() != req_id {
+                    return;
+                }
+                llm_thinking.set(false);
+                match res {
+                    Ok(live) => {
+                        threads.update(|map| {
+                            if let Some(thread) = map.get_mut(&target_pid) {
+                                thread.replace_turn(live.turn);
+                            }
+                        });
+                        if live.mutated_tasks {
+                            care_tasks.update(|all| {
+                                all.retain(|t| t.patient_id != target_pid);
+                                all.extend(live.care_tasks);
+                            });
+                        }
+                        if live.mutated_visit_questions {
+                            demo_states.update(|map| {
+                                if let Some(st) = map.get_mut(&target_pid) {
+                                    st.visit_questions = live.visit_questions;
+                                    st.delivery_status = ShareDeliveryStatus::Draft;
+                                }
+                            });
+                        }
+                    }
+                    Err(err) => {
+                        llm_error.set(Some(format!(
+                            "External AI call failed ({err}); showing built-in record-cited summary."
+                        )));
+                    }
+                }
+            });
+        } else if should_run_local_llm {
             let prompt = build_harness_llm_prompt(&patient_chart, &turn);
             let target_pid = active_id;
             llm_thinking.set(true);
@@ -474,7 +564,7 @@ pub fn PatientDemoPage() -> impl IntoView {
             });
         }
         #[cfg(not(any(feature = "csr", feature = "hydrate")))]
-        let _ = (patient_chart, should_run_llm);
+        let _ = (patient_chart, active_byok, should_run_local_llm);
     };
 
     let toggle_record_selection = move |record_id: String| {
@@ -520,6 +610,7 @@ pub fn PatientDemoPage() -> impl IntoView {
             let fresh_state = default_patient_demo_state(&fresh_chart);
             let fresh_allergies = default_allergies_for_patient(&active_id);
             let fresh_rois = default_roi_requests_for_patient(&fresh_chart);
+            let fresh_tasks = default_care_tasks_for_patient(&fresh_chart);
             charts.update(|map| {
                 map.insert(active_id.clone(), fresh_chart);
             });
@@ -531,6 +622,10 @@ pub fn PatientDemoPage() -> impl IntoView {
             });
             linked_portals.update(|map| {
                 map.remove(&active_id);
+            });
+            care_tasks.update(|list| {
+                list.retain(|t| t.patient_id != active_id);
+                list.extend(fresh_tasks);
             });
             roi_map.update(|map| {
                 map.insert(active_id, fresh_rois);
@@ -613,6 +708,25 @@ pub fn PatientDemoPage() -> impl IntoView {
                 }
             }
         });
+        if !passport.care_tasks.is_empty() {
+            let active_name = charts.with_untracked(|map| {
+                map.get(&active_id)
+                    .map(|c| c.display_name.clone())
+                    .unwrap_or_default()
+            });
+            care_tasks.update(|list| {
+                for task in &passport.care_tasks {
+                    if !list.iter().any(|existing| existing.id == task.id) {
+                        let mut restored = task.clone();
+                        restored.patient_id = active_id.clone();
+                        if restored.patient_name.trim().is_empty() {
+                            restored.patient_name = active_name.clone();
+                        }
+                        list.push(restored);
+                    }
+                }
+            });
+        }
         if !passport.emergency_note.is_empty() {
             emergency_note.set(passport.emergency_note);
         }
@@ -1452,6 +1566,9 @@ pub fn PatientDemoPage() -> impl IntoView {
                                             <a href="#patient-records" class="rounded-full border border-white/10 px-2.5 py-1 text-slate-200 transition hover:border-emerald-400/40 hover:text-white">
                                                 {move || format!("{} ({total_records})", t(locale.get(), Msg::PatientJumpRecords))}
                                             </a>
+                                            <a href="#patient-care-tasks" class="rounded-full border border-white/10 px-2.5 py-1 text-slate-200 transition hover:border-cyan-400/40 hover:text-white">
+                                                "Care Tasks"
+                                            </a>
                                             {move || layout_prefs.get().show_private_notes.then(|| view! {
                                                 <a href="#patient-notes" class="rounded-full border border-white/10 px-2.5 py-1 text-slate-200 transition hover:border-white/30 hover:text-white">
                                                     {move || t(locale.get(), Msg::PatientJumpNotes)}
@@ -1692,6 +1809,12 @@ pub fn PatientDemoPage() -> impl IntoView {
                                             })
                                         }}
 
+                                        <AiProviderConnectBar
+                                            config=byok_config
+                                            audience=AgentAudience::Patient
+                                            compact_default=true
+                                        />
+
                                         <form on:submit=on_submit_question class="flex flex-col gap-2.5 sm:flex-row">
                                             <input
                                                 type="text"
@@ -1723,6 +1846,8 @@ pub fn PatientDemoPage() -> impl IntoView {
                                                 .copied()
                                                 .chain([
                                                     "Explain my active medications and next visit",
+                                                    "Schedule a refill & lab reminder for next week",
+                                                    "Add a question for my next doctor visit",
                                                     "Recap earlier working notes",
                                                 ])
                                                 .map(|preset| {
@@ -1754,7 +1879,20 @@ pub fn PatientDemoPage() -> impl IntoView {
                                                     aria-hidden="true"
                                                     class="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-emerald-300/30 border-t-emerald-300"
                                                 />
-                                                <span>"Synthesizing record-cited explanation on-device…"</span>
+                                                <span>
+                                                    {move || {
+                                                        let cfg = byok_config.get();
+                                                        if cfg.is_external_provider() {
+                                                            format!(
+                                                                "Running client-side tool calls with {} ({})…",
+                                                                cfg.provider.short_label(),
+                                                                cfg.effective_model()
+                                                            )
+                                                        } else {
+                                                            "Synthesizing record-cited explanation on-device…".to_string()
+                                                        }
+                                                    }}
+                                                </span>
                                             </div>
                                         })}
 
@@ -1843,12 +1981,44 @@ pub fn PatientDemoPage() -> impl IntoView {
                                         </div>
                                     </section>
 
+                                    // Personal Care Tasks & Reminders (calm collapsible details in Simple Mode)
+                                    <div id="patient-care-tasks" class="order-6 scroll-mt-32">
+                                        {move || if layout_prefs.get().simple_mode {
+                                            view! {
+                                                <details class="rounded-2xl border border-white/15 bg-slate-900/70 p-4">
+                                                    <summary class="cursor-pointer select-none text-base font-semibold text-cyan-200">
+                                                        "Optional: My Care Tasks & Calendar Reminders ▾"
+                                                    </summary>
+                                                    <div class="mt-3">
+                                                        <CareTasksPanel
+                                                            tasks=care_tasks
+                                                            active_patient_id=active_patient_id_sig
+                                                            active_patient_name=active_patient_name_sig
+                                                            audience=AgentAudience::Patient
+                                                        />
+                                                    </div>
+                                                </details>
+                                            }
+                                            .into_any()
+                                        } else {
+                                            view! {
+                                                <CareTasksPanel
+                                                    tasks=care_tasks
+                                                    active_patient_id=active_patient_id_sig
+                                                    active_patient_name=active_patient_name_sig
+                                                    audience=AgentAudience::Patient
+                                                />
+                                            }
+                                            .into_any()
+                                        }}
+                                    </div>
+
                                     // Device-Only Private Notes (Always Excluded From Doctor Packet)
                                     <section
                                         id="patient-notes"
                                         class=move || {
                                             if layout_prefs.get().show_private_notes {
-                                                "order-6 scroll-mt-32 rounded-2xl border border-white/10 bg-white/[0.02] p-5 space-y-4"
+                                                "order-7 scroll-mt-32 rounded-2xl border border-white/10 bg-white/[0.02] p-5 space-y-4"
                                             } else {
                                                 "hidden"
                                             }
@@ -2795,5 +2965,51 @@ mod tests {
         assert!(decoded.contains("Back to Q&A ↑"));
         assert!(decoded.contains("href=\"#patient-record-nk-cgm-01\""));
         assert!(decoded.contains("role=\"tooltip\""));
+    }
+
+    #[test]
+    fn patient_demo_renders_byok_connect_bar_privacy_guide_and_care_tasks_ics() {
+        let html = render_with_mode("/clinical/patient", AppShellMode::Website);
+
+        // AI Provider Connect Bar + AI Training Opt-Out Privacy Guide
+        assert!(html.contains(r#"data-byok-connect-bar="true""#));
+        assert!(html.contains(r#"data-byok-audience="patient""#));
+        assert!(html.contains("Connect Your AI / Privacy Guide"));
+        assert!(html.contains("Disable AI Training & Privacy Guide"));
+        assert!(html.contains("https://claude.ai/settings/data-privacy-controls"));
+        assert!(html.contains("https://chatgpt.com/#settings/DataControls"));
+        assert!(html.contains("https://myactivity.google.com/product/gemini"));
+        assert!(html.contains("https://openrouter.ai/settings/privacy"));
+        assert!(html.contains("42 CFR Part 2 Shield: ON"));
+        assert!(html.contains("HIPAA Business Associate Agreement (BAA)"));
+
+        // Patient personal healthcare AI starter chips
+        assert!(html.contains("Schedule a refill & lab reminder for next week"));
+        assert!(html.contains("Add a question for my next doctor visit"));
+
+        // Care Tasks panel + RFC 5545 .ics calendar export
+        assert!(html.contains(r#"id="patient-care-tasks""#));
+        assert!(html.contains(r#"data-care-tasks-panel="true""#));
+        assert!(html.contains(r#"data-care-tasks-audience="patient""#));
+        assert!(html.contains("Care Tasks & Reminders"));
+        assert!(
+            html.contains("Bring Health Passport & questions to Quarterly metabolic & CGM review")
+        );
+        assert!(html.contains("Export to Calendar (.ics)"));
+        assert!(html.contains(r#"download="curie-care-tasks.ics""#));
+        assert!(html.contains("data:text/calendar;charset=utf-8,BEGIN%3AVCALENDAR"));
+
+        // Zero legacy branding
+        let lower = html.to_ascii_lowercase();
+        for legacy in [
+            ["ch", "ords"].concat(),
+            ["du", "et"].concat(),
+            ["co", "da"].concat(),
+        ] {
+            assert!(
+                !lower.contains(&legacy),
+                "unexpected legacy branding '{legacy}' in /clinical/patient HTML"
+            );
+        }
     }
 }

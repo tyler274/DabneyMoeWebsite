@@ -1,0 +1,3012 @@
+//! Bring-Your-Own-AI (BYOK) & Ungate client-side LLM engine, AI training opt-out
+//! & HIPAA privacy guide, and Care Tasks scheduling panel for Dabney.moe Curie.
+//!
+//! All provider configuration, OAuth/API credentials, clinical tool execution,
+//! and care tasks stay strictly in the user's browser — never transmitted to
+//! any Dabney.moe server.
+
+use std::collections::HashMap;
+
+#[cfg(any(feature = "csr", feature = "hydrate"))]
+use std::collections::HashSet;
+
+#[cfg(any(feature = "csr", feature = "hydrate"))]
+use clinical_workspace::{
+    anthropic_tools_json, build_agent_system_prompt, execute_tool_call_json, openai_tools_json,
+    AgentEvent, AgentStep, ChatCitation, CitedValue, HarnessOutcome, RunBudget,
+    ToolExecutionContext, ToolExecutionStatus,
+};
+use clinical_workspace::{
+    data_download_uri, render_care_tasks_ics, AgentAudience, AgentTurn, AllergyEntry, CareTask,
+    CareTaskCategory, CareTaskPriority, CareTaskRecurrence, CareTaskStatus, PatientChart,
+    WorkingNote,
+};
+use leptos::prelude::*;
+use serde::{Deserialize, Serialize};
+#[cfg(any(feature = "csr", feature = "hydrate"))]
+use serde_json::{json, Value};
+
+/// Browser `localStorage` key for persisting non-secret BYOK provider settings
+/// (and optional secret only when `remember_secret_locally == true`).
+pub const BYOK_STORAGE_KEY: &str = "dabney.byok_llm.v1";
+
+/// Honest HIPAA / Business Associate Agreement notice displayed across clinical
+/// workspaces (prominently highlighted for clinicians).
+pub const PHYSICIAN_HIPAA_BAA_NOTICE: &str = "Zero server storage: dabney.moe never receives your \
+health records, prompts, or API keys — calls go straight from your browser to your chosen AI. \
+For clinicians working with real patient PHI (outside this synthetic demo), sending PHI to any \
+third-party cloud LLM requires an executed HIPAA Business Associate Agreement (BAA) (Anthropic \
+Enterprise/API BAA, OpenAI API BAA, or Google Cloud Vertex AI BAA). Consumer ChatGPT, Claude, \
+and Gemini subscriptions do NOT include a HIPAA BAA — or run 100% offline with Ollama / LM Studio.";
+
+/// Supported AI inference backends for the client-side clinical agentic harness.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LlmProviderKind {
+    /// Deterministic pure-Rust local harness with zero network calls.
+    #[default]
+    DeterministicLocal,
+    /// Local Ungate proxy forwarding to Claude, ChatGPT Codex, or Gemini subscriptions.
+    UngateLocal,
+    /// Direct browser-to-Anthropic Messages API using an Anthropic API key.
+    AnthropicApi,
+    /// Google Gemini OpenAI-compatible endpoint using a Gemini API key or OAuth token.
+    GeminiApi,
+    /// OpenAI, OpenRouter, Ollama, LM Studio, or any OpenAI-compatible chat completions endpoint.
+    OpenAiCompatible,
+}
+
+impl LlmProviderKind {
+    /// Full human-readable provider label.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::DeterministicLocal => "Built-in Local Harness — 100% Offline",
+            Self::UngateLocal => "Ungate Proxy — Claude / ChatGPT Codex / Gemini Subscription",
+            Self::AnthropicApi => "Anthropic Claude API Key",
+            Self::GeminiApi => "Google Gemini API Key / OAuth",
+            Self::OpenAiCompatible => "OpenAI / OpenRouter / Ollama / LM Studio",
+        }
+    }
+
+    /// Compact label suitable for status pills and narrow headers.
+    #[must_use]
+    pub const fn short_label(self) -> &'static str {
+        match self {
+            Self::DeterministicLocal => "Built-in Offline",
+            Self::UngateLocal => "Ungate Local Proxy",
+            Self::AnthropicApi => "Anthropic API",
+            Self::GeminiApi => "Google Gemini",
+            Self::OpenAiCompatible => "OpenAI-Compatible",
+        }
+    }
+
+    /// Default endpoint base URL for this provider kind.
+    #[must_use]
+    pub const fn default_base_url(self) -> &'static str {
+        match self {
+            Self::DeterministicLocal => "",
+            Self::UngateLocal => "http://127.0.0.1:47821",
+            Self::AnthropicApi => "https://api.anthropic.com",
+            Self::GeminiApi => "https://generativelanguage.googleapis.com/v1beta/openai",
+            Self::OpenAiCompatible => "https://api.openai.com/v1",
+        }
+    }
+
+    /// Sensible default model identifier for this provider kind.
+    #[must_use]
+    pub const fn default_model(self) -> &'static str {
+        match self {
+            Self::DeterministicLocal => "local-deterministic",
+            Self::UngateLocal => "claude-sonnet-4-5",
+            Self::AnthropicApi => "claude-sonnet-4-5",
+            Self::GeminiApi => "gemini-2.5-flash",
+            Self::OpenAiCompatible => "gpt-5-mini",
+        }
+    }
+
+    /// Quick-fill suggested model IDs displayed as clickable chips.
+    #[must_use]
+    pub const fn suggested_models(self) -> &'static [&'static str] {
+        match self {
+            Self::DeterministicLocal => &["local-deterministic"],
+            Self::UngateLocal => &[
+                "claude-sonnet-4-5",
+                "claude-opus-4-5",
+                "gpt-5-mini",
+                "gpt-5",
+                "gemini-2.5-flash",
+                "gemini-2.5-pro",
+            ],
+            Self::AnthropicApi => &["claude-sonnet-4-5", "claude-haiku-4-5", "claude-opus-4-5"],
+            Self::GeminiApi => &["gemini-2.5-flash", "gemini-2.5-pro"],
+            Self::OpenAiCompatible => &[
+                "gpt-5-mini",
+                "gpt-5",
+                "anthropic/claude-sonnet-4.5",
+                "llama3.2",
+                "qwen2.5:14b",
+            ],
+        }
+    }
+}
+
+/// Client-side BYOK & Ungate provider configuration persisted in `localStorage`
+/// under [`BYOK_STORAGE_KEY`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LlmProviderConfig {
+    #[serde(default)]
+    pub provider: LlmProviderKind,
+    #[serde(default)]
+    pub base_url: String,
+    #[serde(default)]
+    pub api_key_or_token: String,
+    #[serde(default)]
+    pub model: String,
+    /// Opt-in flag; when `false` (default), `save_byok_config` strips
+    /// `api_key_or_token` before writing to `localStorage`.
+    #[serde(default)]
+    pub remember_secret_locally: bool,
+    /// Hard 42 CFR Part 2 AI Shield; default `false` strips all Part 2 SUD
+    /// records before any tool output reaches an AI model.
+    #[serde(default)]
+    pub allow_part2_in_ai: bool,
+    /// User peace-of-mind acknowledgement that provider AI training opt-out
+    /// settings have been checked.
+    #[serde(default)]
+    pub training_opt_out_confirmed: bool,
+}
+
+impl Default for LlmProviderConfig {
+    fn default() -> Self {
+        Self {
+            provider: LlmProviderKind::DeterministicLocal,
+            base_url: String::new(),
+            api_key_or_token: String::new(),
+            model: String::new(),
+            remember_secret_locally: false,
+            allow_part2_in_ai: false,
+            training_opt_out_confirmed: false,
+        }
+    }
+}
+
+impl LlmProviderConfig {
+    /// Returns `true` when an external model (cloud API, Ungate proxy, or local
+    /// Ollama/LM Studio server) is selected instead of the built-in Rust harness.
+    #[must_use]
+    pub fn is_external_provider(&self) -> bool {
+        !matches!(self.provider, LlmProviderKind::DeterministicLocal)
+    }
+
+    /// Returns the trimmed base URL (without trailing slashes), falling back to
+    /// the provider's canonical default.
+    #[must_use]
+    pub fn effective_base_url(&self) -> String {
+        let raw = self.base_url.trim();
+        let chosen = if raw.is_empty() {
+            self.provider.default_base_url()
+        } else {
+            raw
+        };
+        chosen.trim_end_matches('/').to_string()
+    }
+
+    /// Returns the trimmed model ID, falling back to the provider's default model.
+    #[must_use]
+    pub fn effective_model(&self) -> String {
+        let raw = self.model.trim();
+        if raw.is_empty() {
+            self.provider.default_model().to_string()
+        } else {
+            raw.to_string()
+        }
+    }
+
+    /// Returns `true` for the built-in offline harness or endpoints hosted on
+    /// local loopback (`127.0.0.1`, `localhost`, or `[::1]`) such as Ollama,
+    /// LM Studio, or a local Ungate proxy.
+    #[must_use]
+    pub fn is_local_loopback(&self) -> bool {
+        matches!(self.provider, LlmProviderKind::DeterministicLocal)
+            || url_is_loopback(&self.effective_base_url())
+    }
+
+    /// Returns a copy safe for `localStorage`: strips `api_key_or_token` unless
+    /// `remember_secret_locally` is explicitly enabled.
+    #[must_use]
+    pub fn sanitized_for_storage(&self) -> Self {
+        let mut copy = self.clone();
+        if !copy.remember_secret_locally {
+            copy.api_key_or_token.clear();
+        }
+        copy
+    }
+
+    /// Applies one of the quick-fill provider presets (`"local"`, `"ungate"`,
+    /// `"anthropic"`, `"gemini"`, `"openai"`, `"openrouter"`, `"ollama"`,
+    /// `"lmstudio"`). Clears any prior secret if the target endpoint host changes
+    /// so keys cannot accidentally cross providers.
+    pub fn apply_preset(&mut self, preset_id: &str) {
+        let prev_host = extract_url_host(&self.effective_base_url());
+        let (provider, base_url, model) = match preset_id.trim().to_ascii_lowercase().as_str() {
+            "local" | "deterministic" => (LlmProviderKind::DeterministicLocal, "", ""),
+            "ungate" => (
+                LlmProviderKind::UngateLocal,
+                "http://127.0.0.1:47821",
+                "claude-sonnet-4-5",
+            ),
+            "anthropic" => (
+                LlmProviderKind::AnthropicApi,
+                "https://api.anthropic.com",
+                "claude-sonnet-4-5",
+            ),
+            "gemini" => (
+                LlmProviderKind::GeminiApi,
+                "https://generativelanguage.googleapis.com/v1beta/openai",
+                "gemini-2.5-flash",
+            ),
+            "openai" => (
+                LlmProviderKind::OpenAiCompatible,
+                "https://api.openai.com/v1",
+                "gpt-5-mini",
+            ),
+            "openrouter" => (
+                LlmProviderKind::OpenAiCompatible,
+                "https://openrouter.ai/api/v1",
+                "anthropic/claude-sonnet-4.5",
+            ),
+            "ollama" => (
+                LlmProviderKind::OpenAiCompatible,
+                "http://127.0.0.1:11434/v1",
+                "llama3.2",
+            ),
+            "lmstudio" => (
+                LlmProviderKind::OpenAiCompatible,
+                "http://127.0.0.1:1234/v1",
+                "local-model",
+            ),
+            _ => return,
+        };
+        let next_host = extract_url_host(base_url);
+        if prev_host != next_host {
+            self.api_key_or_token.clear();
+        }
+        self.provider = provider;
+        self.base_url = base_url.to_string();
+        self.model = model.to_string();
+    }
+}
+
+/// Extracts a lowercased hostname from an `http://` or `https://` URL.
+fn extract_url_host(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    let rest = trimmed
+        .strip_prefix("http://")
+        .or_else(|| trimmed.strip_prefix("https://"))?;
+    let authority = rest.split(['/', '?', '#']).next()?;
+    let host_port = authority.rsplit('@').next()?;
+    if host_port.starts_with('[') {
+        let end = host_port.find(']')?;
+        Some(host_port[..=end].to_ascii_lowercase())
+    } else {
+        let host = host_port.split(':').next()?;
+        if host.is_empty() {
+            None
+        } else {
+            Some(host.to_ascii_lowercase())
+        }
+    }
+}
+
+/// Returns `true` only when `url` explicitly addresses loopback (`127.0.0.1`,
+/// `localhost`, or `[::1]`). Rejects spoofs such as `https://localhost.evil.com`.
+#[must_use]
+pub fn url_is_loopback(url: &str) -> bool {
+    matches!(
+        extract_url_host(url).as_deref(),
+        Some("127.0.0.1" | "localhost" | "[::1]")
+    )
+}
+
+/// Normalizes any OpenAI-compatible base URL (Ungate, Gemini OpenAI bridge,
+/// OpenAI, OpenRouter, Ollama, LM Studio) to its full `/chat/completions` URL.
+#[must_use]
+pub fn normalize_openai_chat_completions_url(base_url: &str) -> String {
+    let trimmed = base_url.trim().trim_end_matches('/');
+    if trimmed.is_empty() {
+        return "https://api.openai.com/v1/chat/completions".to_string();
+    }
+    if trimmed.ends_with("/chat/completions") {
+        return trimmed.to_string();
+    }
+    if trimmed.ends_with("/v1")
+        || trimmed.ends_with("/openai")
+        || trimmed.ends_with("/v1beta/openai")
+        || trimmed.ends_with("/api/v1")
+    {
+        format!("{trimmed}/chat/completions")
+    } else {
+        format!("{trimmed}/v1/chat/completions")
+    }
+}
+
+/// Normalizes an Anthropic base URL to its `/v1/messages` endpoint.
+#[must_use]
+pub fn normalize_anthropic_messages_url(base_url: &str) -> String {
+    let trimmed = base_url.trim().trim_end_matches('/');
+    if trimmed.is_empty() {
+        return "https://api.anthropic.com/v1/messages".to_string();
+    }
+    if trimmed.ends_with("/v1/messages") || trimmed.ends_with("/messages") {
+        return trimmed.to_string();
+    }
+    if trimmed.ends_with("/v1") {
+        format!("{trimmed}/messages")
+    } else {
+        format!("{trimmed}/v1/messages")
+    }
+}
+
+/// Normalizes an OpenAI-compatible base URL to its `/models` listing endpoint.
+#[must_use]
+pub fn normalize_models_url(base_url: &str) -> String {
+    let trimmed = base_url.trim().trim_end_matches('/');
+    if trimmed.is_empty() {
+        return "https://api.openai.com/v1/models".to_string();
+    }
+    if trimmed.ends_with("/models") {
+        return trimmed.to_string();
+    }
+    if trimmed.ends_with("/v1")
+        || trimmed.ends_with("/openai")
+        || trimmed.ends_with("/v1beta/openai")
+        || trimmed.ends_with("/api/v1")
+    {
+        format!("{trimmed}/models")
+    } else {
+        format!("{trimmed}/v1/models")
+    }
+}
+
+/// Loads saved BYOK provider settings from browser `localStorage`.
+#[cfg(any(feature = "csr", feature = "hydrate"))]
+#[must_use]
+pub fn load_byok_config() -> LlmProviderConfig {
+    let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) else {
+        return LlmProviderConfig::default();
+    };
+    let Ok(Some(raw)) = storage.get_item(BYOK_STORAGE_KEY) else {
+        return LlmProviderConfig::default();
+    };
+    serde_json::from_str::<LlmProviderConfig>(&raw).unwrap_or_default()
+}
+
+/// Server-side fallback when `localStorage` does not exist.
+#[cfg(not(any(feature = "csr", feature = "hydrate")))]
+#[must_use]
+pub fn load_byok_config() -> LlmProviderConfig {
+    LlmProviderConfig::default()
+}
+
+/// Persists BYOK provider settings to browser `localStorage`. When
+/// `config.remember_secret_locally` is `false`, `api_key_or_token` is stripped
+/// before writing.
+#[cfg(any(feature = "csr", feature = "hydrate"))]
+pub fn save_byok_config(config: &LlmProviderConfig) {
+    let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) else {
+        return;
+    };
+    let sanitized = config.sanitized_for_storage();
+    if let Ok(json) = serde_json::to_string(&sanitized) {
+        let _ = storage.set_item(BYOK_STORAGE_KEY, &json);
+    }
+}
+
+/// Server-side no-op fallback.
+#[cfg(not(any(feature = "csr", feature = "hydrate")))]
+pub fn save_byok_config(_config: &LlmProviderConfig) {}
+
+// =============================================================================
+// 2. AI Training Opt-Out & HIPAA Privacy Guide
+// =============================================================================
+
+/// Honest classification of a provider's default AI-training and data-egress posture.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TrainingPrivacyTier {
+    /// Zero cloud egress: inference runs entirely in-browser or on local loopback hardware.
+    OfflineZeroCloud,
+    /// Commercial paid API tier that does not train on API prompts by default.
+    CommercialApiNoTrainByDefault,
+    /// Consumer subscription or router where explicit opt-out / ZDR toggles are required.
+    ConsumerSubscriptionOptOutRequired,
+    /// Provider whose free tier may review or train on prompts unless upgraded to paid billing.
+    FreeTierMayTrain,
+}
+
+impl TrainingPrivacyTier {
+    fn badge_classes(self) -> &'static str {
+        match self {
+            Self::OfflineZeroCloud => "border-emerald-400/45 bg-emerald-500/15 text-emerald-200",
+            Self::CommercialApiNoTrainByDefault => {
+                "border-cyan-400/45 bg-cyan-500/15 text-cyan-200"
+            }
+            Self::ConsumerSubscriptionOptOutRequired => {
+                "border-amber-400/45 bg-amber-500/15 text-amber-200"
+            }
+            Self::FreeTierMayTrain => "border-rose-400/45 bg-rose-500/15 text-rose-200",
+        }
+    }
+}
+
+/// Tailored privacy, training opt-out, and HIPAA BAA guidance for the currently
+/// selected [`LlmProviderConfig`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ProviderPrivacyGuide {
+    pub tier: TrainingPrivacyTier,
+    pub badge_label: &'static str,
+    pub headline: &'static str,
+    pub steps: &'static [&'static str],
+    pub settings_url: Option<&'static str>,
+    pub settings_link_label: Option<&'static str>,
+    pub hipaa_baa_note: &'static str,
+}
+
+/// Reference card in the complete multi-provider AI training opt-out directory.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TrainingGuideCard {
+    pub id: &'static str,
+    pub provider_name: &'static str,
+    pub tier: TrainingPrivacyTier,
+    pub badge_label: &'static str,
+    pub summary: &'static str,
+    pub steps: &'static [&'static str],
+    pub settings_url: Option<&'static str>,
+    pub settings_link_label: Option<&'static str>,
+    pub baa_note: &'static str,
+}
+
+const OFFLINE_BUILT_IN_STEPS: &[&str] = &[
+    "Runs 100% locally inside your browser using deterministic pure-Rust clinical tools.",
+    "Zero prompts, health records, or keys ever leave your device.",
+    "No AI model training or third-party cloud retention is possible in this mode.",
+];
+
+const OFFLINE_LOCAL_MODEL_STEPS: &[&str] = &[
+    "Ollama (http://127.0.0.1:11434/v1) and LM Studio (http://127.0.0.1:1234/v1) execute models entirely on your own computer.",
+    "Zero health data leaves your local machine; no cloud training or telemetry occurs.",
+    "Ensure local server request logging is disabled if you share this computer.",
+];
+
+const UNGATE_SUBSCRIPTION_STEPS: &[&str] = &[
+    "Ungate runs locally on 127.0.0.1:47821, but forwards requests to your connected Claude, ChatGPT/Codex, or Gemini subscription.",
+    "Claude (Pro / Max / Claude Code): open claude.ai/settings/data-privacy-controls and turn OFF 'Help improve Claude'.",
+    "ChatGPT / Codex (Plus / Pro): open chatgpt.com/#settings/DataControls and turn OFF 'Improve the model for everyone'.",
+    "Google Gemini: open myactivity.google.com/product/gemini and turn OFF 'Gemini Apps Activity'.",
+];
+
+const ANTHROPIC_API_STEPS: &[&str] = &[
+    "Anthropic Commercial API (api.anthropic.com) does not train on API prompts or responses by default.",
+    "Your API key is sent directly from your browser to Anthropic via anthropic-dangerous-direct-browser-access — dabney.moe never proxies or logs it.",
+    "If you also use consumer Claude Pro/Max, verify 'Help improve Claude' is turned OFF at claude.ai/settings/data-privacy-controls.",
+];
+
+const GEMINI_API_STEPS: &[&str] = &[
+    "WARNING: Google AI Studio FREE tier prompts may be reviewed and used to improve Google products.",
+    "Switch your Google AI Studio project to PAID Gemini API billing (or Google Cloud Vertex AI) for zero-training commitments.",
+    "For consumer Gemini accounts, open myactivity.google.com/product/gemini and turn OFF 'Gemini Apps Activity'.",
+];
+
+const OPENROUTER_STEPS: &[&str] = &[
+    "Open openrouter.ai/settings/privacy and disable prompt logging and model training.",
+    "Enable 'Zero Data Retention (ZDR) endpoints only' so requests only route to zero-retention upstream hosts.",
+    "Calls go directly from your browser to OpenRouter — dabney.moe never sees your key or prompts.",
+];
+
+const OPENAI_API_STEPS: &[&str] = &[
+    "OpenAI API keys (api.openai.com) do not train models on API prompts by default unless your organization explicitly opts into data sharing.",
+    "If you also use consumer ChatGPT Plus/Pro, turn OFF 'Improve the model for everyone' at chatgpt.com/#settings/DataControls.",
+    "Note: browsers may block direct CORS requests to api.openai.com — use local Ungate, OpenRouter (with ZDR), or local Ollama/LM Studio if blocked.",
+];
+
+const ALL_TRAINING_GUIDES: &[TrainingGuideCard] = &[
+    TrainingGuideCard {
+        id: "claude",
+        provider_name: "Claude (Pro / Max / Claude Code via Ungate & Anthropic API)",
+        tier: TrainingPrivacyTier::ConsumerSubscriptionOptOutRequired,
+        badge_label: "Opt-Out Required (Sub) · No-Train (API)",
+        summary: "Turn OFF 'Help improve Claude' on consumer plans; Commercial API does not train by default.",
+        steps: &[
+            "Open Claude Data Privacy Controls and toggle OFF 'Help improve Claude'.",
+            "Anthropic Commercial API keys (api.anthropic.com) do not train on API prompts by default.",
+        ],
+        settings_url: Some("https://claude.ai/settings/data-privacy-controls"),
+        settings_link_label: Some("Open Claude Privacy Controls"),
+        baa_note: "Consumer Claude Pro/Max does NOT include a HIPAA BAA; real patient PHI requires an executed Anthropic Enterprise/API HIPAA BAA.",
+    },
+    TrainingGuideCard {
+        id: "chatgpt",
+        provider_name: "ChatGPT / Codex (Plus / Pro via Ungate & OpenAI API)",
+        tier: TrainingPrivacyTier::ConsumerSubscriptionOptOutRequired,
+        badge_label: "Opt-Out Required (Sub) · No-Train (API)",
+        summary: "Turn OFF 'Improve the model for everyone' on consumer plans; API keys do not train by default.",
+        steps: &[
+            "Open ChatGPT Data Controls and toggle OFF 'Improve the model for everyone'.",
+            "OpenAI Commercial API keys do not train on API traffic by default unless your org opts into data sharing.",
+        ],
+        settings_url: Some("https://chatgpt.com/#settings/DataControls"),
+        settings_link_label: Some("Open ChatGPT Data Controls"),
+        baa_note: "Consumer ChatGPT Plus/Pro does NOT include a HIPAA BAA; real patient PHI requires an executed OpenAI API HIPAA BAA.",
+    },
+    TrainingGuideCard {
+        id: "gemini",
+        provider_name: "Google Gemini (Consumer / AI Studio / Paid API)",
+        tier: TrainingPrivacyTier::FreeTierMayTrain,
+        badge_label: "Free Tier May Train · Use Paid API / Vertex",
+        summary: "Turn OFF Gemini Apps Activity; AI Studio free tier prompts may be used to improve Google products.",
+        steps: &[
+            "Open Google My Activity for Gemini and turn OFF 'Gemini Apps Activity'.",
+            "Do NOT use Google AI Studio free tier for sensitive health data — enable paid Gemini API billing or Google Cloud Vertex AI for zero-training commitments.",
+        ],
+        settings_url: Some("https://myactivity.google.com/product/gemini"),
+        settings_link_label: Some("Open Gemini Apps Activity"),
+        baa_note: "Consumer Gemini and AI Studio do NOT include a HIPAA BAA; real patient PHI requires Google Cloud Vertex AI under an executed Google Cloud HIPAA BAA.",
+    },
+    TrainingGuideCard {
+        id: "openrouter",
+        provider_name: "OpenRouter",
+        tier: TrainingPrivacyTier::ConsumerSubscriptionOptOutRequired,
+        badge_label: "Enable Zero Data Retention (ZDR)",
+        summary: "Disable prompt logging/training and restrict routing to Zero Data Retention (ZDR) endpoints only.",
+        steps: &[
+            "Open OpenRouter Privacy Settings and disable prompt logging and model training.",
+            "Enable 'Zero Data Retention (ZDR) endpoints only' before sending health queries.",
+        ],
+        settings_url: Some("https://openrouter.ai/settings/privacy"),
+        settings_link_label: Some("Open OpenRouter Privacy Settings"),
+        baa_note: "OpenRouter routes across third-party hosts and does not replace a direct HIPAA BAA for real patient PHI.",
+    },
+    TrainingGuideCard {
+        id: "offline-local",
+        provider_name: "Ollama / LM Studio / Built-in Harness (100% Offline)",
+        tier: TrainingPrivacyTier::OfflineZeroCloud,
+        badge_label: "100% Offline · Zero Cloud Egress",
+        summary: "Zero data leaves your computer — no cloud servers, no training, no third-party retention.",
+        steps: &[
+            "Ollama: point OpenAI-compatible Base URL to http://127.0.0.1:11434/v1 (zero data leaves your computer).",
+            "LM Studio: point OpenAI-compatible Base URL to http://127.0.0.1:1234/v1, or keep Built-in Offline Harness active.",
+        ],
+        settings_url: None,
+        settings_link_label: None,
+        baa_note: "Because inference runs strictly on your own hardware, no third-party cloud Business Associate receives patient data.",
+    },
+];
+
+/// Returns the complete multi-provider AI training opt-out & privacy reference guide.
+#[must_use]
+pub const fn all_provider_training_guides() -> &'static [TrainingGuideCard] {
+    ALL_TRAINING_GUIDES
+}
+
+/// Returns tailored AI training opt-out and HIPAA BAA guidance for the active
+/// [`LlmProviderConfig`].
+#[must_use]
+pub fn provider_privacy_guide(config: &LlmProviderConfig) -> ProviderPrivacyGuide {
+    match config.provider {
+        LlmProviderKind::DeterministicLocal => ProviderPrivacyGuide {
+            tier: TrainingPrivacyTier::OfflineZeroCloud,
+            badge_label: "100% Offline · Zero Cloud Training",
+            headline: "Built-in pure-Rust clinical harness — zero data leaves your browser.",
+            steps: OFFLINE_BUILT_IN_STEPS,
+            settings_url: None,
+            settings_link_label: None,
+            hipaa_baa_note: "No cloud LLM receives any chart data in Built-in Offline mode.",
+        },
+        LlmProviderKind::UngateLocal => ProviderPrivacyGuide {
+            tier: TrainingPrivacyTier::ConsumerSubscriptionOptOutRequired,
+            badge_label: "Subscription Opt-Out Required",
+            headline: "Ungate proxies locally to your Claude, ChatGPT/Codex, or Gemini subscription — disable AI training in your provider settings.",
+            steps: UNGATE_SUBSCRIPTION_STEPS,
+            settings_url: Some("https://claude.ai/settings/data-privacy-controls"),
+            settings_link_label: Some("Open Claude Data Privacy Controls"),
+            hipaa_baa_note: "Consumer Claude, ChatGPT, and Gemini subscriptions via Ungate do NOT include a HIPAA BAA. Use only for synthetic demos or personal non-covered workflows — never real covered-entity PHI.",
+        },
+        LlmProviderKind::AnthropicApi => ProviderPrivacyGuide {
+            tier: TrainingPrivacyTier::CommercialApiNoTrainByDefault,
+            badge_label: "Commercial API · No Training by Default",
+            headline: "Anthropic Commercial API does not train on API prompts by default.",
+            steps: ANTHROPIC_API_STEPS,
+            settings_url: Some("https://claude.ai/settings/data-privacy-controls"),
+            settings_link_label: Some("Verify Claude Privacy Controls"),
+            hipaa_baa_note: "Real patient PHI requires an executed Anthropic Enterprise/API HIPAA BAA before sending clinical records.",
+        },
+        LlmProviderKind::GeminiApi => ProviderPrivacyGuide {
+            tier: TrainingPrivacyTier::FreeTierMayTrain,
+            badge_label: "Free Tier May Train · Check Billing",
+            headline: "Google AI Studio free tier prompts may be used to improve Google products — use paid Gemini API billing or Vertex AI.",
+            steps: GEMINI_API_STEPS,
+            settings_url: Some("https://myactivity.google.com/product/gemini"),
+            settings_link_label: Some("Open Gemini Apps Activity"),
+            hipaa_baa_note: "Consumer Gemini and AI Studio do NOT include a HIPAA BAA. Real patient PHI requires Google Cloud Vertex AI with an executed Google Cloud HIPAA BAA.",
+        },
+        LlmProviderKind::OpenAiCompatible => {
+            let base = config.effective_base_url().to_ascii_lowercase();
+            if url_is_loopback(&base) {
+                ProviderPrivacyGuide {
+                    tier: TrainingPrivacyTier::OfflineZeroCloud,
+                    badge_label: "100% Local Loopback · Zero Cloud",
+                    headline: "Local Ollama / LM Studio endpoint — zero data leaves your computer.",
+                    steps: OFFLINE_LOCAL_MODEL_STEPS,
+                    settings_url: None,
+                    settings_link_label: None,
+                    hipaa_baa_note: "Inference runs 100% locally on your own hardware; no third-party cloud Business Associate receives data.",
+                }
+            } else if base.contains("openrouter.ai") {
+                ProviderPrivacyGuide {
+                    tier: TrainingPrivacyTier::ConsumerSubscriptionOptOutRequired,
+                    badge_label: "Enable OpenRouter ZDR",
+                    headline: "Disable prompt logging and enable 'Zero Data Retention (ZDR) endpoints only' on OpenRouter.",
+                    steps: OPENROUTER_STEPS,
+                    settings_url: Some("https://openrouter.ai/settings/privacy"),
+                    settings_link_label: Some("Open OpenRouter Privacy Settings"),
+                    hipaa_baa_note: "OpenRouter routes across third-party hosts and does not include a HIPAA BAA for real patient PHI.",
+                }
+            } else {
+                ProviderPrivacyGuide {
+                    tier: TrainingPrivacyTier::CommercialApiNoTrainByDefault,
+                    badge_label: "Commercial API · No Training by Default",
+                    headline: "OpenAI API keys do not train on API prompts by default unless your org opts into data sharing.",
+                    steps: OPENAI_API_STEPS,
+                    settings_url: Some("https://chatgpt.com/#settings/DataControls"),
+                    settings_link_label: Some("Open ChatGPT Data Controls"),
+                    hipaa_baa_note: "Real patient PHI requires an executed HIPAA BAA with your API provider (e.g. OpenAI API BAA) — consumer subscriptions do not include a BAA.",
+                }
+            }
+        }
+    }
+}
+
+// =============================================================================
+// 3. Browser fetch() Engine & Multi-Step Agentic Tool-Calling Loop
+// =============================================================================
+
+/// Result returned when probing a local Ungate proxy server (`GET /health`,
+/// `GET /v1/models`, and `GET /auth/{claude,openai,gemini}/accounts`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UngateProbeResult {
+    pub reachable: bool,
+    pub models: Vec<String>,
+    pub connected_accounts: Vec<String>,
+    pub summary: String,
+}
+
+/// Result of starting a subscription OAuth login flow via local Ungate.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UngateOAuthStart {
+    pub provider: String,
+    pub session_id: String,
+    pub auth_url: Option<String>,
+    pub message: String,
+}
+
+/// Full input bundle required to run a live browser-side multi-step agentic turn.
+#[derive(Clone, Debug)]
+pub struct LiveAgenticInput {
+    pub config: LlmProviderConfig,
+    pub audience: AgentAudience,
+    pub question: String,
+    pub turn_index: usize,
+    pub max_steps: usize,
+    pub active_patient: PatientChart,
+    pub panel: Vec<PatientChart>,
+    pub allergies_by_patient: HashMap<String, Vec<AllergyEntry>>,
+    pub care_tasks: Vec<CareTask>,
+    pub visit_questions: Vec<String>,
+    pub prepared_reply_drafts: HashMap<String, String>,
+    pub prior_working_notes: Vec<WorkingNote>,
+    pub panel_wide_scope: bool,
+}
+
+/// Output of a completed live browser-side agentic turn, including any mutated
+/// care tasks, visit questions, or clinician-reviewable reply drafts.
+#[derive(Clone, Debug)]
+pub struct LiveAgenticResult {
+    pub turn: AgentTurn,
+    pub care_tasks: Vec<CareTask>,
+    pub visit_questions: Vec<String>,
+    pub prepared_reply_drafts: HashMap<String, String>,
+    pub mutated_tasks: bool,
+    pub mutated_visit_questions: bool,
+    pub mutated_reply_drafts: bool,
+}
+
+/// Formats a human-readable engine label stored on [`AgentTurn::engine_label`].
+#[must_use]
+pub fn format_engine_label(config: &LlmProviderConfig) -> String {
+    let model = config.effective_model();
+    match config.provider {
+        LlmProviderKind::DeterministicLocal => "Built-in Local Harness (100% offline)".to_string(),
+        LlmProviderKind::UngateLocal => format!("Ungate · {model} (client-side tools)"),
+        LlmProviderKind::AnthropicApi => format!("Anthropic · {model} (client-side tools)"),
+        LlmProviderKind::GeminiApi => format!("Gemini · {model} (client-side tools)"),
+        LlmProviderKind::OpenAiCompatible => {
+            let base = config.effective_base_url().to_ascii_lowercase();
+            if url_is_loopback(&base) {
+                if base.contains(":11434") {
+                    format!("Ollama Local · {model} (100% offline)")
+                } else if base.contains(":1234") {
+                    format!("LM Studio Local · {model} (100% offline)")
+                } else {
+                    format!("Local OpenAI Endpoint · {model} (100% offline)")
+                }
+            } else if base.contains("openrouter.ai") {
+                format!("OpenRouter · {model} (client-side tools)")
+            } else {
+                format!("OpenAI-Compatible · {model} (client-side tools)")
+            }
+        }
+    }
+}
+
+#[cfg(any(feature = "csr", feature = "hydrate"))]
+async fn browser_fetch_json(
+    method: &str,
+    url: &str,
+    headers: &[(&str, &str)],
+    body: Option<&str>,
+) -> Result<(u16, String), String> {
+    use wasm_bindgen::{JsCast, JsValue};
+    use wasm_bindgen_futures::JsFuture;
+    use web_sys::{Headers, Request, RequestInit, RequestMode, Response};
+
+    let window = web_sys::window()
+        .ok_or_else(|| "Browser window is unavailable in this runtime.".to_string())?;
+    let init = RequestInit::new();
+    init.set_method(method);
+    init.set_mode(RequestMode::Cors);
+
+    let req_headers = Headers::new()
+        .map_err(|err| format!("Failed to construct HTTP headers: {}", js_error_text(&err)))?;
+    for (k, v) in headers {
+        req_headers
+            .set(k, v)
+            .map_err(|err| format!("Failed to set header {k}: {}", js_error_text(&err)))?;
+    }
+    init.set_headers(&req_headers);
+
+    if let Some(payload) = body {
+        init.set_body(&JsValue::from_str(payload));
+    }
+
+    let request = Request::new_with_str_and_init(url, &init)
+        .map_err(|err| format!("Invalid request URL '{url}': {}", js_error_text(&err)))?;
+
+    let resp_val = JsFuture::from(window.fetch_with_request(&request))
+        .await
+        .map_err(|err| explain_fetch_failure(url, &js_error_text(&err)))?;
+    let resp: Response = resp_val
+        .dyn_into()
+        .map_err(|_| "Browser fetch did not return an HTTP Response.".to_string())?;
+    let status = resp.status();
+    let text_promise = resp
+        .text()
+        .map_err(|err| format!("Failed to read HTTP response body: {}", js_error_text(&err)))?;
+    let text = JsFuture::from(text_promise)
+        .await
+        .map_err(|err| format!("Failed to decode response text: {}", js_error_text(&err)))?
+        .as_string()
+        .unwrap_or_default();
+
+    Ok((status, text))
+}
+
+#[cfg(any(feature = "csr", feature = "hydrate"))]
+fn js_error_text(err: &wasm_bindgen::JsValue) -> String {
+    err.as_string()
+        .or_else(|| {
+            js_sys::JSON::stringify(err)
+                .ok()
+                .and_then(|s| s.as_string())
+        })
+        .unwrap_or_else(|| format!("{err:?}"))
+}
+
+#[cfg(any(feature = "csr", feature = "hydrate"))]
+fn explain_fetch_failure(url: &str, raw_err: &str) -> String {
+    if url_is_loopback(url) {
+        format!(
+            "Could not reach local server at {url} ({raw_err}). Verify Ungate (127.0.0.1:47821), Ollama (127.0.0.1:11434), or LM Studio (127.0.0.1:1234) is running locally and accepts CORS requests."
+        )
+    } else if url.contains("api.openai.com") {
+        format!(
+            "Browser blocked direct cross-origin request to {url} ({raw_err}). Direct OpenAI browser preflight is commonly restricted by CORS — use local Ungate (http://127.0.0.1:47821), OpenRouter (with ZDR enabled), Anthropic API, Gemini API, or local Ollama/LM Studio."
+        )
+    } else {
+        format!(
+            "Network or browser CORS error calling {url} ({raw_err}). If this endpoint blocks direct browser CORS requests, route through local Ungate (http://127.0.0.1:47821) or OpenRouter."
+        )
+    }
+}
+
+/// Probes a local Ungate server via `GET /health`, `GET /v1/models`, and
+/// `GET /auth/{claude,openai,gemini}/accounts`.
+#[cfg(any(feature = "csr", feature = "hydrate"))]
+pub async fn probe_ungate_server(base_url: &str) -> Result<UngateProbeResult, String> {
+    let base = base_url.trim().trim_end_matches('/');
+    let base = if base.is_empty() {
+        LlmProviderKind::UngateLocal.default_base_url()
+    } else {
+        base
+    };
+
+    let (health_status, health_body) =
+        browser_fetch_json("GET", &format!("{base}/health"), &[], None).await?;
+    if !(200..300).contains(&health_status) {
+        return Err(format!(
+            "Ungate health check returned HTTP {health_status}: {}",
+            truncate_snippet(&health_body, 160)
+        ));
+    }
+
+    let mut models = Vec::new();
+    if let Ok((200..=299, body)) =
+        browser_fetch_json("GET", &normalize_models_url(base), &[], None).await
+    {
+        if let Ok(parsed) = serde_json::from_str::<Value>(&body) {
+            if let Some(arr) = parsed.get("data").and_then(Value::as_array) {
+                for item in arr {
+                    if let Some(id) = item.get("id").and_then(Value::as_str) {
+                        if !id.is_empty() && !models.iter().any(|m| m == id) {
+                            models.push(id.to_string());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let mut connected_accounts = Vec::new();
+    for (slug, display) in [
+        ("claude", "Claude"),
+        ("openai", "ChatGPT/Codex"),
+        ("gemini", "Gemini"),
+    ] {
+        let accounts_url = format!("{base}/auth/{slug}/accounts");
+        if let Ok((200..=299, body)) = browser_fetch_json("GET", &accounts_url, &[], None).await {
+            if let Ok(parsed) = serde_json::from_str::<Value>(&body) {
+                if let Some(arr) = parsed.get("accounts").and_then(Value::as_array) {
+                    for acct in arr {
+                        let label = acct
+                            .get("email")
+                            .and_then(Value::as_str)
+                            .filter(|s| !s.is_empty())
+                            .or_else(|| acct.get("label").and_then(Value::as_str))
+                            .unwrap_or("account");
+                        let avail = acct
+                            .get("availability")
+                            .and_then(Value::as_str)
+                            .unwrap_or("available");
+                        let suffix = if avail == "needs_login" {
+                            " (reconnect needed)"
+                        } else if avail == "cooling_down" {
+                            " (cooling down)"
+                        } else {
+                            ""
+                        };
+                        connected_accounts.push(format!("{display}: {label}{suffix}"));
+                    }
+                }
+            }
+        }
+    }
+
+    let summary = format!(
+        "Ungate reachable at {base} · {} model(s) · {} connected account(s)",
+        models.len(),
+        connected_accounts.len()
+    );
+    Ok(UngateProbeResult {
+        reachable: true,
+        models,
+        connected_accounts,
+        summary,
+    })
+}
+
+/// Starts an Ungate subscription OAuth flow (`POST /auth/{provider}/start`) for
+/// `"claude"`, `"openai"`, or `"gemini"`.
+#[cfg(any(feature = "csr", feature = "hydrate"))]
+pub async fn start_ungate_oauth(
+    base_url: &str,
+    provider: &str,
+) -> Result<UngateOAuthStart, String> {
+    let base = base_url.trim().trim_end_matches('/');
+    let base = if base.is_empty() {
+        LlmProviderKind::UngateLocal.default_base_url()
+    } else {
+        base
+    };
+    let normalized = provider.trim().to_ascii_lowercase();
+    if !matches!(normalized.as_str(), "claude" | "openai" | "gemini") {
+        return Err(format!(
+            "Unsupported Ungate OAuth provider '{provider}'. Expected claude, openai, or gemini."
+        ));
+    }
+
+    let url = format!("{base}/auth/{normalized}/start");
+    let (status, body) = browser_fetch_json(
+        "POST",
+        &url,
+        &[("content-type", "application/json")],
+        Some("{}"),
+    )
+    .await?;
+
+    let parsed = serde_json::from_str::<Value>(&body).unwrap_or(Value::Null);
+    if !(200..300).contains(&status) {
+        let err_msg = parsed
+            .get("error")
+            .and_then(Value::as_str)
+            .unwrap_or("Failed to start Ungate OAuth login");
+        return Err(format!("Ungate OAuth start HTTP {status}: {err_msg}"));
+    }
+
+    let session_id = parsed
+        .get("sessionId")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    let auth_url = parsed
+        .get("authUrl")
+        .and_then(Value::as_str)
+        .map(ToString::to_string);
+
+    let message = if normalized == "claude" {
+        "Open the Claude authorization link below, approve sign-in, then paste the returned code into the Claude completion box.".to_string()
+    } else {
+        "Open the authorization link below in a new tab. Ungate's local callback listener will complete sign-in automatically; then click 'Auto-Detect Local Ungate'.".to_string()
+    };
+
+    Ok(UngateOAuthStart {
+        provider: normalized,
+        session_id,
+        auth_url,
+        message,
+    })
+}
+
+/// Completes a Claude OAuth login started via [`start_ungate_oauth`] by calling
+/// `POST /auth/claude/complete` with `{ code, sessionId }`.
+#[cfg(any(feature = "csr", feature = "hydrate"))]
+pub async fn complete_ungate_claude_oauth(
+    base_url: &str,
+    code: &str,
+    session_id: &str,
+) -> Result<String, String> {
+    let base = base_url.trim().trim_end_matches('/');
+    let base = if base.is_empty() {
+        LlmProviderKind::UngateLocal.default_base_url()
+    } else {
+        base
+    };
+    let trimmed_code = code.trim();
+    let trimmed_session = session_id.trim();
+    if trimmed_code.is_empty() || trimmed_session.is_empty() {
+        return Err("Both the Claude OAuth code and session ID are required.".to_string());
+    }
+
+    let payload = json!({
+        "code": trimmed_code,
+        "sessionId": trimmed_session,
+    })
+    .to_string();
+    let (status, body) = browser_fetch_json(
+        "POST",
+        &format!("{base}/auth/claude/complete"),
+        &[("content-type", "application/json")],
+        Some(&payload),
+    )
+    .await?;
+
+    let parsed = serde_json::from_str::<Value>(&body).unwrap_or(Value::Null);
+    if !(200..300).contains(&status) || parsed.get("ok").and_then(Value::as_bool) == Some(false) {
+        let err = parsed
+            .get("error")
+            .and_then(Value::as_str)
+            .unwrap_or("Claude OAuth completion failed");
+        return Err(format!("Ungate Claude sign-in failed: {err}"));
+    }
+
+    let email = parsed
+        .get("email")
+        .and_then(Value::as_str)
+        .unwrap_or("Claude account");
+    Ok(format!("Connected {email} in local Ungate!"))
+}
+
+/// Tests connectivity and credentials for the currently configured provider.
+#[cfg(any(feature = "csr", feature = "hydrate"))]
+pub async fn test_provider_connection(config: &LlmProviderConfig) -> Result<String, String> {
+    match config.provider {
+        LlmProviderKind::DeterministicLocal => Ok(
+            "Built-in Local Harness is ready (100% offline pure-Rust clinical tools; zero network calls)."
+                .to_string(),
+        ),
+        LlmProviderKind::UngateLocal => {
+            let probe = probe_ungate_server(&config.effective_base_url()).await?;
+            Ok(probe.summary)
+        }
+        LlmProviderKind::AnthropicApi => {
+            let key = config.api_key_or_token.trim();
+            if key.is_empty() {
+                return Err("Enter your Anthropic API key first.".to_string());
+            }
+            let url = normalize_anthropic_messages_url(&config.effective_base_url());
+            let model = config.effective_model();
+            let payload = json!({
+                "model": model,
+                "max_tokens": 16,
+                "messages": [{ "role": "user", "content": "Reply with OK." }]
+            })
+            .to_string();
+            let (status, body) = browser_fetch_json(
+                "POST",
+                &url,
+                &[
+                    ("content-type", "application/json"),
+                    ("x-api-key", key),
+                    ("anthropic-version", "2023-06-01"),
+                    ("anthropic-dangerous-direct-browser-access", "true"),
+                ],
+                Some(&payload),
+            )
+            .await?;
+            if (200..300).contains(&status) {
+                Ok(format!(
+                    "Connected directly to Anthropic ({model}) from your browser."
+                ))
+            } else {
+                Err(format!(
+                    "Anthropic API returned HTTP {status}: {}",
+                    extract_api_error(&body)
+                ))
+            }
+        }
+        LlmProviderKind::GeminiApi | LlmProviderKind::OpenAiCompatible => {
+            let base = config.effective_base_url();
+            let key = config.api_key_or_token.trim();
+            if !url_is_loopback(&base) && key.is_empty() {
+                return Err(format!(
+                    "Enter an API key or OAuth Bearer token for {} (or use a local loopback endpoint).",
+                    config.provider.short_label()
+                ));
+            }
+            let auth_header = format!("Bearer {key}");
+            let mut headers = vec![("content-type", "application/json")];
+            if !key.is_empty() {
+                headers.push(("authorization", auth_header.as_str()));
+            }
+            let models_url = normalize_models_url(&base);
+            let (status, body) = browser_fetch_json("GET", &models_url, &headers, None).await?;
+            if (200..300).contains(&status) {
+                let count = serde_json::from_str::<Value>(&body)
+                    .ok()
+                    .and_then(|v| v.get("data").and_then(Value::as_array).map(Vec::len))
+                    .unwrap_or(0);
+                let model = config.effective_model();
+                Ok(format!(
+                    "Connected to {base} · {count} model(s) listed · active model: {model}"
+                ))
+            } else {
+                Err(format!(
+                    "Endpoint {models_url} returned HTTP {status}: {}",
+                    extract_api_error(&body)
+                ))
+            }
+        }
+    }
+}
+
+#[cfg(any(feature = "csr", feature = "hydrate"))]
+fn truncate_snippet(input: &str, max_chars: usize) -> String {
+    let trimmed = input.trim();
+    if trimmed.chars().count() <= max_chars {
+        trimmed.to_string()
+    } else {
+        let prefix: String = trimmed.chars().take(max_chars).collect();
+        format!("{prefix}…")
+    }
+}
+
+#[cfg(any(feature = "csr", feature = "hydrate"))]
+fn extract_api_error(body: &str) -> String {
+    if let Ok(parsed) = serde_json::from_str::<Value>(body) {
+        if let Some(msg) = parsed.get("error").and_then(|e| {
+            e.get("message")
+                .and_then(Value::as_str)
+                .or_else(|| e.as_str())
+        }) {
+            return truncate_snippet(msg, 220);
+        }
+        if let Some(msg) = parsed.get("message").and_then(Value::as_str) {
+            return truncate_snippet(msg, 220);
+        }
+    }
+    truncate_snippet(body, 220)
+}
+
+#[cfg(any(feature = "csr", feature = "hydrate"))]
+fn extract_openai_text_content(content: &Value) -> String {
+    if let Some(s) = content.as_str() {
+        return s.trim().to_string();
+    }
+    if let Some(parts) = content.as_array() {
+        let mut out = Vec::new();
+        for part in parts {
+            if let Some(text) = part.get("text").and_then(Value::as_str) {
+                if !text.trim().is_empty() {
+                    out.push(text.trim());
+                }
+            }
+        }
+        return out.join("\n");
+    }
+    String::new()
+}
+
+/// Executes a real multi-step client-side agentic tool-calling loop directly
+/// from the browser against Ungate, Anthropic API, Gemini API, or any
+/// OpenAI-compatible endpoint (OpenAI, OpenRouter, Ollama, LM Studio).
+#[cfg(any(feature = "csr", feature = "hydrate"))]
+pub async fn run_live_agentic_loop(input: LiveAgenticInput) -> Result<LiveAgenticResult, String> {
+    if !input.config.is_external_provider() {
+        return Err(
+            "Live agentic loop requires an external provider (Ungate, Anthropic, Gemini, or OpenAI-compatible)."
+                .to_string(),
+        );
+    }
+    let question = input.question.trim().to_string();
+    if question.is_empty() {
+        return Err("Enter a clinical question before running the live agent.".to_string());
+    }
+
+    let base_url = input.config.effective_base_url();
+    let model = input.config.effective_model();
+    let api_key = input.config.api_key_or_token.trim().to_string();
+    let needs_key = match input.config.provider {
+        LlmProviderKind::AnthropicApi | LlmProviderKind::GeminiApi => true,
+        LlmProviderKind::OpenAiCompatible => !url_is_loopback(&base_url),
+        LlmProviderKind::UngateLocal | LlmProviderKind::DeterministicLocal => false,
+    };
+    if needs_key && api_key.is_empty() {
+        return Err(format!(
+            "An API key or OAuth Bearer token is required for {}.",
+            input.config.provider.short_label()
+        ));
+    }
+
+    let max_steps = input.max_steps.clamp(1, 10);
+    let budget = RunBudget {
+        max_steps,
+        max_tool_calls: max_steps,
+        max_citations: 6,
+    }
+    .clamped();
+
+    let mut system_prompt = build_agent_system_prompt(
+        input.audience,
+        &input.active_patient,
+        input.panel.len(),
+        input.config.allow_part2_in_ai,
+        input.panel_wide_scope,
+    );
+    if !input.prior_working_notes.is_empty() {
+        system_prompt.push_str("\n\nPrior thread working notes:\n");
+        let start = input.prior_working_notes.len().saturating_sub(3);
+        for note in &input.prior_working_notes[start..] {
+            let cited = if note.cited_record_ids.is_empty() {
+                "none".to_string()
+            } else {
+                note.cited_record_ids.join(", ")
+            };
+            system_prompt.push_str(&format!(
+                "- Turn {}: {} [records: {}]\n",
+                note.turn_index, note.summary, cited
+            ));
+        }
+    }
+
+    let run_id = format!(
+        "live-{}-t{}",
+        input.active_patient.id,
+        input.turn_index.max(1)
+    );
+    let mut events = vec![AgentEvent::RunStarted {
+        run_id: run_id.clone(),
+        patient_id: input.active_patient.id.clone(),
+        audience: input.audience,
+        max_steps,
+    }];
+
+    let mut care_tasks = input.care_tasks;
+    let mut visit_questions = input.visit_questions;
+    let mut prepared_reply_drafts = input.prepared_reply_drafts;
+    let mut mutated_tasks = false;
+    let mut mutated_visit_questions = false;
+    let mut mutated_reply_drafts = false;
+
+    let mut steps: Vec<AgentStep> = Vec::new();
+    let mut citations: Vec<ChatCitation> = Vec::new();
+    let mut seen_citation_ids: HashSet<String> = HashSet::new();
+    let mut cited_values: Vec<CitedValue> = Vec::new();
+    let mut seen_values: HashSet<(String, String, String)> = HashSet::new();
+    let mut latest_working_note: Option<WorkingNote> = None;
+
+    let mut final_answer = String::new();
+    let mut outcome = HarnessOutcome::CutOff {
+        budget_limit: max_steps,
+    };
+
+    if matches!(input.config.provider, LlmProviderKind::AnthropicApi) {
+        let endpoint = normalize_anthropic_messages_url(&base_url);
+        let tools = anthropic_tools_json(input.audience);
+        let mut messages: Vec<Value> = vec![json!({
+            "role": "user",
+            "content": question
+        })];
+
+        for round in 0..max_steps {
+            let req_body = json!({
+                "model": model,
+                "max_tokens": 1400,
+                "system": system_prompt,
+                "messages": messages,
+                "tools": tools
+            })
+            .to_string();
+
+            let (status, resp_text) = browser_fetch_json(
+                "POST",
+                &endpoint,
+                &[
+                    ("content-type", "application/json"),
+                    ("x-api-key", api_key.as_str()),
+                    ("anthropic-version", "2023-06-01"),
+                    ("anthropic-dangerous-direct-browser-access", "true"),
+                ],
+                Some(&req_body),
+            )
+            .await?;
+
+            if !(200..300).contains(&status) {
+                return Err(format!(
+                    "Anthropic API error (HTTP {status}): {}",
+                    extract_api_error(&resp_text)
+                ));
+            }
+
+            let parsed: Value = serde_json::from_str(&resp_text)
+                .map_err(|err| format!("Malformed JSON from Anthropic API: {err}"))?;
+            let content_blocks = parsed
+                .get("content")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+
+            let mut text_parts = Vec::new();
+            let mut tool_uses: Vec<(String, String, Value)> = Vec::new();
+            for block in &content_blocks {
+                match block.get("type").and_then(Value::as_str) {
+                    Some("text") => {
+                        if let Some(txt) = block.get("text").and_then(Value::as_str) {
+                            if !txt.trim().is_empty() {
+                                text_parts.push(txt.trim().to_string());
+                            }
+                        }
+                    }
+                    Some("tool_use") => {
+                        let id = block
+                            .get("id")
+                            .and_then(Value::as_str)
+                            .unwrap_or("toolu_missing")
+                            .to_string();
+                        let name = block
+                            .get("name")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                            .to_string();
+                        let args = block.get("input").cloned().unwrap_or_else(|| json!({}));
+                        tool_uses.push((id, name, args));
+                    }
+                    _ => {}
+                }
+            }
+
+            if !text_parts.is_empty() {
+                final_answer = text_parts.join("\n\n");
+            }
+
+            if tool_uses.is_empty() {
+                outcome = HarnessOutcome::Finished;
+                break;
+            }
+
+            messages.push(json!({
+                "role": "assistant",
+                "content": content_blocks
+            }));
+
+            let mut tool_results_blocks = Vec::new();
+            for (tool_use_id, tool_name, args) in tool_uses {
+                let step_index = steps.len() + 1;
+                let mut ctx = ToolExecutionContext {
+                    audience: input.audience,
+                    active_patient: &input.active_patient,
+                    panel: &input.panel,
+                    allergies_by_patient: &input.allergies_by_patient,
+                    care_tasks: &mut care_tasks,
+                    visit_questions: &mut visit_questions,
+                    prepared_reply_drafts: &mut prepared_reply_drafts,
+                    allow_part2_in_ai: input.config.allow_part2_in_ai,
+                    panel_wide_scope: input.panel_wide_scope,
+                };
+                let call_outcome = execute_tool_call_json(
+                    step_index,
+                    input.turn_index,
+                    &tool_name,
+                    &args,
+                    &mut ctx,
+                );
+                mutated_tasks |= call_outcome.mutated_tasks;
+                mutated_visit_questions |= call_outcome.mutated_visit_questions;
+                mutated_reply_drafts |= call_outcome.mutated_reply_drafts;
+
+                events.push(AgentEvent::ToolCalled {
+                    step_index,
+                    tool_name: call_outcome.step.tool_name.clone(),
+                    tool_label: call_outcome.step.tool_label.clone(),
+                    arguments_summary: call_outcome.step.arguments_summary.clone(),
+                });
+                events.push(AgentEvent::ToolCompleted {
+                    step: call_outcome.step.clone(),
+                });
+                let is_error = matches!(
+                    call_outcome.step.status,
+                    ToolExecutionStatus::Refused { .. }
+                );
+                steps.push(call_outcome.step);
+
+                for c in call_outcome.citations {
+                    if seen_citation_ids.insert(c.record_id.clone()) {
+                        citations.push(c);
+                    }
+                }
+                for cv in call_outcome.cited_values {
+                    let key = (cv.record_id.clone(), cv.label.clone(), cv.value.clone());
+                    if seen_values.insert(key) {
+                        cited_values.push(cv);
+                    }
+                }
+                if let Some(note) = call_outcome.working_note {
+                    events.push(AgentEvent::WorkingNoteSaved { note: note.clone() });
+                    latest_working_note = Some(note);
+                }
+
+                tool_results_blocks.push(json!({
+                    "type": "tool_result",
+                    "tool_use_id": tool_use_id,
+                    "content": call_outcome.result_json.to_string(),
+                    "is_error": is_error
+                }));
+            }
+
+            messages.push(json!({
+                "role": "user",
+                "content": tool_results_blocks
+            }));
+
+            if round + 1 == max_steps {
+                outcome = HarnessOutcome::CutOff {
+                    budget_limit: max_steps,
+                };
+            }
+        }
+    } else {
+        let endpoint = normalize_openai_chat_completions_url(&base_url);
+        let tools = openai_tools_json(input.audience);
+        let mut messages: Vec<Value> = vec![
+            json!({ "role": "system", "content": system_prompt }),
+            json!({ "role": "user", "content": question }),
+        ];
+
+        let auth_header = format!("Bearer {api_key}");
+        let mut headers = vec![("content-type", "application/json")];
+        if !api_key.is_empty() {
+            headers.push(("authorization", auth_header.as_str()));
+        }
+
+        for round in 0..max_steps {
+            let req_body = json!({
+                "model": model,
+                "messages": messages,
+                "tools": tools,
+                "tool_choice": "auto"
+            })
+            .to_string();
+
+            let (status, resp_text) =
+                browser_fetch_json("POST", &endpoint, &headers, Some(&req_body)).await?;
+
+            if !(200..300).contains(&status) {
+                return Err(format!(
+                    "{} error (HTTP {status}): {}",
+                    input.config.provider.short_label(),
+                    extract_api_error(&resp_text)
+                ));
+            }
+
+            let parsed: Value = serde_json::from_str(&resp_text)
+                .map_err(|err| format!("Malformed JSON from model endpoint: {err}"))?;
+            let message = parsed
+                .get("choices")
+                .and_then(Value::as_array)
+                .and_then(|arr| arr.first())
+                .and_then(|c| c.get("message"))
+                .cloned()
+                .ok_or_else(|| "Model response did not include choices[0].message.".to_string())?;
+
+            let text = message
+                .get("content")
+                .map(extract_openai_text_content)
+                .unwrap_or_default();
+            if !text.is_empty() {
+                final_answer = text;
+            }
+
+            let tool_calls = message
+                .get("tool_calls")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+
+            if tool_calls.is_empty() {
+                outcome = HarnessOutcome::Finished;
+                break;
+            }
+
+            messages.push(message);
+
+            for tc in tool_calls {
+                let call_id = tc
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .unwrap_or("call_missing")
+                    .to_string();
+                let func = tc.get("function").unwrap_or(&Value::Null);
+                let tool_name = func
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string();
+                let raw_args = func.get("arguments").unwrap_or(&Value::Null);
+                let args: Value = match raw_args {
+                    Value::String(s) if !s.trim().is_empty() => {
+                        serde_json::from_str(s).unwrap_or_else(|_| json!({}))
+                    }
+                    Value::Object(_) => raw_args.clone(),
+                    _ => json!({}),
+                };
+
+                let step_index = steps.len() + 1;
+                let mut ctx = ToolExecutionContext {
+                    audience: input.audience,
+                    active_patient: &input.active_patient,
+                    panel: &input.panel,
+                    allergies_by_patient: &input.allergies_by_patient,
+                    care_tasks: &mut care_tasks,
+                    visit_questions: &mut visit_questions,
+                    prepared_reply_drafts: &mut prepared_reply_drafts,
+                    allow_part2_in_ai: input.config.allow_part2_in_ai,
+                    panel_wide_scope: input.panel_wide_scope,
+                };
+                let call_outcome = execute_tool_call_json(
+                    step_index,
+                    input.turn_index,
+                    &tool_name,
+                    &args,
+                    &mut ctx,
+                );
+                mutated_tasks |= call_outcome.mutated_tasks;
+                mutated_visit_questions |= call_outcome.mutated_visit_questions;
+                mutated_reply_drafts |= call_outcome.mutated_reply_drafts;
+
+                events.push(AgentEvent::ToolCalled {
+                    step_index,
+                    tool_name: call_outcome.step.tool_name.clone(),
+                    tool_label: call_outcome.step.tool_label.clone(),
+                    arguments_summary: call_outcome.step.arguments_summary.clone(),
+                });
+                events.push(AgentEvent::ToolCompleted {
+                    step: call_outcome.step.clone(),
+                });
+                steps.push(call_outcome.step);
+
+                for c in call_outcome.citations {
+                    if seen_citation_ids.insert(c.record_id.clone()) {
+                        citations.push(c);
+                    }
+                }
+                for cv in call_outcome.cited_values {
+                    let key = (cv.record_id.clone(), cv.label.clone(), cv.value.clone());
+                    if seen_values.insert(key) {
+                        cited_values.push(cv);
+                    }
+                }
+                if let Some(note) = call_outcome.working_note {
+                    events.push(AgentEvent::WorkingNoteSaved { note: note.clone() });
+                    latest_working_note = Some(note);
+                }
+
+                messages.push(json!({
+                    "role": "tool",
+                    "tool_call_id": call_id,
+                    "content": call_outcome.result_json.to_string()
+                }));
+            }
+
+            if round + 1 == max_steps {
+                outcome = HarnessOutcome::CutOff {
+                    budget_limit: max_steps,
+                };
+            }
+        }
+    }
+
+    if final_answer.trim().is_empty() {
+        if matches!(outcome, HarnessOutcome::CutOff { .. }) {
+            final_answer = format!(
+                "Reached the {max_steps}-step tool-calling budget after executing {} client-side tool call(s). Expand the agent trace above to inspect gathered evidence or ask a narrower follow-up.",
+                steps.len()
+            );
+        } else {
+            final_answer =
+                "The model returned an empty response. Try asking a more specific chart question."
+                    .to_string();
+        }
+    }
+
+    let grounded = !citations.is_empty() || !steps.is_empty();
+    let part2_basis = if input.config.allow_part2_in_ai {
+        "42 CFR Part 2 SUD opt-in enabled; § 2.31(b) counseling notes withheld"
+    } else {
+        "42 CFR Part 2 AI Shield active (SUD & § 2.31(b) records stripped)"
+    };
+    let basis = format!(
+        "Live client-side tool loop · {} tool step(s) · {} cited record(s) · {part2_basis}",
+        steps.len(),
+        citations.len()
+    );
+    let engine_label = format_engine_label(&input.config);
+
+    events.push(AgentEvent::AnswerReady {
+        grounded,
+        answer: final_answer.clone(),
+        citations: citations.clone(),
+        cited_values: cited_values.clone(),
+    });
+    events.push(AgentEvent::RunFinished {
+        outcome: outcome.clone(),
+        steps_used: steps.len(),
+        tool_calls_used: steps.len(),
+    });
+
+    let turn = AgentTurn {
+        run_id,
+        turn_index: input.turn_index,
+        patient_id: input.active_patient.id,
+        audience: input.audience,
+        question,
+        outcome,
+        grounded,
+        answer: final_answer,
+        basis,
+        engine_label,
+        steps,
+        citations,
+        cited_values,
+        working_note: latest_working_note,
+        budget,
+        events,
+    };
+
+    Ok(LiveAgenticResult {
+        turn,
+        care_tasks,
+        visit_questions,
+        prepared_reply_drafts,
+        mutated_tasks,
+        mutated_visit_questions,
+        mutated_reply_drafts,
+    })
+}
+
+// =============================================================================
+// 4. Reusable Leptos Components
+// =============================================================================
+
+/// Reusable BYOK & Ungate AI Provider Connect Bar with built-in AI Training
+/// Opt-Out guide, 42 CFR Part 2 AI Shield, and honest HIPAA/BAA notice.
+#[component]
+pub fn AiProviderConnectBar(
+    config: RwSignal<LlmProviderConfig>,
+    audience: AgentAudience,
+    #[prop(optional)] compact_default: bool,
+) -> impl IntoView {
+    let expanded = RwSignal::new(false);
+    let show_all_guides = RwSignal::new(false);
+    let busy = RwSignal::new(false);
+    let status_notice = RwSignal::new(Option::<String>::None);
+    let error_notice = RwSignal::new(Option::<String>::None);
+    let detected_models = RwSignal::new(Vec::<String>::new());
+    let connected_accounts = RwSignal::new(Vec::<String>::new());
+    let pending_oauth = RwSignal::new(Option::<UngateOAuthStart>::None);
+    let claude_code_input = RwSignal::new(String::new());
+
+    let is_physician = audience == AgentAudience::Physician;
+    let active_provider = Memo::new(move |_| config.get().provider);
+    let active_guide = Memo::new(move |_| provider_privacy_guide(&config.get()));
+
+    let apply_preset_click = move |preset: &'static str| {
+        error_notice.set(None);
+        status_notice.set(None);
+        config.update(|cfg| {
+            cfg.apply_preset(preset);
+            save_byok_config(cfg);
+        });
+    };
+
+    let on_probe_ungate = move |_| {
+        error_notice.set(None);
+        status_notice.set(None);
+        #[cfg(any(feature = "csr", feature = "hydrate"))]
+        {
+            let base = config.get_untracked().effective_base_url();
+            busy.set(true);
+            wasm_bindgen_futures::spawn_local(async move {
+                match probe_ungate_server(&base).await {
+                    Ok(res) => {
+                        if let Some(first_model) = res.models.first() {
+                            config.update(|cfg| {
+                                if cfg.model.trim().is_empty() {
+                                    cfg.model = first_model.clone();
+                                    save_byok_config(cfg);
+                                }
+                            });
+                        }
+                        detected_models.set(res.models);
+                        connected_accounts.set(res.connected_accounts);
+                        status_notice.set(Some(res.summary));
+                    }
+                    Err(err) => error_notice.set(Some(err)),
+                }
+                busy.set(false);
+            });
+        }
+    };
+
+    let trigger_ungate_oauth = move |provider_slug: &'static str| {
+        error_notice.set(None);
+        status_notice.set(None);
+        #[cfg(any(feature = "csr", feature = "hydrate"))]
+        {
+            let base = config.get_untracked().effective_base_url();
+            busy.set(true);
+            wasm_bindgen_futures::spawn_local(async move {
+                match start_ungate_oauth(&base, provider_slug).await {
+                    Ok(started) => {
+                        status_notice.set(Some(started.message.clone()));
+                        pending_oauth.set(Some(started));
+                    }
+                    Err(err) => error_notice.set(Some(err)),
+                }
+                busy.set(false);
+            });
+        }
+        #[cfg(not(any(feature = "csr", feature = "hydrate")))]
+        {
+            let _ = provider_slug;
+        }
+    };
+
+    let on_complete_claude_oauth = move |ev: leptos::ev::SubmitEvent| {
+        ev.prevent_default();
+        error_notice.set(None);
+        status_notice.set(None);
+        #[cfg(any(feature = "csr", feature = "hydrate"))]
+        {
+            let base = config.get_untracked().effective_base_url();
+            let code = claude_code_input.get_untracked();
+            let session_id = pending_oauth
+                .get_untracked()
+                .map(|s| s.session_id)
+                .unwrap_or_default();
+            busy.set(true);
+            wasm_bindgen_futures::spawn_local(async move {
+                match complete_ungate_claude_oauth(&base, &code, &session_id).await {
+                    Ok(msg) => {
+                        claude_code_input.set(String::new());
+                        pending_oauth.set(None);
+                        status_notice.set(Some(msg));
+                        if let Ok(probe) = probe_ungate_server(&base).await {
+                            detected_models.set(probe.models);
+                            connected_accounts.set(probe.connected_accounts);
+                        }
+                    }
+                    Err(err) => error_notice.set(Some(err)),
+                }
+                busy.set(false);
+            });
+        }
+    };
+
+    let on_test_connection = move |_| {
+        error_notice.set(None);
+        status_notice.set(None);
+        #[cfg(any(feature = "csr", feature = "hydrate"))]
+        {
+            let snapshot = config.get_untracked();
+            busy.set(true);
+            wasm_bindgen_futures::spawn_local(async move {
+                match test_provider_connection(&snapshot).await {
+                    Ok(msg) => status_notice.set(Some(msg)),
+                    Err(err) => error_notice.set(Some(err)),
+                }
+                busy.set(false);
+            });
+        }
+    };
+
+    let container_cls = if compact_default {
+        "rounded-xl border border-white/10 bg-slate-950/65 px-3.5 py-2.5 text-xs text-slate-200"
+    } else {
+        "rounded-2xl border border-white/15 bg-slate-950/80 p-3.5 text-xs text-slate-200"
+    };
+
+    view! {
+        <section
+            data-byok-connect-bar="true"
+            data-byok-audience=audience.label()
+            data-byok-compact=compact_default.to_string()
+            class=container_cls
+        >
+            // Compact 1-line status pill & toggle bar
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-slate-900 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                        <span class=move || {
+                            if config.get().is_external_provider() {
+                                "h-1.5 w-1.5 rounded-full bg-cyan-400"
+                            } else {
+                                "h-1.5 w-1.5 rounded-full bg-emerald-400"
+                            }
+                        }></span>
+                        {move || {
+                            let cfg = config.get();
+                            if cfg.is_external_provider() {
+                                format!("{} · {}", cfg.provider.short_label(), cfg.effective_model())
+                            } else {
+                                cfg.provider.short_label().to_string()
+                            }
+                        }}
+                    </span>
+                    {move || {
+                        let guide = active_guide.get();
+                        let cls = guide.tier.badge_classes();
+                        view! {
+                            <span class=format!("rounded-full border px-2.5 py-0.5 text-[10px] font-semibold {cls}")>
+                                {guide.badge_label}
+                            </span>
+                        }
+                    }}
+                    <span class=move || {
+                        if config.get().allow_part2_in_ai {
+                            "rounded-full border border-amber-400/45 bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-200"
+                        } else {
+                            "rounded-full border border-emerald-400/35 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-200"
+                        }
+                    }>
+                        {move || {
+                            if config.get().allow_part2_in_ai {
+                                "Part 2 SUD Opt-In Active (§ 2.31(b) withheld)"
+                            } else {
+                                "42 CFR Part 2 Shield: ON"
+                            }
+                        }}
+                    </span>
+                </div>
+
+                <button
+                    type="button"
+                    aria-expanded=move || expanded.get().to_string()
+                    on:click=move |_| expanded.update(|v| *v = !*v)
+                    class="min-h-[32px] rounded-full border border-cyan-400/40 bg-cyan-500/10 px-3 py-1 text-[11px] font-semibold text-cyan-200 transition hover:bg-cyan-500/20"
+                >
+                    {move || if expanded.get() {
+                        "Hide AI Connection ▴"
+                    } else {
+                        "Connect Your AI / Privacy Guide ▾"
+                    }}
+                </button>
+            </div>
+
+            // Expandable BYOK drawer (kept in DOM with CSS `hidden` when collapsed so
+            // SSR output and screen-reader semantics stay clean while compact_default stays calm)
+            <div class=move || {
+                if expanded.get() {
+                    "mt-3.5 space-y-3.5 border-t border-white/10 pt-3.5"
+                } else {
+                    "hidden"
+                }
+            }>
+                // Zero-server reassurance strip
+                <p class="rounded-lg border border-emerald-400/25 bg-emerald-500/10 px-3 py-2 text-[11px] leading-relaxed text-emerald-100">
+                    "Zero server storage: dabney.moe never receives your health records, prompts, or API keys — calls go straight from your browser to your chosen AI."
+                </p>
+
+                // Provider quick-preset buttons
+                <div class="space-y-1.5">
+                    <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        "Choose AI Backend (Client-Side Tool Execution)"
+                    </p>
+                    <div class="flex flex-wrap gap-1.5">
+                        {[
+                            ("local", "Built-in Offline"),
+                            ("ungate", "Ungate (Claude / Codex / Gemini Sub)"),
+                            ("anthropic", "Anthropic API"),
+                            ("gemini", "Gemini API"),
+                            ("openai", "OpenAI API"),
+                            ("openrouter", "OpenRouter (ZDR)"),
+                            ("ollama", "Ollama (100% Local)"),
+                            ("lmstudio", "LM Studio (100% Local)"),
+                        ]
+                        .into_iter()
+                        .map(|(preset_id, label)| {
+                            let is_active = move || {
+                                let cfg = config.get();
+                                let base = cfg.effective_base_url().to_ascii_lowercase();
+                                match preset_id {
+                                    "local" => cfg.provider == LlmProviderKind::DeterministicLocal,
+                                    "ungate" => cfg.provider == LlmProviderKind::UngateLocal,
+                                    "anthropic" => cfg.provider == LlmProviderKind::AnthropicApi,
+                                    "gemini" => cfg.provider == LlmProviderKind::GeminiApi,
+                                    "openrouter" => {
+                                        cfg.provider == LlmProviderKind::OpenAiCompatible
+                                            && base.contains("openrouter.ai")
+                                    }
+                                    "ollama" => {
+                                        cfg.provider == LlmProviderKind::OpenAiCompatible
+                                            && base.contains(":11434")
+                                    }
+                                    "lmstudio" => {
+                                        cfg.provider == LlmProviderKind::OpenAiCompatible
+                                            && base.contains(":1234")
+                                    }
+                                    "openai" => {
+                                        cfg.provider == LlmProviderKind::OpenAiCompatible
+                                            && !base.contains("openrouter.ai")
+                                            && !base.contains(":11434")
+                                            && !base.contains(":1234")
+                                    }
+                                    _ => false,
+                                }
+                            };
+                            view! {
+                                <button
+                                    type="button"
+                                    on:click=move |_| apply_preset_click(preset_id)
+                                    class=move || {
+                                        if is_active() {
+                                            "rounded-lg border border-cyan-400/60 bg-cyan-500/20 px-2.5 py-1.5 text-[11px] font-semibold text-white"
+                                        } else {
+                                            "rounded-lg border border-white/10 bg-slate-900/75 px-2.5 py-1.5 text-[11px] font-medium text-slate-300 transition hover:border-white/25 hover:text-white"
+                                        }
+                                    }
+                                >
+                                    {label}
+                                </button>
+                            }
+                        })
+                        .collect_view()}
+                    </div>
+                </div>
+
+                // Ungate Local Proxy controls & 1-click Subscription OAuth
+                {move || (active_provider.get() == LlmProviderKind::UngateLocal).then(|| view! {
+                    <div class="space-y-3 rounded-xl border border-cyan-400/25 bg-slate-900/75 p-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <p class="text-xs font-semibold text-white">
+                                    "Local Ungate Proxy (Use Existing Claude / ChatGPT Codex / Gemini Subscriptions)"
+                                </p>
+                                <p class="text-[11px] text-slate-400">
+                                    "Connects directly from your browser to Ungate on 127.0.0.1:47821."
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                disabled=move || busy.get()
+                                on:click=on_probe_ungate
+                                class="min-h-[34px] rounded-lg border border-cyan-400/50 bg-cyan-500/15 px-3 py-1.5 text-[11px] font-semibold text-cyan-100 transition hover:bg-cyan-500/25 disabled:opacity-50"
+                            >
+                                {move || if busy.get() { "Checking Ungate…" } else { "Auto-Detect Local Ungate" }}
+                            </button>
+                        </div>
+
+                        <div class="grid gap-2.5 sm:grid-cols-2">
+                            <label class="space-y-1">
+                                <span class="block text-[11px] font-medium text-slate-300">
+                                    "Ungate Endpoint URL"
+                                </span>
+                                <input
+                                    type="url"
+                                    placeholder="http://127.0.0.1:47821"
+                                    prop:value=move || config.get().base_url
+                                    on:input=move |ev| {
+                                        let val = event_target_value(&ev);
+                                        config.update(|cfg| {
+                                            cfg.base_url = val;
+                                            save_byok_config(cfg);
+                                        });
+                                    }
+                                    class="w-full rounded-lg border border-white/15 bg-slate-950 px-2.5 py-1.5 font-mono text-[11px] text-white focus:border-cyan-400 focus:outline-none"
+                                />
+                            </label>
+                            <label class="space-y-1">
+                                <span class="block text-[11px] font-medium text-slate-300">
+                                    "Model ID"
+                                </span>
+                                <input
+                                    type="text"
+                                    placeholder="claude-sonnet-4-5"
+                                    prop:value=move || config.get().model
+                                    on:input=move |ev| {
+                                        let val = event_target_value(&ev);
+                                        config.update(|cfg| {
+                                            cfg.model = val;
+                                            save_byok_config(cfg);
+                                        });
+                                    }
+                                    class="w-full rounded-lg border border-white/15 bg-slate-950 px-2.5 py-1.5 font-mono text-[11px] text-white focus:border-cyan-400 focus:outline-none"
+                                />
+                            </label>
+                        </div>
+
+                        // Detected or suggested model chips
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                                "Models:"
+                            </span>
+                            {move || {
+                                let detected = detected_models.get();
+                                let list: Vec<String> = if detected.is_empty() {
+                                    LlmProviderKind::UngateLocal
+                                        .suggested_models()
+                                        .iter()
+                                        .map(|m| (*m).to_string())
+                                        .collect()
+                                } else {
+                                    detected.into_iter().take(12).collect()
+                                };
+                                list.into_iter()
+                                    .map(|m| {
+                                        let m_click = m.clone();
+                                        view! {
+                                            <button
+                                                type="button"
+                                                on:click=move |_| {
+                                                    let chosen = m_click.clone();
+                                                    config.update(|cfg| {
+                                                        cfg.model = chosen;
+                                                        save_byok_config(cfg);
+                                                    });
+                                                }
+                                                class="rounded-full border border-white/15 bg-slate-950 px-2 py-0.5 font-mono text-[10px] text-cyan-200 transition hover:border-cyan-400/50 hover:bg-cyan-500/15"
+                                            >
+                                                {m}
+                                            </button>
+                                        }
+                                    })
+                                    .collect_view()
+                            }}
+                        </div>
+
+                        // Connected accounts list from probe
+                        {move || {
+                            let accts = connected_accounts.get();
+                            (!accts.is_empty()).then(|| view! {
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <span class="text-[10px] font-semibold uppercase tracking-wider text-emerald-300">
+                                        "Connected:"
+                                    </span>
+                                    {accts
+                                        .into_iter()
+                                        .map(|a| view! {
+                                            <span class="rounded-full border border-emerald-400/35 bg-emerald-500/10 px-2 py-0.5 text-[10px] text-emerald-200">
+                                                {a}
+                                            </span>
+                                        })
+                                        .collect_view()}
+                                </div>
+                            })
+                        }}
+
+                        // 1-click Subscription OAuth triggers via local Ungate
+                        <div class="space-y-2 border-t border-white/10 pt-2.5">
+                            <p class="text-[11px] font-semibold text-slate-300">
+                                "Sign in with Subscription via Local Ungate:"
+                            </p>
+                            <div class="flex flex-wrap gap-1.5">
+                                <button
+                                    type="button"
+                                    disabled=move || busy.get()
+                                    on:click=move |_| trigger_ungate_oauth("claude")
+                                    class="rounded-lg border border-amber-400/40 bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-100 transition hover:bg-amber-500/20 disabled:opacity-50"
+                                >
+                                    "Sign in with Claude (Ungate)"
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled=move || busy.get()
+                                    on:click=move |_| trigger_ungate_oauth("openai")
+                                    class="rounded-lg border border-emerald-400/40 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-100 transition hover:bg-emerald-500/20 disabled:opacity-50"
+                                >
+                                    "Sign in with ChatGPT / Codex (Ungate)"
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled=move || busy.get()
+                                    on:click=move |_| trigger_ungate_oauth("gemini")
+                                    class="rounded-lg border border-sky-400/40 bg-sky-500/10 px-2.5 py-1 text-[11px] font-semibold text-sky-100 transition hover:bg-sky-500/20 disabled:opacity-50"
+                                >
+                                    "Sign in with Gemini (Ungate)"
+                                </button>
+                            </div>
+
+                            // Active OAuth handoff link + Claude code-paste completion form
+                            {move || pending_oauth.get().map(|oauth| {
+                                let is_claude = oauth.provider == "claude";
+                                view! {
+                                    <div class="space-y-2 rounded-lg border border-cyan-400/35 bg-slate-950/90 p-2.5 text-[11px]">
+                                        <p class="text-slate-200">{oauth.message}</p>
+                                        {oauth.auth_url.map(|url| view! {
+                                            <a
+                                                href=url
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                class="inline-flex items-center gap-1 rounded-md border border-cyan-400/50 bg-cyan-500/15 px-2.5 py-1 font-semibold text-cyan-100 hover:bg-cyan-500/25"
+                                            >
+                                                "Open Provider Sign-In Window ↗"
+                                            </a>
+                                        })}
+                                        {is_claude.then(|| view! {
+                                            <form on:submit=on_complete_claude_oauth class="flex flex-wrap items-center gap-2 pt-1">
+                                                <input
+                                                    type="text"
+                                                    placeholder="Paste Claude authorization code here…"
+                                                    prop:value=move || claude_code_input.get()
+                                                    on:input=move |ev| claude_code_input.set(event_target_value(&ev))
+                                                    class="min-w-[200px] flex-1 rounded-lg border border-white/15 bg-slate-900 px-2.5 py-1.5 font-mono text-[11px] text-white focus:border-cyan-400 focus:outline-none"
+                                                />
+                                                <button
+                                                    type="submit"
+                                                    disabled=move || busy.get()
+                                                    class="rounded-lg bg-cyan-500 px-3 py-1.5 text-[11px] font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:opacity-50"
+                                                >
+                                                    "Complete Claude Sign-In"
+                                                </button>
+                                            </form>
+                                        })}
+                                    </div>
+                                }
+                            })}
+                        </div>
+                    </div>
+                })}
+
+                // Direct API / OAuth / Local OpenAI-Compatible configuration
+                {move || {
+                    let kind = active_provider.get();
+                    matches!(
+                        kind,
+                        LlmProviderKind::AnthropicApi
+                            | LlmProviderKind::GeminiApi
+                            | LlmProviderKind::OpenAiCompatible
+                    )
+                    .then(|| view! {
+                        <div class="space-y-3 rounded-xl border border-white/10 bg-slate-900/75 p-3">
+                            <div class="grid gap-2.5 sm:grid-cols-2">
+                                <label class="space-y-1">
+                                    <span class="block text-[11px] font-medium text-slate-300">
+                                        "API Base URL"
+                                    </span>
+                                    <input
+                                        type="url"
+                                        placeholder=kind.default_base_url()
+                                        prop:value=move || config.get().base_url
+                                        on:input=move |ev| {
+                                            let val = event_target_value(&ev);
+                                            config.update(|cfg| {
+                                                cfg.base_url = val;
+                                                save_byok_config(cfg);
+                                            });
+                                        }
+                                        class="w-full rounded-lg border border-white/15 bg-slate-950 px-2.5 py-1.5 font-mono text-[11px] text-white focus:border-cyan-400 focus:outline-none"
+                                    />
+                                </label>
+                                <label class="space-y-1">
+                                    <span class="block text-[11px] font-medium text-slate-300">
+                                        "Model ID"
+                                    </span>
+                                    <input
+                                        type="text"
+                                        placeholder=kind.default_model()
+                                        prop:value=move || config.get().model
+                                        on:input=move |ev| {
+                                            let val = event_target_value(&ev);
+                                            config.update(|cfg| {
+                                                cfg.model = val;
+                                                save_byok_config(cfg);
+                                            });
+                                        }
+                                        class="w-full rounded-lg border border-white/15 bg-slate-950 px-2.5 py-1.5 font-mono text-[11px] text-white focus:border-cyan-400 focus:outline-none"
+                                    />
+                                </label>
+                            </div>
+
+                            // Suggested model chips
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                                    "Suggested:"
+                                </span>
+                                {kind
+                                    .suggested_models()
+                                    .iter()
+                                    .map(|m| {
+                                        let m_str = *m;
+                                        view! {
+                                            <button
+                                                type="button"
+                                                on:click=move |_| {
+                                                    config.update(|cfg| {
+                                                        cfg.model = m_str.to_string();
+                                                        save_byok_config(cfg);
+                                                    });
+                                                }
+                                                class="rounded-full border border-white/15 bg-slate-950 px-2 py-0.5 font-mono text-[10px] text-cyan-200 transition hover:border-cyan-400/50 hover:bg-cyan-500/15"
+                                            >
+                                                {m_str}
+                                            </button>
+                                        }
+                                    })
+                                    .collect_view()}
+                            </div>
+
+                            <label class="block space-y-1">
+                                <span class="block text-[11px] font-medium text-slate-300">
+                                    {move || {
+                                        if config.get().is_local_loopback() {
+                                            "API Key / OAuth Bearer Token (optional for local Ollama / LM Studio)"
+                                        } else {
+                                            "API Key / OAuth Bearer Token (browser memory only by default)"
+                                        }
+                                    }}
+                                </span>
+                                <input
+                                    type="password"
+                                    autocomplete="off"
+                                    placeholder="sk-... / AIza... / OAuth token"
+                                    prop:value=move || config.get().api_key_or_token
+                                    on:input=move |ev| {
+                                        let val = event_target_value(&ev);
+                                        config.update(|cfg| {
+                                            cfg.api_key_or_token = val;
+                                            save_byok_config(cfg);
+                                        });
+                                    }
+                                    class="w-full rounded-lg border border-white/15 bg-slate-950 px-2.5 py-1.5 font-mono text-[11px] text-white focus:border-cyan-400 focus:outline-none"
+                                />
+                            </label>
+
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <label class="inline-flex cursor-pointer items-center gap-2 text-[11px] text-slate-300">
+                                    <input
+                                        type="checkbox"
+                                        prop:checked=move || config.get().remember_secret_locally
+                                        on:change=move |ev| {
+                                            let checked = event_target_checked(&ev);
+                                            config.update(|cfg| {
+                                                cfg.remember_secret_locally = checked;
+                                                save_byok_config(cfg);
+                                            });
+                                        }
+                                        class="h-3.5 w-3.5 rounded border-white/25 bg-slate-950 text-cyan-500"
+                                    />
+                                    <span>
+                                        "Remember key in this browser only (OFF by default — stored in localStorage only if checked)"
+                                    </span>
+                                </label>
+                                <button
+                                    type="button"
+                                    disabled=move || busy.get()
+                                    on:click=on_test_connection
+                                    class="min-h-[34px] rounded-lg border border-cyan-400/50 bg-cyan-500/15 px-3 py-1.5 text-[11px] font-semibold text-cyan-100 transition hover:bg-cyan-500/25 disabled:opacity-50"
+                                >
+                                    {move || if busy.get() { "Testing…" } else { "Test Connection" }}
+                                </button>
+                            </div>
+                        </div>
+                    })
+                }}
+
+                // Inline test / probe / OAuth status messages
+                {move || status_notice.get().map(|msg| view! {
+                    <p role="status" aria-live="polite" class="rounded-lg border border-emerald-400/35 bg-emerald-500/10 px-3 py-2 text-[11px] text-emerald-100">
+                        {msg}
+                    </p>
+                })}
+                {move || error_notice.get().map(|err| view! {
+                    <p role="alert" class="rounded-lg border border-rose-400/40 bg-rose-500/10 px-3 py-2 text-[11px] text-rose-100">
+                        {err}
+                    </p>
+                })}
+
+                // Hard 42 CFR Part 2 AI Shield toggle
+                <div class="rounded-xl border border-amber-400/30 bg-amber-500/5 p-3 space-y-1.5">
+                    <label class="flex cursor-pointer items-start gap-2.5 text-[11px] text-slate-200">
+                        <input
+                            type="checkbox"
+                            prop:checked=move || config.get().allow_part2_in_ai
+                            on:change=move |ev| {
+                                let checked = event_target_checked(&ev);
+                                config.update(|cfg| {
+                                    cfg.allow_part2_in_ai = checked;
+                                    save_byok_config(cfg);
+                                });
+                            }
+                            class="mt-0.5 h-3.5 w-3.5 rounded border-amber-400/50 bg-slate-950 text-amber-400"
+                        />
+                        <span>
+                            <strong class="font-semibold text-amber-200">
+                                "Hard 42 CFR Part 2 AI Shield (Default: Protected): "
+                            </strong>
+                            "42 CFR Part 2 SUD records & § 2.31(b) counseling notes are stripped before ANY tool result reaches an AI model. Check only to explicitly allow general Part 2 SUD records (§ 2.31(b) counseling notes always stay withheld)."
+                        </span>
+                    </label>
+                </div>
+
+                // Prominent Disable AI Training & Privacy Guide section
+                <div
+                    data-ai-training-privacy-guide="true"
+                    class="rounded-xl border border-cyan-400/25 bg-slate-900/80 p-3.5 space-y-3"
+                >
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                        <div class="space-y-1">
+                            <p class="text-xs font-semibold text-white">
+                                "Disable AI Training & Privacy Guide"
+                            </p>
+                            {move || {
+                                let guide = active_guide.get();
+                                view! {
+                                    <p class="text-[11px] leading-relaxed text-slate-300">
+                                        {guide.headline}
+                                    </p>
+                                }
+                            }}
+                        </div>
+                        {move || {
+                            let guide = active_guide.get();
+                            let cls = guide.tier.badge_classes();
+                            view! {
+                                <span class=format!("rounded-full border px-2.5 py-0.5 text-[10px] font-semibold {cls}")>
+                                    {guide.badge_label}
+                                </span>
+                            }
+                        }}
+                    </div>
+
+                    // Active provider tailored steps + direct settings link
+                    {move || {
+                        let guide = active_guide.get();
+                        view! {
+                            <div class="space-y-2 rounded-lg border border-white/10 bg-slate-950/75 p-2.5">
+                                <ul class="list-disc space-y-1 pl-4 text-[11px] leading-relaxed text-slate-200">
+                                    {guide
+                                        .steps
+                                        .iter()
+                                        .map(|step| view! { <li>{*step}</li> })
+                                        .collect_view()}
+                                </ul>
+                                {guide.settings_url.map(|url| {
+                                    let link_label = guide
+                                        .settings_link_label
+                                        .unwrap_or("Open Provider Privacy Settings");
+                                    view! {
+                                        <a
+                                            href=url
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            class="inline-flex items-center gap-1 text-[11px] font-semibold text-cyan-300 underline decoration-cyan-400/40 underline-offset-2 hover:text-cyan-200"
+                                        >
+                                            {format!("{link_label} ↗")}
+                                        </a>
+                                    }
+                                })}
+                                <p class="text-[11px] text-amber-200/90">{guide.hipaa_baa_note}</p>
+                            </div>
+                        }
+                    }}
+
+                    // Honest HIPAA / BAA Notice (extra prominent for Physician audience)
+                    <div
+                        data-hipaa-baa-notice="true"
+                        class=if is_physician {
+                            "rounded-lg border border-amber-400/45 bg-amber-500/15 p-3 text-[11px] leading-relaxed text-amber-100"
+                        } else {
+                            "rounded-lg border border-white/10 bg-slate-950/65 p-2.5 text-[11px] leading-relaxed text-slate-300"
+                        }
+                    >
+                        <p class="font-semibold text-white">
+                            {if is_physician {
+                                "Physician HIPAA & Business Associate Agreement (BAA) Notice"
+                            } else {
+                                "Privacy, Zero-Server Storage & HIPAA / BAA Notice"
+                            }}
+                        </p>
+                        <p class="mt-1">{PHYSICIAN_HIPAA_BAA_NOTICE}</p>
+                    </div>
+
+                    // User opt-out confirmation checkbox
+                    <label class="flex cursor-pointer items-center gap-2 text-[11px] text-slate-200">
+                        <input
+                            type="checkbox"
+                            prop:checked=move || config.get().training_opt_out_confirmed
+                            on:change=move |ev| {
+                                let checked = event_target_checked(&ev);
+                                config.update(|cfg| {
+                                    cfg.training_opt_out_confirmed = checked;
+                                    save_byok_config(cfg);
+                                });
+                            }
+                            class="h-3.5 w-3.5 rounded border-white/25 bg-slate-950 text-emerald-400"
+                        />
+                        <span>"I confirmed my provider's AI training opt-out / privacy setting"</span>
+                    </label>
+
+                    // Complete all-provider training opt-out guide directory
+                    <div class="border-t border-white/10 pt-2.5">
+                        <button
+                            type="button"
+                            on:click=move |_| show_all_guides.update(|v| *v = !*v)
+                            class="text-[11px] font-semibold text-cyan-300 hover:text-cyan-200"
+                        >
+                            {move || if show_all_guides.get() {
+                                "Hide all provider opt-out links (Claude, ChatGPT, Gemini, OpenRouter, Ollama) ▴"
+                            } else {
+                                "Show all provider AI training opt-out links (Claude, ChatGPT, Gemini, OpenRouter, Ollama) ▾"
+                            }}
+                        </button>
+                        <div class=move || {
+                            if show_all_guides.get() {
+                                "mt-2.5 grid gap-2.5 sm:grid-cols-2"
+                            } else {
+                                "hidden"
+                            }
+                        }>
+                            {all_provider_training_guides()
+                                .iter()
+                                .map(|card| {
+                                    let badge_cls = card.tier.badge_classes();
+                                    view! {
+                                        <div
+                                            data-training-guide-card=card.id
+                                            class="rounded-lg border border-white/10 bg-slate-950/80 p-2.5 space-y-1.5"
+                                        >
+                                            <div class="flex flex-wrap items-center justify-between gap-1.5">
+                                                <p class="text-[11px] font-semibold text-white">
+                                                    {card.provider_name}
+                                                </p>
+                                                <span class=format!("rounded-full border px-2 py-0.5 text-[9px] font-semibold {badge_cls}")>
+                                                    {card.badge_label}
+                                                </span>
+                                            </div>
+                                            <p class="text-[11px] text-slate-300">{card.summary}</p>
+                                            <ul class="list-disc space-y-0.5 pl-4 text-[10px] text-slate-300">
+                                                {card
+                                                    .steps
+                                                    .iter()
+                                                    .map(|s| view! { <li>{*s}</li> })
+                                                    .collect_view()}
+                                            </ul>
+                                            {card.settings_url.map(|url| {
+                                                let lbl = card
+                                                    .settings_link_label
+                                                    .unwrap_or("Open Privacy Settings");
+                                                view! {
+                                                    <a
+                                                        href=url
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        class="inline-flex items-center gap-1 text-[10px] font-semibold text-cyan-300 underline decoration-cyan-400/40 underline-offset-2 hover:text-cyan-200"
+                                                    >
+                                                        {format!("{lbl} ↗")}
+                                                    </a>
+                                                }
+                                            })}
+                                            <p class="text-[10px] text-slate-400">{card.baa_note}</p>
+                                        </div>
+                                    }
+                                })
+                                .collect_view()}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    }
+}
+
+fn priority_badge_class(priority: CareTaskPriority) -> &'static str {
+    match priority {
+        CareTaskPriority::High => "border-rose-400/45 bg-rose-500/15 text-rose-200",
+        CareTaskPriority::Normal => "border-cyan-400/35 bg-cyan-500/10 text-cyan-200",
+        CareTaskPriority::Low => "border-slate-500/40 bg-slate-800/80 text-slate-300",
+    }
+}
+
+/// Interactive Care Tasks & Follow-Up Schedule panel with quick-add form,
+/// completion checkboxes, panel/patient filtering, and 1-click RFC 5545 `.ics`
+/// calendar export.
+#[component]
+pub fn CareTasksPanel(
+    tasks: RwSignal<Vec<CareTask>>,
+    active_patient_id: Signal<String>,
+    active_patient_name: Signal<String>,
+    audience: AgentAudience,
+    #[prop(optional)] show_all_panel_tasks: bool,
+) -> impl IntoView {
+    let show_all = RwSignal::new(show_all_panel_tasks);
+    let new_title = RwSignal::new(String::new());
+    let new_due = RwSignal::new("2026-12-01".to_string());
+    let new_category = RwSignal::new(CareTaskCategory::CareAction);
+    let new_priority = RwSignal::new(CareTaskPriority::Normal);
+    let new_recurrence = RwSignal::new(CareTaskRecurrence::Once);
+    let next_seq = RwSignal::new(1_u32);
+
+    let filtered_tasks = Memo::new(move |_| {
+        let pid = active_patient_id.get();
+        let all_mode = show_all_panel_tasks && show_all.get();
+        tasks
+            .get()
+            .into_iter()
+            .filter(|t| all_mode || t.patient_id == pid)
+            .collect::<Vec<_>>()
+    });
+
+    let calendar_name = match audience {
+        AgentAudience::Physician => "Curie Physician Panel Tasks",
+        AgentAudience::Patient => "Curie Personal Care Tasks",
+    };
+
+    let ics_href = move || {
+        let visible = filtered_tasks.get();
+        let ics = render_care_tasks_ics(&visible, calendar_name);
+        data_download_uri("text/calendar", &ics)
+    };
+
+    let on_add_task = move |ev: leptos::ev::SubmitEvent| {
+        ev.prevent_default();
+        let title = new_title.get_untracked().trim().to_string();
+        if title.is_empty() {
+            return;
+        }
+        let due_raw = new_due.get_untracked().trim().to_string();
+        let due_at = if due_raw.is_empty() {
+            "2026-12-01".to_string()
+        } else {
+            due_raw
+        };
+        let pid = active_patient_id.get_untracked();
+        let pname = active_patient_name.get_untracked();
+        let seq = next_seq.get_untracked();
+        next_seq.set(seq.saturating_add(1));
+
+        let task = CareTask {
+            id: format!("task-manual-{pid}-{seq}"),
+            patient_id: pid,
+            patient_name: pname,
+            title,
+            due_at,
+            category: new_category.get_untracked(),
+            priority: new_priority.get_untracked(),
+            status: CareTaskStatus::Pending,
+            recurrence: new_recurrence.get_untracked(),
+            notes: String::new(),
+            created_by: audience.label().to_string(),
+            linked_record_ids: Vec::new(),
+        };
+        tasks.update(|list| list.insert(0, task));
+        new_title.set(String::new());
+    };
+
+    let heading = match audience {
+        AgentAudience::Physician => "Care Tasks & Panel Follow-Ups",
+        AgentAudience::Patient => "Care Tasks & Reminders",
+    };
+
+    view! {
+        <section
+            data-care-tasks-panel="true"
+            data-care-tasks-audience=audience.label()
+            class="rounded-2xl border border-white/10 bg-slate-950/75 p-4 text-xs text-slate-200 space-y-3"
+        >
+            // Header row with counts, optional panel filter, and .ics calendar export
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2.5">
+                <div class="flex flex-wrap items-center gap-2">
+                    <h3 class="text-sm font-semibold text-white">{heading}</h3>
+                    {move || {
+                        let list = filtered_tasks.get();
+                        let completed = list
+                            .iter()
+                            .filter(|t| matches!(t.status, CareTaskStatus::Completed))
+                            .count();
+                        let open = list.len().saturating_sub(completed);
+                        view! {
+                            <span class="rounded-full border border-emerald-400/35 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-200">
+                                {format!("{open} open · {completed} done")}
+                            </span>
+                        }
+                    }}
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    {show_all_panel_tasks.then(|| view! {
+                        <button
+                            type="button"
+                            on:click=move |_| show_all.update(|v| *v = !*v)
+                            class="min-h-[30px] rounded-full border border-white/15 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-slate-200 transition hover:border-cyan-400/50 hover:text-white"
+                        >
+                            {move || if show_all.get() {
+                                "Showing: Entire Panel"
+                            } else {
+                                "Showing: Selected Patient"
+                            }}
+                        </button>
+                    })}
+                    <a
+                        href=ics_href
+                        download="curie-care-tasks.ics"
+                        data-ics-export="true"
+                        class="inline-flex min-h-[30px] items-center gap-1 rounded-full border border-cyan-400/45 bg-cyan-500/15 px-3 py-1 text-[11px] font-semibold text-cyan-100 transition hover:bg-cyan-500/25"
+                    >
+                        "Export to Calendar (.ics)"
+                    </a>
+                </div>
+            </div>
+
+            // Task list
+            {move || {
+                let list = filtered_tasks.get();
+                if list.is_empty() {
+                    view! {
+                        <p class="rounded-xl border border-white/10 bg-slate-900/60 px-3 py-2.5 text-[11px] text-slate-400">
+                            "No scheduled care tasks yet. Add one below or ask the AI assistant to schedule a follow-up."
+                        </p>
+                    }
+                    .into_any()
+                } else {
+                    let showing_panel = show_all_panel_tasks && show_all.get();
+                    view! {
+                        <ul class="space-y-2">
+                            {list
+                                .into_iter()
+                                .map(|task| {
+                                    let is_done = matches!(task.status, CareTaskStatus::Completed);
+                                    let is_ai = task.created_by == "ai_assistant";
+                                    let toggle_id = task.id.clone();
+                                    let delete_id = task.id.clone();
+                                    let prio_cls = priority_badge_class(task.priority);
+                                    let row_cls = if is_done {
+                                        "rounded-xl border border-white/5 bg-slate-900/40 p-2.5 opacity-75"
+                                    } else {
+                                        "rounded-xl border border-white/10 bg-slate-900/75 p-2.5"
+                                    };
+                                    let title_cls = if is_done {
+                                        "text-xs font-medium text-slate-400 line-through"
+                                    } else {
+                                        "text-xs font-medium text-white"
+                                    };
+                                    view! {
+                                        <li data-care-task-id=task.id.clone() class=row_cls>
+                                            <div class="flex items-start justify-between gap-2">
+                                                <label class="flex cursor-pointer items-start gap-2.5">
+                                                    <input
+                                                        type="checkbox"
+                                                        prop:checked=is_done
+                                                        on:change=move |_| {
+                                                            let id = toggle_id.clone();
+                                                            tasks.update(|all| {
+                                                                if let Some(item) = all.iter_mut().find(|t| t.id == id) {
+                                                                    item.status = match item.status {
+                                                                        CareTaskStatus::Completed => CareTaskStatus::Pending,
+                                                                        CareTaskStatus::Pending | CareTaskStatus::Snoozed => {
+                                                                            CareTaskStatus::Completed
+                                                                        }
+                                                                    };
+                                                                }
+                                                            });
+                                                        }
+                                                        class="mt-0.5 h-4 w-4 rounded border-white/25 bg-slate-950 text-emerald-400"
+                                                    />
+                                                    <div class="space-y-1">
+                                                        <p class=title_cls>{task.title}</p>
+                                                        <div class="flex flex-wrap items-center gap-1.5 text-[10px]">
+                                                            <span class=format!("rounded-full border px-2 py-0.5 font-semibold {prio_cls}")>
+                                                                {task.priority.label()}
+                                                            </span>
+                                                            <span class="rounded-full border border-white/15 bg-slate-950 px-2 py-0.5 text-slate-300">
+                                                                {task.category.short_label()}
+                                                            </span>
+                                                            <span class="font-mono text-slate-400">
+                                                                {format!("Due: {}", task.due_at)}
+                                                            </span>
+                                                            {(!matches!(task.recurrence, CareTaskRecurrence::Once)).then(|| view! {
+                                                                <span class="rounded-full border border-violet-400/35 bg-violet-500/10 px-2 py-0.5 text-violet-200">
+                                                                    {task.recurrence.label()}
+                                                                </span>
+                                                            })}
+                                                            {showing_panel.then(|| view! {
+                                                                <span class="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-slate-300">
+                                                                    {task.patient_name.clone()}
+                                                                </span>
+                                                            })}
+                                                            {is_ai.then(|| view! {
+                                                                <span class="rounded-full border border-cyan-400/40 bg-cyan-500/15 px-2 py-0.5 font-semibold text-cyan-200">
+                                                                    "AI-created"
+                                                                </span>
+                                                            })}
+                                                        </div>
+                                                        {(!task.notes.trim().is_empty()).then(|| view! {
+                                                            <p class="text-[11px] text-slate-400">{task.notes}</p>
+                                                        })}
+                                                    </div>
+                                                </label>
+                                                <button
+                                                    type="button"
+                                                    aria-label="Remove task"
+                                                    on:click=move |_| {
+                                                        let id = delete_id.clone();
+                                                        tasks.update(|all| all.retain(|t| t.id != id));
+                                                    }
+                                                    class="rounded-md border border-white/10 px-2 py-1 text-[10px] text-slate-400 transition hover:border-rose-400/40 hover:bg-rose-500/10 hover:text-rose-200"
+                                                >
+                                                    "Remove"
+                                                </button>
+                                            </div>
+                                        </li>
+                                    }
+                                })
+                                .collect_view()}
+                        </ul>
+                    }
+                    .into_any()
+                }
+            }}
+
+            // Compact Quick-Add Task form
+            <form
+                on:submit=on_add_task
+                class="grid gap-2 border-t border-white/10 pt-3 sm:grid-cols-12"
+            >
+                <input
+                    type="text"
+                    placeholder="Add a care task or follow-up reminder…"
+                    prop:value=move || new_title.get()
+                    on:input=move |ev| new_title.set(event_target_value(&ev))
+                    class="sm:col-span-5 rounded-lg border border-white/15 bg-slate-900 px-2.5 py-1.5 text-[11px] text-white placeholder:text-slate-400 focus:border-cyan-400 focus:outline-none"
+                />
+                <input
+                    type="text"
+                    placeholder="YYYY-MM-DD"
+                    aria-label="Due date"
+                    prop:value=move || new_due.get()
+                    on:input=move |ev| new_due.set(event_target_value(&ev))
+                    class="sm:col-span-2 rounded-lg border border-white/15 bg-slate-900 px-2 py-1.5 font-mono text-[11px] text-white focus:border-cyan-400 focus:outline-none"
+                />
+                <select
+                    aria-label="Task category"
+                    on:change=move |ev| {
+                        new_category.set(CareTaskCategory::parse_loose(&event_target_value(&ev)));
+                    }
+                    class="sm:col-span-2 rounded-lg border border-white/15 bg-slate-900 px-2 py-1.5 text-[11px] text-slate-200 focus:border-cyan-400 focus:outline-none"
+                >
+                    {CareTaskCategory::all()
+                        .iter()
+                        .map(|cat| {
+                            let selected = *cat == CareTaskCategory::CareAction;
+                            view! {
+                                <option value=cat.as_str() selected=selected>
+                                    {cat.short_label()}
+                                </option>
+                            }
+                        })
+                        .collect_view()}
+                </select>
+                <select
+                    aria-label="Task priority"
+                    on:change=move |ev| {
+                        new_priority.set(CareTaskPriority::parse_loose(&event_target_value(&ev)));
+                    }
+                    class="sm:col-span-1 rounded-lg border border-white/15 bg-slate-900 px-1.5 py-1.5 text-[11px] text-slate-200 focus:border-cyan-400 focus:outline-none"
+                >
+                    <option value="normal" selected=true>"Normal"</option>
+                    <option value="high">"High"</option>
+                    <option value="low">"Low"</option>
+                </select>
+                <select
+                    aria-label="Task recurrence"
+                    on:change=move |ev| {
+                        new_recurrence.set(CareTaskRecurrence::parse_loose(&event_target_value(&ev)));
+                    }
+                    class="sm:col-span-1 rounded-lg border border-white/15 bg-slate-900 px-1.5 py-1.5 text-[11px] text-slate-200 focus:border-cyan-400 focus:outline-none"
+                >
+                    <option value="once" selected=true>"Once"</option>
+                    <option value="daily">"Daily"</option>
+                    <option value="weekly">"Weekly"</option>
+                    <option value="monthly">"Monthly"</option>
+                </select>
+                <button
+                    type="submit"
+                    class="sm:col-span-1 min-h-[32px] rounded-lg bg-cyan-500 px-2.5 py-1.5 text-[11px] font-semibold text-slate-950 transition hover:bg-cyan-400"
+                >
+                    "Add"
+                </button>
+            </form>
+        </section>
+    }
+}
+
+// =============================================================================
+// 5. Unit & SSR Tests
+// =============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_config_is_offline_and_fail_closed() {
+        let cfg = LlmProviderConfig::default();
+        assert_eq!(cfg.provider, LlmProviderKind::DeterministicLocal);
+        assert!(!cfg.is_external_provider());
+        assert!(cfg.is_local_loopback());
+        assert!(!cfg.allow_part2_in_ai);
+        assert!(!cfg.remember_secret_locally);
+        assert!(!cfg.training_opt_out_confirmed);
+
+        let mut with_secret = cfg;
+        with_secret.apply_preset("anthropic");
+        with_secret.api_key_or_token = "sk-ant-test-secret".into();
+        let stripped = with_secret.sanitized_for_storage();
+        assert!(stripped.api_key_or_token.is_empty());
+
+        with_secret.remember_secret_locally = true;
+        let retained = with_secret.sanitized_for_storage();
+        assert_eq!(retained.api_key_or_token, "sk-ant-test-secret");
+    }
+
+    #[test]
+    fn provider_privacy_guide_covers_every_provider_and_loopback_distinction() {
+        let local = LlmProviderConfig::default();
+        assert_eq!(
+            provider_privacy_guide(&local).tier,
+            TrainingPrivacyTier::OfflineZeroCloud
+        );
+
+        let mut ungate = LlmProviderConfig::default();
+        ungate.apply_preset("ungate");
+        assert!(ungate.is_local_loopback());
+        assert_eq!(
+            provider_privacy_guide(&ungate).tier,
+            TrainingPrivacyTier::ConsumerSubscriptionOptOutRequired
+        );
+
+        let mut anthropic = LlmProviderConfig::default();
+        anthropic.apply_preset("anthropic");
+        assert!(!anthropic.is_local_loopback());
+        assert_eq!(
+            provider_privacy_guide(&anthropic).tier,
+            TrainingPrivacyTier::CommercialApiNoTrainByDefault
+        );
+
+        let mut gemini = LlmProviderConfig::default();
+        gemini.apply_preset("gemini");
+        assert_eq!(
+            provider_privacy_guide(&gemini).tier,
+            TrainingPrivacyTier::FreeTierMayTrain
+        );
+
+        let mut openai = LlmProviderConfig::default();
+        openai.apply_preset("openai");
+        assert!(!openai.is_local_loopback());
+        assert_eq!(
+            provider_privacy_guide(&openai).tier,
+            TrainingPrivacyTier::CommercialApiNoTrainByDefault
+        );
+
+        let mut openrouter = LlmProviderConfig::default();
+        openrouter.apply_preset("openrouter");
+        assert_eq!(
+            provider_privacy_guide(&openrouter).tier,
+            TrainingPrivacyTier::ConsumerSubscriptionOptOutRequired
+        );
+
+        let mut ollama = LlmProviderConfig::default();
+        ollama.apply_preset("ollama");
+        assert!(ollama.is_local_loopback());
+        assert_eq!(
+            provider_privacy_guide(&ollama).tier,
+            TrainingPrivacyTier::OfflineZeroCloud
+        );
+
+        let mut lmstudio = LlmProviderConfig::default();
+        lmstudio.apply_preset("lmstudio");
+        assert!(lmstudio.is_local_loopback());
+        assert_eq!(
+            provider_privacy_guide(&lmstudio).tier,
+            TrainingPrivacyTier::OfflineZeroCloud
+        );
+    }
+
+    #[test]
+    fn all_provider_training_guides_include_exact_opt_out_urls() {
+        let guides = all_provider_training_guides();
+        assert_eq!(guides.len(), 5);
+        let urls: Vec<&str> = guides.iter().filter_map(|g| g.settings_url).collect();
+        assert!(urls.contains(&"https://claude.ai/settings/data-privacy-controls"));
+        assert!(urls.contains(&"https://chatgpt.com/#settings/DataControls"));
+        assert!(urls.contains(&"https://myactivity.google.com/product/gemini"));
+        assert!(urls.contains(&"https://openrouter.ai/settings/privacy"));
+        assert!(guides
+            .iter()
+            .any(|g| g.tier == TrainingPrivacyTier::OfflineZeroCloud));
+    }
+
+    #[test]
+    fn url_normalization_and_loopback_detection_handle_all_providers() {
+        assert_eq!(
+            normalize_openai_chat_completions_url("http://127.0.0.1:47821"),
+            "http://127.0.0.1:47821/v1/chat/completions"
+        );
+        assert_eq!(
+            normalize_openai_chat_completions_url("http://127.0.0.1:47821/"),
+            "http://127.0.0.1:47821/v1/chat/completions"
+        );
+        assert_eq!(
+            normalize_openai_chat_completions_url(
+                "https://generativelanguage.googleapis.com/v1beta/openai"
+            ),
+            "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+        );
+        assert_eq!(
+            normalize_openai_chat_completions_url("http://127.0.0.1:11434/v1"),
+            "http://127.0.0.1:11434/v1/chat/completions"
+        );
+        assert_eq!(
+            normalize_openai_chat_completions_url("https://openrouter.ai/api/v1"),
+            "https://openrouter.ai/api/v1/chat/completions"
+        );
+        assert_eq!(
+            normalize_openai_chat_completions_url("https://api.openai.com/v1/chat/completions"),
+            "https://api.openai.com/v1/chat/completions"
+        );
+        assert_eq!(
+            normalize_anthropic_messages_url("https://api.anthropic.com"),
+            "https://api.anthropic.com/v1/messages"
+        );
+        assert_eq!(
+            normalize_models_url("http://127.0.0.1:47821"),
+            "http://127.0.0.1:47821/v1/models"
+        );
+
+        assert!(url_is_loopback("http://127.0.0.1:11434/v1"));
+        assert!(url_is_loopback("http://localhost:1234/v1"));
+        assert!(url_is_loopback("http://[::1]:47821"));
+        assert!(!url_is_loopback("https://localhost.evil.com/v1"));
+        assert!(!url_is_loopback("https://api.openai.com/v1"));
+    }
+
+    #[cfg(feature = "ssr")]
+    #[test]
+    fn ssr_connect_bar_and_care_tasks_panel_render_privacy_baa_and_ics_without_legacy_brands() {
+        use leptos::prelude::RenderHtml;
+
+        let owner = Owner::new();
+        owner.with(|| {
+            let patient_cfg = RwSignal::new(LlmProviderConfig::default());
+            let patient_html = view! {
+                <AiProviderConnectBar
+                    config=patient_cfg
+                    audience=AgentAudience::Patient
+                    compact_default=true
+                />
+            }
+            .to_html();
+
+            let physician_cfg = RwSignal::new(LlmProviderConfig::default());
+            let physician_html = view! {
+                <AiProviderConnectBar
+                    config=physician_cfg
+                    audience=AgentAudience::Physician
+                />
+            }
+            .to_html();
+
+            for html in [&patient_html, &physician_html] {
+                assert!(html.contains("Disable AI Training"));
+                assert!(html.contains("https://claude.ai/settings/data-privacy-controls"));
+                assert!(html.contains("https://chatgpt.com/#settings/DataControls"));
+                assert!(html.contains("https://myactivity.google.com/product/gemini"));
+                assert!(html.contains("https://openrouter.ai/settings/privacy"));
+                assert!(html.contains("HIPAA Business Associate Agreement (BAA)"));
+                assert!(html.contains("42 CFR Part 2"));
+                assert!(html.contains("dabney.moe never receives your health records"));
+                for legacy in ["Chords", "Duet", "Coda"] {
+                    assert!(
+                        !html.contains(legacy),
+                        "unexpected legacy branding '{legacy}' in AiProviderConnectBar HTML"
+                    );
+                }
+            }
+
+            let sample_tasks = RwSignal::new(vec![CareTask {
+                id: "task-1".into(),
+                patient_id: "pt-nadia-kulkarni".into(),
+                patient_name: "Nadia Kulkarni".into(),
+                title: "Confirm fasting HbA1c lab appointment".into(),
+                due_at: "2026-12-03 08:30".into(),
+                category: CareTaskCategory::LabCheck,
+                priority: CareTaskPriority::High,
+                status: CareTaskStatus::Pending,
+                recurrence: CareTaskRecurrence::Monthly,
+                notes: "Bring updated Health Passport.".into(),
+                created_by: "ai_assistant".into(),
+                linked_record_ids: vec!["nk-lab-02".into()],
+            }]);
+            let pid = Signal::derive(|| "pt-nadia-kulkarni".to_string());
+            let pname = Signal::derive(|| "Nadia Kulkarni".to_string());
+            let tasks_html = view! {
+                <CareTasksPanel
+                    tasks=sample_tasks
+                    active_patient_id=pid
+                    active_patient_name=pname
+                    audience=AgentAudience::Physician
+                    show_all_panel_tasks=true
+                />
+            }
+            .to_html();
+
+            assert!(tasks_html.contains("Confirm fasting HbA1c lab appointment"));
+            assert!(tasks_html.contains("AI-created"));
+            assert!(tasks_html.contains("Export to Calendar (.ics)"));
+            assert!(tasks_html.contains(r#"download="curie-care-tasks.ics""#));
+            assert!(tasks_html.contains("data:text/calendar;charset=utf-8,BEGIN%3AVCALENDAR"));
+            for legacy in ["Chords", "Duet", "Coda"] {
+                assert!(
+                    !tasks_html.contains(legacy),
+                    "unexpected legacy branding '{legacy}' in CareTasksPanel HTML"
+                );
+            }
+        });
+    }
+}
