@@ -454,6 +454,26 @@ pub fn MentalHealthPage() -> impl IntoView {
         ));
     };
 
+    let cooldown_highlighted = RwSignal::new(false);
+    Effect::new(move |_| {
+        if !matches!(
+            active_tab.get(),
+            MentalHealthTab::CareBrief | MentalHealthTab::All
+        ) {
+            cooldown_highlighted.set(false);
+        }
+    });
+    let open_cooldown_plan = Callback::new(move |()| {
+        if !matches!(
+            active_tab.get_untracked(),
+            MentalHealthTab::CareBrief | MentalHealthTab::All
+        ) {
+            active_tab.set(MentalHealthTab::CareBrief);
+        }
+        cooldown_highlighted.set(true);
+        crate::chart_citations::scroll_to_record_anchor("cooldown-plan");
+    });
+
     // Visible tabs for the decoupled Mental Health page (CGM Alerts & AI moved to Diabetes Panel).
     let mh_tabs: &'static [MentalHealthTab] = &[
         MentalHealthTab::Overview,
@@ -659,6 +679,7 @@ pub fn MentalHealthPage() -> impl IntoView {
                     events=synthesized_events.into()
                     asrm_score=asrm_score.into()
                     sleep_hours=parsed_sleep_hours.into()
+                    on_open=open_cooldown_plan
                 />
             </div>
 
@@ -1076,6 +1097,7 @@ pub fn MentalHealthPage() -> impl IntoView {
                     consent=platform_consent
                     asrm_score=asrm_score
                     sleep_hours=parsed_sleep_hours.into()
+                    highlight_cooldown=cooldown_highlighted
                 />
             </div>
 

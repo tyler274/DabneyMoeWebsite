@@ -1879,13 +1879,21 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                                     "1. Import blood sugar sensor (CGM) or meter data · 2. Log 3-month lab HbA1c, insulin & medications · 3. Share an Endocrinology-ready Health Passport."
                                 </p>
                             </div>
-                            <a
-                                href="#cgm-import"
-                                on:click=move |_| active_tab.set(DiabetesPanelTab::CgmImport)
-                                class="inline-flex min-h-[38px] shrink-0 items-center rounded-full bg-cyan-400 px-4 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-cyan-300"
+                            <button
+                                type="button"
+                                on:click=move |_| {
+                                    if !matches!(
+                                        active_tab.get_untracked(),
+                                        DiabetesPanelTab::CgmImport | DiabetesPanelTab::All
+                                    ) {
+                                        active_tab.set(DiabetesPanelTab::CgmImport);
+                                    }
+                                    crate::chart_citations::scroll_to_record_anchor("cgm-import");
+                                }
+                                class="inline-flex min-h-[38px] shrink-0 cursor-pointer items-center rounded-full bg-cyan-400 px-4 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-cyan-300"
                             >
                                 {move || t(locale.get(), Msg::MhUploadCgmCta)}
-                            </a>
+                            </button>
                         </div>
                     }.into_any()
                 }
@@ -2340,7 +2348,7 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                     DiabetesPanelTab::CgmImport | DiabetesPanelTab::All
                 )
             }>
-                <section id="cgm-import" class="mb-8 rounded-2xl border border-white/10 bg-white/[0.02] p-6">
+                <section id="cgm-import" class="scroll-mt-32 mb-8 rounded-2xl border border-white/10 bg-white/[0.02] p-6">
                     <div class="mb-1 flex flex-wrap items-center justify-between gap-2">
                         <h2 class="text-lg font-semibold text-white">
                             {move || t(locale.get(), Msg::MhCgmImportHeading)}
