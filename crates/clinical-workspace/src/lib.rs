@@ -33,10 +33,11 @@ pub use ehr_portal::{
 };
 pub use harness::{
     anthropic_tools_json, build_agent_system_prompt, build_harness_llm_prompt,
-    execute_tool_call_json, format_sse_events, openai_tools_json, run_agent_turn, tool_catalog,
-    AgentAudience, AgentChatRequest, AgentEvent, AgentRunOptions, AgentStep, AgentThread,
-    AgentTool, AgentTurn, CitedValue, HarnessOutcome, RunBudget, ToolCallOutcome,
-    ToolExecutionContext, ToolExecutionStatus, ToolSpec, WorkingNote,
+    build_patient_passport_guide_turn, execute_tool_call_json, format_sse_events,
+    is_passport_guide_prompt, openai_tools_json, run_agent_turn, tool_catalog, AgentAudience,
+    AgentChatRequest, AgentEvent, AgentRunOptions, AgentStep, AgentThread, AgentTool, AgentTurn,
+    CitedValue, HarnessOutcome, RunBudget, ToolCallOutcome, ToolExecutionContext,
+    ToolExecutionStatus, ToolSpec, WorkingNote,
 };
 pub use hl7v2::{ingest_hl7v2_message, sandbox_hl7v2_message_for_patient};
 pub use kipu::{
@@ -53,8 +54,8 @@ pub use passport::{
     build_health_passport, build_health_passport_with_options, build_paper_attachment_record,
     parse_health_passport_json, parse_pasted_email_or_summary, render_passport_fhir_ips_bundle,
     render_passport_html, render_passport_markdown, render_passport_one_page_html,
-    DiabetesPassportSummary, HealthPassport, PassportAudience, PassportExportOptions,
-    PassportPortalSummary, HEALTH_PASSPORT_SCHEMA,
+    DiabetesPassportSummary, HealthPassport, MentalHealthPassportSummary, PassportAudience,
+    PassportExportOptions, PassportPortalSummary, HEALTH_PASSPORT_SCHEMA,
 };
 pub use roi::{
     build_roi_mailto_uri, default_roi_requests_for_patient, dispatch_roi_batch,

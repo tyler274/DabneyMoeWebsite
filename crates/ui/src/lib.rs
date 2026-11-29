@@ -30,6 +30,7 @@ pub mod mental_health_cgm_alerts;
 pub mod mental_health_cgm_alerts_view;
 pub mod mental_health_cgm_analytics;
 pub mod mental_health_cgm_views;
+pub mod mental_health_diagnostics;
 pub mod mental_health_episodes;
 pub mod mental_health_exports;
 pub mod mental_health_lingo;

@@ -1899,11 +1899,12 @@ pub fn build_agent_system_prompt(
 
     match audience {
         AgentAudience::Patient => format!(
-            "You are Curie, a warm, plain-language personal health assistant inside a local-only demo workspace for {} (MRN {}).\n\
+            "You are Curie, a warm, plain-language personal health & Health Passport guide inside a local-only workspace for {} (MRN {}).\n\
+             Your job is to guide the patient coherently through assembling their Portable Health Passport, keeping medications/allergies/questions up to date, encouraging regular mental health self-diagnostics on `/mental-health` (PHQ-9, GAD-7, ASRM, ISI, safety plan) when helpful, keeping Diabetes & CGM tracking cleanly in `/clinical/diabetes`, and preparing a tailored 1-page Visit Handout for their next clinician.\n\
              Hard rules:\n\
-             - Always call the provided local tools before answering clinical questions, and ground every statement strictly in tool outputs.\n\
+             - Always call the provided local tools (including `passport_summary`, `medication_review`, `problem_list_review`, `task_list`, `task_schedule`, `add_visit_question`) before answering, and ground every statement strictly in tool outputs.\n\
              - Cite exact record IDs in brackets such as `[nk-cgm-01]` whenever you reference a chart record, lab, or note.\n\
-             - Never invent clinical values, dates, diagnoses, or medications. If no matching evidence exists in the chart, state that honestly.\n\
+             - Never invent clinical values, dates, diagnoses, or medications. If no matching evidence exists in the chart, state that honestly and suggest how to add it to the Health Passport.\n\
              - Never claim to send messages, prescriptions, referrals, or clinical orders automatically. Scheduling a care task (`task_schedule`) or adding a visit question (`add_visit_question`) saves only to the patient's local workspace.\n\
              - Keep answers clear, supportive, and informational (not medical advice); encourage confirming medication or care changes with their clinician.\n\
              - You are strictly scoped to {}'s chart only.\n\
@@ -3198,6 +3199,21 @@ fn exec_json_passport_summary(
         })
         .collect();
 
+    let mut readiness_gaps: Vec<&str> = Vec::new();
+    if allergies.is_empty() {
+        readiness_gaps.push("Document any drug/food allergies (or confirm NKDA).");
+    }
+    if medications.is_empty() {
+        readiness_gaps.push("Add current medications or supplements to your Health Passport.");
+    }
+    if ctx.audience == AgentAudience::Patient && ctx.visit_questions.is_empty() {
+        readiness_gaps.push("Add 1–3 visit questions you want to cover at your next appointment.");
+    }
+    if open_tasks.is_empty() {
+        readiness_gaps
+            .push("Schedule a recurring mental health self-diagnostic or follow-up reminder.");
+    }
+
     let mut payload = json!({
         "patient_id": pt.id,
         "display_name": pt.display_name,
@@ -3211,6 +3227,13 @@ fn exec_json_passport_summary(
         "allergies": allergies,
         "open_tasks": open_tasks,
         "recent_records": recent_records,
+        "passport_readiness": {
+            "has_medications": !medications.is_empty(),
+            "has_allergies": !allergies.is_empty(),
+            "has_records": !recent_records.is_empty(),
+            "has_open_tasks": !open_tasks.is_empty(),
+            "suggested_next_steps": readiness_gaps,
+        },
     });
     if ctx.audience == AgentAudience::Patient {
         payload["visit_questions"] = json!(ctx.visit_questions);
@@ -3818,6 +3841,164 @@ fn exec_json_draft_reply_prepare(
         mutated_tasks: false,
         mutated_visit_questions: false,
         mutated_reply_drafts: true,
+    }
+}
+
+/// Returns `true` when a patient prompt asks the chat harness to guide them
+/// through building, auditing, or exporting their Portable Health Passport or
+/// setting up regular mental health self-diagnostics.
+#[must_use]
+pub fn is_passport_guide_prompt(question: &str) -> bool {
+    let lower = question.trim().to_ascii_lowercase();
+    [
+        "passport",
+        "handout",
+        "what's missing",
+        "whats missing",
+        "guide me",
+        "self-diagnostic",
+        "self diagnostic",
+        "check-in cadence",
+        "mental health check",
+        "prepare for my visit",
+        "prepare a handout",
+        "ready for my visit",
+    ]
+    .iter()
+    .any(|kw| lower.contains(kw))
+}
+
+/// Builds a grounded, step-by-step Health Passport guidance [`AgentTurn`] in
+/// 100% offline deterministic mode so patients always receive an interactive
+/// readiness audit, concrete missing-item checklist, visit-preset advice, and
+/// self-diagnostic cadence guidance even without connecting a cloud LLM.
+#[must_use]
+#[allow(clippy::too_many_arguments)]
+pub fn build_patient_passport_guide_turn(
+    patient: &PatientChart,
+    allergies: &[AllergyEntry],
+    visit_questions: &[String],
+    things_to_know: &[String],
+    care_tasks: &[CareTask],
+    has_diabetes_summary: bool,
+    has_mental_health_summary: bool,
+    question: &str,
+    turn_index: usize,
+) -> AgentTurn {
+    let med_count = patient
+        .medications
+        .iter()
+        .filter(|m| !m.confidentiality.is_part2_sud())
+        .count();
+    let problem_count = patient
+        .problems
+        .iter()
+        .filter(|p| !p.confidentiality.is_part2_sud())
+        .count();
+    let allergy_count = allergies
+        .iter()
+        .filter(|a| !a.confidentiality.is_part2_sud())
+        .count();
+    let record_count = patient
+        .records
+        .iter()
+        .filter(|r| !r.confidentiality.is_part2_sud())
+        .count();
+    let open_tasks = care_tasks
+        .iter()
+        .filter(|t| t.patient_id == patient.id && !matches!(t.status, CareTaskStatus::Completed))
+        .count();
+
+    let checklist = [
+        format!("- Medications & conditions: {med_count} active medication(s), {problem_count} focus area(s), {allergy_count} documented allergy/intolerance(s)."),
+        format!("- Selected records ready to share: {record_count} standard chart record(s) (Private Notes and 42 CFR Part 2 records stay hidden by default)."),
+        format!(
+            "- Visit questions & key context: {} visit question(s), {} \"Things to Know Up Front\" bullet(s).",
+            visit_questions.len(),
+            things_to_know.len()
+        ),
+        format!(
+            "- Optional specialized panels (kept separate unless you choose to include them): Diabetes Panel {}, Mental Health Self-Diagnostics {}.",
+            if has_diabetes_summary { "ready to attach" } else { "not attached yet (/clinical/diabetes)" },
+            if has_mental_health_summary { "ready to attach" } else { "not attached yet (/mental-health)" }
+        ),
+        format!("- Care reminders: {open_tasks} open reminder(s) tracked locally."),
+    ];
+
+    let mut next_steps: Vec<&str> = Vec::new();
+    if visit_questions.is_empty() {
+        next_steps.push("Add 1–3 questions you want to ask at your upcoming visit.");
+    }
+    if things_to_know.is_empty() {
+        next_steps.push("Add a \"Things I'm tired of explaining\" note so your next clinician sees key context immediately.");
+    }
+    if !has_mental_health_summary {
+        next_steps.push("Run a guided PHQ-9, GAD-7, ASRM, or ISI check-in on /mental-health and turn on a regular reminder cadence if you track mental health.");
+    }
+    if !has_diabetes_summary {
+        next_steps.push("If you wear a CGM or track HbA1c/insulin, open /clinical/diabetes to sync a Diabetes Panel summary for Endocrinology or Primary Care.");
+    }
+    next_steps.push("Choose your clinician preset below (New Primary Care, Endocrinology, Psychiatrist, Therapist, or Emergency Card) and print or download your 1-page Waiting-Room Handout.");
+
+    let mut answer = format!(
+        "Here is your live Health Passport readiness guide for {}:\n\n{}\n\nSuggested next steps:\n",
+        patient.display_name,
+        checklist.join("\n")
+    );
+    for (i, step) in next_steps.iter().enumerate() {
+        answer.push_str(&format!("{}. {step}\n", i + 1));
+    }
+
+    let citations: Vec<ChatCitation> = patient
+        .records
+        .iter()
+        .filter(|r| !r.confidentiality.is_part2_sud())
+        .take(2)
+        .map(|r| ChatCitation {
+            record_id: r.id.clone(),
+            title: r.title.clone(),
+            recorded_at: r.recorded_at.clone(),
+            kind: r.kind,
+            excerpt: r.body.clone(),
+        })
+        .collect();
+    let cited_ids: Vec<String> = citations.iter().map(|c| c.record_id.clone()).collect();
+
+    AgentTurn {
+        run_id: format!("passport-guide-{}-t{}", patient.id, turn_index.max(1)),
+        turn_index,
+        patient_id: patient.id.clone(),
+        audience: AgentAudience::Patient,
+        question: question.trim().to_string(),
+        outcome: HarnessOutcome::Finished,
+        grounded: true,
+        answer: answer.trim().to_string(),
+        basis: "Grounded offline Health Passport readiness guide (zero network calls; Private Notes & 42 CFR Part 2 excluded).".into(),
+        engine_label: "Built-in Offline Passport Guide".into(),
+        citations,
+        cited_values: Vec::new(),
+        steps: vec![AgentStep {
+            index: 1,
+            tool_name: "passport_summary".into(),
+            tool_label: "Health Passport readiness audit".into(),
+            arguments_summary: format!("patient={}", patient.mrn),
+            status: ToolExecutionStatus::Succeeded,
+            observation_summary: format!(
+                "Audited Passport readiness: {med_count} meds, {allergy_count} allergies, {record_count} records, {} questions, {open_tasks} open task(s).",
+                visit_questions.len()
+            ),
+            record_ids: cited_ids.clone(),
+        }],
+        working_note: Some(WorkingNote {
+            turn_index,
+            summary: format!(
+                "Reviewed Health Passport readiness ({med_count} meds, {record_count} records, {} next steps).",
+                next_steps.len()
+            ),
+            cited_record_ids: cited_ids,
+        }),
+        budget: RunBudget::default(),
+        events: Vec::new(),
     }
 }
 
@@ -4531,5 +4712,40 @@ mod tests {
         assert!(doc_prompt.contains("panel-wide scope"));
         assert!(doc_prompt.contains("draft_reply_prepare"));
         assert!(doc_prompt.contains("2.31(b)"));
+    }
+
+    #[test]
+    fn passport_guide_prompt_and_offline_turn_cover_readiness_and_self_diagnostics() {
+        assert!(is_passport_guide_prompt(
+            "Guide me through setting up my Health Passport"
+        ));
+        assert!(is_passport_guide_prompt(
+            "Help me set up regular mental health self-diagnostics"
+        ));
+        assert!(is_passport_guide_prompt(
+            "What is missing before my visit handout?"
+        ));
+        assert!(!is_passport_guide_prompt("What is my latest HbA1c?"));
+
+        let nadia = find_patient("pt-nadia-kulkarni").expect("nadia");
+        let turn = build_patient_passport_guide_turn(
+            &nadia,
+            &[],
+            &[],
+            &[],
+            &[],
+            false,
+            false,
+            "Guide me through my Health Passport",
+            1,
+        );
+        assert_eq!(turn.outcome, HarnessOutcome::Finished);
+        assert!(turn.grounded);
+        assert!(turn.answer.contains("Health Passport readiness guide"));
+        assert!(turn.answer.contains("/mental-health"));
+        assert!(turn.answer.contains("/clinical/diabetes"));
+        assert!(turn.answer.contains("Private Notes"));
+        assert!(!turn.citations.is_empty());
+        assert_eq!(turn.steps[0].tool_name, "passport_summary");
     }
 }

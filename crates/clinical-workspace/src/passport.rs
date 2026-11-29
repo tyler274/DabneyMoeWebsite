@@ -156,6 +156,15 @@ impl PassportAudience {
         )
     }
 
+    /// Returns `true` for behavioral-health visit presets where including the
+    /// patient's Mental Health Self-Diagnostics summary makes clinical sense by
+    /// default. Endocrinology, Medical Specialist, and Primary Care keep it
+    /// opt-in so mental health and physical/metabolic domains stay cleanly
+    /// separated unless the patient chooses to share both.
+    pub const fn includes_mental_health_by_default(self) -> bool {
+        matches!(self, Self::Psychiatrist | Self::Therapist)
+    }
+
     /// Parse a URL query slug (e.g. `?preset=endocrinology`) into a [`PassportAudience`].
     #[must_use]
     pub fn from_query_slug(slug: &str) -> Option<Self> {
@@ -215,6 +224,33 @@ pub struct DiabetesPassportSummary {
     pub diabetes_notes: Vec<String>,
 }
 
+/// Structured, independently toggleable Mental Health Self-Diagnostics summary
+/// exported inside a Portable Health Passport (`dabney.health_passport.v1`).
+///
+/// Contains only non-diagnostic self-screening totals, longitudinal trend deltas,
+/// and optional opted-in safety-plan highlights. Private therapy/journal notes
+/// (`§ 2.31(b)`) and 42 CFR Part 2 SUD records are NEVER placed here.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MentalHealthPassportSummary {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latest_phq9: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latest_gad7: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latest_asrm: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latest_isi: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checkin_summary: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cadence_status: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub safety_plan_summary: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub completed_screenings: Vec<String>,
+}
+
 /// Compact provenance summary of one linked doctor portal included in a passport.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PassportPortalSummary {
@@ -271,6 +307,9 @@ pub struct HealthPassport {
     /// Optional Diabetes & CGM Panel summary included only when selected by the patient.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diabetes_summary: Option<DiabetesPassportSummary>,
+    /// Optional Mental Health Self-Diagnostics summary included only when selected by the patient.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mental_health_summary: Option<MentalHealthPassportSummary>,
     pub integrity_sha256: String,
 }
 
@@ -280,6 +319,18 @@ impl HealthPassport {
     #[must_use]
     pub fn with_diabetes_summary(mut self, summary: Option<DiabetesPassportSummary>) -> Self {
         self.diabetes_summary = summary;
+        self.integrity_sha256 = compute_passport_digest(&self);
+        self
+    }
+
+    /// Attaches or clears the optional Mental Health Self-Diagnostics summary and
+    /// recomputes the canonical SHA-256 tamper-verification digest.
+    #[must_use]
+    pub fn with_mental_health_summary(
+        mut self,
+        summary: Option<MentalHealthPassportSummary>,
+    ) -> Self {
+        self.mental_health_summary = summary;
         self.integrity_sha256 = compute_passport_digest(&self);
         self
     }
@@ -531,6 +582,7 @@ pub fn build_health_passport_with_options(
         part2_redisclosure_notice,
         care_tasks: Vec::new(),
         diabetes_summary: None,
+        mental_health_summary: None,
         integrity_sha256: String::new(),
     };
     passport.integrity_sha256 = compute_passport_digest(&passport);
@@ -870,6 +922,41 @@ pub fn render_passport_fhir_ips_bundle(passport: &HealthPassport) -> Value {
         }));
     }
 
+    if let Some(mh) = &passport.mental_health_summary {
+        let id = "obs-mental-health-self-diagnostics".to_string();
+        section_entries.push(json!({ "reference": format!("Observation/{id}") }));
+        let mut parts = Vec::new();
+        if let Some(v) = &mh.latest_phq9 {
+            parts.push(format!("PHQ-9: {v}"));
+        }
+        if let Some(v) = &mh.latest_gad7 {
+            parts.push(format!("GAD-7: {v}"));
+        }
+        if let Some(v) = &mh.latest_asrm {
+            parts.push(format!("ASRM: {v}"));
+        }
+        if let Some(v) = &mh.latest_isi {
+            parts.push(format!("ISI: {v}"));
+        }
+        if let Some(v) = &mh.checkin_summary {
+            parts.push(format!("Check-ins: {v}"));
+        }
+        if let Some(v) = &mh.cadence_status {
+            parts.push(format!("Cadence: {v}"));
+        }
+        entries.push(json!({
+            "resource": {
+                "resourceType": "Observation",
+                "id": id,
+                "status": "final",
+                "subject": { "reference": patient_ref },
+                "code": { "text": "Mental Health Self-Diagnostics Summary (Non-Diagnostic)" },
+                "effectiveDateTime": passport.generated_at,
+                "valueString": parts.join(" | ")
+            }
+        }));
+    }
+
     // Prepend the IPS Composition document header (LOINC 60591-5).
     let mut comp_resource = json!({
         "resourceType": "Composition",
@@ -1049,6 +1136,34 @@ pub fn render_passport_markdown(passport: &HealthPassport) -> String {
         }
         for note in &ds.diabetes_notes {
             out.push_str(&format!("- **Care Note:** {note}\n"));
+        }
+    }
+
+    if let Some(mh) = &passport.mental_health_summary {
+        out.push_str("\n## Mental Health Self-Diagnostics Summary (Patient Self-Screening)\n");
+        if let Some(v) = &mh.latest_phq9 {
+            out.push_str(&format!("- **PHQ-9:** {v}\n"));
+        }
+        if let Some(v) = &mh.latest_gad7 {
+            out.push_str(&format!("- **GAD-7:** {v}\n"));
+        }
+        if let Some(v) = &mh.latest_asrm {
+            out.push_str(&format!("- **ASRM:** {v}\n"));
+        }
+        if let Some(v) = &mh.latest_isi {
+            out.push_str(&format!("- **ISI (Insomnia):** {v}\n"));
+        }
+        if let Some(v) = &mh.checkin_summary {
+            out.push_str(&format!("- **Check-Ins:** {v}\n"));
+        }
+        if let Some(v) = &mh.cadence_status {
+            out.push_str(&format!("- **Activation / Cadence:** {v}\n"));
+        }
+        if let Some(v) = &mh.safety_plan_summary {
+            out.push_str(&format!("- **Safety Plan Summary (Opt-In):** {v}\n"));
+        }
+        for s in &mh.completed_screenings {
+            out.push_str(&format!("- **Screening Log:** {s}\n"));
         }
     }
 
@@ -1281,6 +1396,50 @@ fn render_passport_html_inner(passport: &HealthPassport, compact_one_page: bool)
         String::new()
     };
 
+    let mental_health_block = if let Some(mh) = &passport.mental_health_summary {
+        let mut pills = String::new();
+        for (lbl, opt) in [
+            ("PHQ-9", &mh.latest_phq9),
+            ("GAD-7", &mh.latest_gad7),
+            ("ASRM", &mh.latest_asrm),
+            ("ISI", &mh.latest_isi),
+            ("Cadence", &mh.cadence_status),
+        ] {
+            if let Some(val) = opt {
+                pills.push_str(&format!(
+                    "<span class=\"kv\"><strong>{lbl}:</strong> {}</span> ",
+                    html_escape(val)
+                ));
+            }
+        }
+        let mut items = String::new();
+        if let Some(c) = &mh.checkin_summary {
+            items.push_str(&format!(
+                "<li><strong>Check-Ins:</strong> {}</li>",
+                html_escape(c)
+            ));
+        }
+        if let Some(sp) = &mh.safety_plan_summary {
+            items.push_str(&format!(
+                "<li><strong>Safety Plan (Opt-In):</strong> {}</li>",
+                html_escape(sp)
+            ));
+        }
+        for sc in &mh.completed_screenings {
+            items.push_str(&format!("<li>{}</li>", html_escape(sc)));
+        }
+        let list_html = if items.is_empty() {
+            String::new()
+        } else {
+            format!("<ul style=\"margin-top:8px;\">{items}</ul>")
+        };
+        format!(
+            "<section class=\"box\"><h2>Mental Health Self-Diagnostics Summary (Non-Diagnostic)</h2><div class=\"kvs\">{pills}</div>{list_html}</section>"
+        )
+    } else {
+        String::new()
+    };
+
     let page_padding = if compact_one_page { "12px" } else { "24px" };
     let box_padding = if compact_one_page {
         "10px 12px"
@@ -1377,6 +1536,7 @@ footer {{ margin-top: 16px; padding-top: 10px; border-top: 1px solid #cbd5e1; fo
 {things_block}
 {emergency_block}
 {diabetes_block}
+{mental_health_block}
 
 <div class="grid">
   <section class="box">
@@ -1435,6 +1595,7 @@ footer {{ margin-top: 16px; padding-top: 10px; border-top: 1px solid #cbd5e1; fo
         things_block = things_block,
         emergency_block = emergency_block,
         diabetes_block = diabetes_block,
+        mental_health_block = mental_health_block,
         allergies_html = allergies_html,
         probs_html = probs_html,
         meds_html = meds_html,
@@ -1824,5 +1985,62 @@ mod tests {
         assert!(!legacy_json.contains("diabetes_summary"));
         let restored_legacy = parse_health_passport_json(&legacy_json).expect("legacy restores");
         assert!(restored_legacy.diabetes_summary.is_none());
+        assert!(restored_legacy.mental_health_summary.is_none());
+    }
+
+    #[test]
+    fn mental_health_summary_preset_isolation_and_roundtrip() {
+        let nadia = find_patient("pt-nadia-kulkarni").expect("nadia");
+        let state = default_patient_demo_state(&nadia);
+        let allergies = default_allergies_for_patient(&nadia.id);
+
+        assert!(PassportAudience::Psychiatrist.includes_mental_health_by_default());
+        assert!(PassportAudience::Therapist.includes_mental_health_by_default());
+        assert!(!PassportAudience::Endocrinology.includes_mental_health_by_default());
+        assert!(!PassportAudience::NewPrimaryCare.includes_mental_health_by_default());
+
+        let mh = MentalHealthPassportSummary {
+            latest_phq9: Some("7 / 27 (Mild · -2 vs prior)".into()),
+            latest_gad7: Some("6 / 21 (Mild · -1 vs prior)".into()),
+            latest_asrm: Some("4 / 20 (Low activation)".into()),
+            latest_isi: Some("9 / 28 (Subthreshold insomnia)".into()),
+            checkin_summary: Some("5 check-ins · avg mood 6.8/10 · sleep 7.2h".into()),
+            cadence_status: Some("Steady circadian baseline".into()),
+            safety_plan_summary: Some("<script>safe</script> Primary support: Alex".into()),
+            completed_screenings: vec!["2026-11-29: Guided PHQ-9 = 7/27 (item 9 = 0)".into()],
+        };
+
+        let passport = build_health_passport(
+            &nadia,
+            &state,
+            &allergies,
+            &[],
+            PassportAudience::Psychiatrist,
+            "",
+            "2026-11-29T12:00:00Z",
+        )
+        .with_mental_health_summary(Some(mh.clone()));
+
+        assert!(passport.verify_integrity());
+        assert!(passport.diabetes_summary.is_none());
+        assert_eq!(passport.mental_health_summary, Some(mh));
+
+        let json_out = serde_json::to_string_pretty(&passport).unwrap();
+        let restored = parse_health_passport_json(&json_out).expect("roundtrip valid");
+        assert_eq!(restored, passport);
+
+        let md = render_passport_markdown(&passport);
+        assert!(md.contains("Mental Health Self-Diagnostics Summary"));
+        assert!(md.contains("PHQ-9:** 7 / 27"));
+
+        let html = render_passport_one_page_html(&passport);
+        assert!(html.contains("Mental Health Self-Diagnostics Summary (Non-Diagnostic)"));
+        assert!(!html.contains("<script>safe"));
+        assert!(html.contains("&lt;script&gt;safe"));
+
+        let ips = render_passport_fhir_ips_bundle(&passport);
+        let ips_str = serde_json::to_string(&ips).unwrap();
+        assert!(ips_str.contains("obs-mental-health-self-diagnostics"));
+        assert!(ips_str.contains("PHQ-9: 7 / 27"));
     }
 }

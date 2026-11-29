@@ -483,7 +483,7 @@ pub fn MentalHealthPage() -> impl IntoView {
                 </div>
                 <div class="flex flex-wrap items-center gap-3">
                     <A
-                        href="/clinical/patient"
+                        href="/clinical/patient?preset=psychiatrist"
                         attr:class="inline-flex items-center gap-2 rounded-full bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400"
                     >
                         {move || t(locale.get(), Msg::MhOpenMobile)}
@@ -706,7 +706,7 @@ pub fn MentalHealthPage() -> impl IntoView {
                 }}
             </div>
 
-            // Overview tab: PHQ-9 & GAD-7 Longitudinal Trajectory + Calm Diabetes Panel pointer
+            // Overview tab: Guided Self-Diagnostics + PHQ-9 & GAD-7 Trajectory + Calm Diabetes pointer
             <div
                 class="print-hide print:hidden"
                 class:hidden=move || {
@@ -716,6 +716,24 @@ pub fn MentalHealthPage() -> impl IntoView {
                     )
                 }
             >
+                <div class="mb-8">
+                    <crate::mental_health_diagnostics::GuidedSelfDiagnosticsSection
+                        checkins=checkins
+                        asrm_score=asrm_score
+                        cadence_summary=Signal::derive(move || {
+                            summarize_episode_cadence(
+                                &synthesized_events.get(),
+                                asrm_score.get(),
+                                parsed_sleep_hours.get(),
+                            )
+                        })
+                        support_card=support_card
+                        on_open_safety_plan=Callback::new(move |()| {
+                            active_tab.set(MentalHealthTab::CareBrief);
+                        })
+                    />
+                </div>
+
                 <section class="mb-8 rounded-2xl border border-white/10 bg-white/[0.02] p-6">
                     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
                         <div>
@@ -2510,6 +2528,8 @@ mod tests {
         drop(owner);
 
         assert!(html.contains("data-mental-health-decoupled=\"true\""));
+        assert!(html.contains("data-guided-self-diagnostics=\"true\""));
+        assert!(html.contains("/clinical/patient?preset=psychiatrist"));
         assert!(html.contains("PHQ-9 &amp; GAD-7 Longitudinal Trajectory"));
         assert!(html.contains("Mental Health Check-In History"));
         assert!(html.contains("/clinical/diabetes"));
