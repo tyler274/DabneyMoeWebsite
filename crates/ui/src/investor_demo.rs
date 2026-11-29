@@ -10,7 +10,11 @@
 
 use std::collections::HashSet;
 
-use clinical_workspace::{HEALTH_PASSPORT_SCHEMA, PANEL_PASSPORT_SCHEMA};
+use clinical_workspace::{
+    calculate_monthly_economics, BaaGatewayTopology, EconomicsScenario, FixedPlatformOverhead,
+    GeminiRoutingProfile, COST_CITATIONS, DEFAULT_PATIENT_PROFILE, DEFAULT_PHYSICIAN_PROFILE,
+    HEALTH_PASSPORT_SCHEMA, PANEL_PASSPORT_SCHEMA, PRICING_SNAPSHOT_DATE,
+};
 use leptos::prelude::*;
 use leptos_meta::{Link, Meta, Title};
 use leptos_router::components::A;
@@ -192,6 +196,35 @@ const GUIDED_DEMO_TRACKS: &[GuidedDemoTrack] = &[
 pub fn InvestorDemoPage() -> impl IntoView {
     let active_filter = RwSignal::new(TrackFilter::All);
     let checked_steps = RwSignal::new(HashSet::<(&'static str, usize)>::new());
+
+    // Live GCP + Gemini / Concentrate AI unit-economics simulator state.
+    let econ_topology = RwSignal::new(BaaGatewayTopology::GcpVertexDirect);
+    let econ_physician_model = RwSignal::new(GeminiRoutingProfile::RecommendedBlended80Flash20Pro);
+    let econ_high_headroom = RwSignal::new(false);
+    let econ_regional_pin = RwSignal::new(false);
+    let econ_patients = RwSignal::new(100_u32);
+    let econ_physicians = RwSignal::new(25_u32);
+    let econ_labor_usd = RwSignal::new(0_u32);
+
+    let econ_report = Signal::derive(move || {
+        let fixed_overhead = if econ_high_headroom.get() {
+            FixedPlatformOverhead::CONSERVATIVE_HEADROOM
+        } else {
+            FixedPlatformOverhead::LEAN_PRODUCTION
+        };
+        calculate_monthly_economics(EconomicsScenario {
+            topology: econ_topology.get(),
+            patient_model: GeminiRoutingProfile::Gemini3Flash,
+            physician_model: econ_physician_model.get(),
+            pin_us_regional_endpoint: econ_regional_pin.get(),
+            patient_subscribers: econ_patients.get(),
+            physician_seats: econ_physicians.get(),
+            patient_price_usd: DEFAULT_PATIENT_PROFILE.monthly_price_usd,
+            physician_price_usd: DEFAULT_PHYSICIAN_PROFILE.monthly_price_usd,
+            fixed_overhead,
+            monthly_labor_usd: f64::from(econ_labor_usd.get()),
+        })
+    });
 
     let total_steps: usize = GUIDED_DEMO_TRACKS.iter().map(|t| t.checklist.len()).sum();
     let completed_count = move || checked_steps.get().len();
@@ -879,13 +912,397 @@ pub fn InvestorDemoPage() -> impl IntoView {
                     <div class="rounded-2xl border border-white/10 bg-slate-950/70 p-4 text-xs leading-relaxed text-slate-300 space-y-1.5">
                         <p>
                             <strong class="text-white">"Capital-efficient break-even: "</strong>
-                            "At illustrative ~77%–85% gross margins after Stripe fees and at-cost list-rate tokens, just "
-                            <strong class="text-cyan-200">"15–30 physician seats"</strong>
-                            " (or ~87–174 Patient Plus subscribers) cover the entire $1,000–$2,000/mo fixed infrastructure floor—allowing early revenue from solo practices and consumers to fund ongoing engineering labor and future enterprise certifications (such as SOC 2 Type II for large hospital systems) without heavy upfront burn."
+                            "With "
+                            <strong class="text-emerald-200">"Direct GCP Vertex AI ($0/mo BAA)"</strong>
+                            " and Gemini 3 Flash / Pro, fixed infrastructure drops to ~$520–$1,020/mo ("
+                            <strong class="text-cyan-200">"8–15 physician seats"</strong>
+                            " to break even). Adding Concentrate AI ($499/mo) for instant multi-model ZDR keeps fixed infra at ~$1,019–$1,519/mo ("
+                            <strong class="text-cyan-200">"14–21 physician seats"</strong>
+                            ")—funding ongoing engineering labor and future enterprise certifications (such as SOC 2 Type II) directly from early revenue."
                         </p>
                         <p class="text-[11px] text-slate-400">
-                            "Compliance guardrails on planned paid tiers: written confirmation of multi-tenant subcontractor BAA flow-down with Concentrate prior to onboarding covered-entity clinics; BAA-covered cloud host for the stateless relay; and fail-closed 42 CFR Part 2 client-side isolation kept ON by default (a HIPAA BAA never waives Part 2 consent)."
+                            "Compliance guardrails on planned paid tiers: Direct GCP Vertex AI requires an accepted GCP HIPAA BAA plus a Google Cloud Master Agreement (invoiced billing) if formal abuse-monitoring ZDR exemption is required; Concentrate AI requires written confirmation of multi-tenant subcontractor BAA flow-down prior to onboarding covered-entity clinics; and fail-closed 42 CFR Part 2 client-side isolation stays ON by default (a HIPAA BAA never waives Part 2 consent)."
                         </p>
+                    </div>
+
+                    // Live Interactive GCP + Gemini Cost Model (powered by clinical_workspace::economics)
+                    <div class="rounded-2xl border border-cyan-400/20 bg-slate-950/90 p-5 space-y-5">
+                        <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                            <div>
+                                <p class="text-[11px] font-semibold uppercase tracking-widest text-cyan-300">
+                                    "Interactive Unit-Economics Simulator · GCP + Gemini"
+                                </p>
+                                <p class="text-xs text-slate-400">
+                                    {format!(
+                                        "Backed by typed Rust model (clinical_workspace::economics) · Published list-rate snapshot {PRICING_SNAPSHOT_DATE}"
+                                    )}
+                                </p>
+                            </div>
+                            <div class="flex flex-wrap gap-1.5">
+                                <button
+                                    type="button"
+                                    on:click=move |_| {
+                                        econ_patients.set(30);
+                                        econ_physicians.set(15);
+                                        econ_labor_usd.set(0);
+                                    }
+                                    class="rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-slate-200 transition hover:bg-white/10"
+                                >
+                                    "Early Pilot (30p / 15d)"
+                                </button>
+                                <button
+                                    type="button"
+                                    on:click=move |_| {
+                                        econ_patients.set(100);
+                                        econ_physicians.set(25);
+                                        econ_labor_usd.set(0);
+                                    }
+                                    class="rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-slate-200 transition hover:bg-white/10"
+                                >
+                                    "Lean Scale (100p / 25d)"
+                                </button>
+                                <button
+                                    type="button"
+                                    on:click=move |_| {
+                                        econ_patients.set(600);
+                                        econ_physicians.set(150);
+                                        econ_labor_usd.set(15_000);
+                                    }
+                                    class="rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-slate-200 transition hover:bg-white/10"
+                                >
+                                    "Team Funded (+$15k labor)"
+                                </button>
+                            </div>
+                        </div>
+
+                        // Topology & Model Controls
+                        <div class="grid gap-4 lg:grid-cols-2">
+                            <div class="space-y-2">
+                                <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                                    "BAA LLM Topology"
+                                </p>
+                                <div class="flex flex-wrap gap-2">
+                                    {BaaGatewayTopology::ALL
+                                        .iter()
+                                        .copied()
+                                        .map(|topo| {
+                                            view! {
+                                                <button
+                                                    type="button"
+                                                    on:click=move |_| econ_topology.set(topo)
+                                                    class=move || {
+                                                        if econ_topology.get() == topo {
+                                                            "rounded-full bg-cyan-400 px-3 py-1.5 text-xs font-semibold text-slate-950 transition"
+                                                        } else {
+                                                            "rounded-full border border-white/15 bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:bg-white/10"
+                                                        }
+                                                    }
+                                                >
+                                                    {topo.label()}
+                                                </button>
+                                            }
+                                        })
+                                        .collect_view()}
+                                </div>
+                            </div>
+
+                            <div class="space-y-2">
+                                <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                                    "Physician Gemini Model Tier (Patients: Gemini 3 Flash)"
+                                </p>
+                                <div class="flex flex-wrap gap-1.5">
+                                    {[
+                                        GeminiRoutingProfile::Gemini31FlashLite,
+                                        GeminiRoutingProfile::Gemini3Flash,
+                                        GeminiRoutingProfile::RecommendedBlended80Flash20Pro,
+                                        GeminiRoutingProfile::Gemini31Pro,
+                                    ]
+                                        .into_iter()
+                                        .map(|model| {
+                                            let p = model.pricing();
+                                            view! {
+                                                <button
+                                                    type="button"
+                                                    on:click=move |_| econ_physician_model.set(model)
+                                                    class=move || {
+                                                        if econ_physician_model.get() == model {
+                                                            "rounded-full bg-emerald-400 px-3 py-1.5 text-xs font-semibold text-slate-950 transition"
+                                                        } else {
+                                                            "rounded-full border border-white/15 bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:bg-white/10"
+                                                        }
+                                                    }
+                                                >
+                                                    {p.label}
+                                                </button>
+                                            }
+                                        })
+                                        .collect_view()}
+                                </div>
+                            </div>
+                        </div>
+
+                        // Sliders & Infrastructure Flags
+                        <div class="grid gap-4 sm:grid-cols-3">
+                            <label class="space-y-1.5 text-xs text-slate-300">
+                                <div class="flex justify-between">
+                                    <span>"Patient Plus ($15/mo)"</span>
+                                    <span class="font-mono font-semibold text-emerald-300">
+                                        {move || format!("{} users", econ_patients.get())}
+                                    </span>
+                                </div>
+                                <input
+                                    type="range"
+                                    min="0"
+                                    max="2000"
+                                    step="10"
+                                    prop:value=move || econ_patients.get().to_string()
+                                    on:input=move |ev| {
+                                        if let Ok(v) = event_target_value(&ev).parse::<u32>() {
+                                            econ_patients.set(v);
+                                        }
+                                    }
+                                    class="w-full accent-emerald-400"
+                                />
+                            </label>
+
+                            <label class="space-y-1.5 text-xs text-slate-300">
+                                <div class="flex justify-between">
+                                    <span>"Physician Pro ($79/mo)"</span>
+                                    <span class="font-mono font-semibold text-cyan-300">
+                                        {move || format!("{} seats", econ_physicians.get())}
+                                    </span>
+                                </div>
+                                <input
+                                    type="range"
+                                    min="0"
+                                    max="500"
+                                    step="5"
+                                    prop:value=move || econ_physicians.get().to_string()
+                                    on:input=move |ev| {
+                                        if let Ok(v) = event_target_value(&ev).parse::<u32>() {
+                                            econ_physicians.set(v);
+                                        }
+                                    }
+                                    class="w-full accent-cyan-400"
+                                />
+                            </label>
+
+                            <label class="space-y-1.5 text-xs text-slate-300">
+                                <div class="flex justify-between">
+                                    <span>"Monthly Dev Labor"</span>
+                                    <span class="font-mono font-semibold text-amber-300">
+                                        {move || format!("${}/mo", econ_labor_usd.get())}
+                                    </span>
+                                </div>
+                                <input
+                                    type="range"
+                                    min="0"
+                                    max="30000"
+                                    step="1000"
+                                    prop:value=move || econ_labor_usd.get().to_string()
+                                    on:input=move |ev| {
+                                        if let Ok(v) = event_target_value(&ev).parse::<u32>() {
+                                            econ_labor_usd.set(v);
+                                        }
+                                    }
+                                    class="w-full accent-amber-400"
+                                />
+                            </label>
+                        </div>
+
+                        <div class="flex flex-wrap gap-4 text-xs text-slate-300">
+                            <label class="inline-flex cursor-pointer items-center gap-2">
+                                <input
+                                    type="checkbox"
+                                    prop:checked=move || econ_high_headroom.get()
+                                    on:change=move |ev| econ_high_headroom.set(event_target_checked(&ev))
+                                    class="h-3.5 w-3.5 rounded border-white/25 bg-slate-900 text-cyan-400"
+                                />
+                                <span>"High-headroom GCP infra ($1,020/mo vs. $520/mo lean)"</span>
+                            </label>
+                            <label class="inline-flex cursor-pointer items-center gap-2">
+                                <input
+                                    type="checkbox"
+                                    prop:checked=move || econ_regional_pin.get()
+                                    on:change=move |ev| econ_regional_pin.set(event_target_checked(&ev))
+                                    class="h-3.5 w-3.5 rounded border-white/25 bg-slate-900 text-cyan-400"
+                                />
+                                <span>"Pin US regional Vertex endpoint (+10% token rate)"</span>
+                            </label>
+                        </div>
+
+                        // Live Computed Output Cards
+                        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                            <div class="rounded-xl border border-white/10 bg-slate-900/70 p-3.5 space-y-1">
+                                <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                                    "Gross Monthly Revenue"
+                                </p>
+                                <p class="font-mono text-lg font-bold text-white">
+                                    {move || format!("${:.0}", econ_report.get().gross_mrr_usd)}
+                                </p>
+                                <p class="text-[11px] text-emerald-300">
+                                    {move || format!("{:.1}% gross margin", econ_report.get().gross_margin_pct)}
+                                </p>
+                            </div>
+
+                            <div class="rounded-xl border border-white/10 bg-slate-900/70 p-3.5 space-y-1">
+                                <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                                    "Fixed Infra + BAA Floor"
+                                </p>
+                                <p class="font-mono text-lg font-bold text-cyan-200">
+                                    {move || format!("${:.0}/mo", econ_report.get().total_fixed_infra_usd)}
+                                </p>
+                                <p class="text-[11px] text-slate-400">
+                                    {move || {
+                                        let r = econ_report.get();
+                                        format!(
+                                            "BAA ${:.0} + GCP/ops ${:.0}",
+                                            r.baa_gateway_fixed_usd,
+                                            r.gcp_infra_and_compliance_fixed_usd
+                                        )
+                                    }}
+                                </p>
+                            </div>
+
+                            <div class="rounded-xl border border-white/10 bg-slate-900/70 p-3.5 space-y-1">
+                                <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                                    "Variable COGS (AI + Backup + Stripe)"
+                                </p>
+                                <p class="font-mono text-lg font-bold text-amber-200">
+                                    {move || format!("${:.2}/mo", econ_report.get().total_variable_cost_usd)}
+                                </p>
+                                <p class="text-[11px] text-slate-400">
+                                    {move || {
+                                        let r = econ_report.get();
+                                        format!(
+                                            "Gemini ${:.2} · GCS ${:.2} · Stripe ${:.2}",
+                                            r.total_llm_token_cost_usd,
+                                            r.total_backup_storage_cost_usd,
+                                            r.total_stripe_fees_usd
+                                        )
+                                    }}
+                                </p>
+                            </div>
+
+                            <div class="rounded-xl border border-white/10 bg-slate-900/70 p-3.5 space-y-1">
+                                <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                                    "Net Operating Profit & Break-Even"
+                                </p>
+                                <p class=move || {
+                                    if econ_report.get().net_operating_profit_usd >= 0.0 {
+                                        "font-mono text-lg font-bold text-emerald-300"
+                                    } else {
+                                        "font-mono text-lg font-bold text-rose-300"
+                                    }
+                                }>
+                                    {move || {
+                                        let net = econ_report.get().net_operating_profit_usd;
+                                        if net >= 0.0 {
+                                            format!("+${net:.0}/mo")
+                                        } else {
+                                            format!("-${:.0}/mo", net.abs())
+                                        }
+                                    }}
+                                </p>
+                                <p class="text-[11px] text-slate-400">
+                                    {move || {
+                                        let r = econ_report.get();
+                                        format!(
+                                            "Infra BE: {} docs or {} pts",
+                                            r.infra_breakeven_physician_seats,
+                                            r.infra_breakeven_patient_subs
+                                        )
+                                    }}
+                                </p>
+                            </div>
+                        </div>
+
+                        // Per-Seat Unit Economics Summary Line
+                        <div class="flex flex-wrap gap-x-6 gap-y-1 border-t border-white/10 pt-3 text-[11px] text-slate-400">
+                            <span>
+                                {move || {
+                                    let u = econ_report.get().patient_unit;
+                                    format!(
+                                        "Per Patient Plus ($15): Gemini ${:.2} + GCS ${:.4} + Stripe ${:.2} -> ${:.2} net ({:.1}%)",
+                                        u.llm_token_cost_usd,
+                                        u.backup_storage_cost_usd,
+                                        u.stripe_fee_usd,
+                                        u.net_contribution_usd,
+                                        u.gross_margin_pct
+                                    )
+                                }}
+                            </span>
+                            <span>
+                                {move || {
+                                    let u = econ_report.get().physician_unit;
+                                    format!(
+                                        "Per Physician Pro ($79): Gemini ${:.2} + GCS ${:.4} + Stripe ${:.2} -> ${:.2} net ({:.1}%)",
+                                        u.llm_token_cost_usd,
+                                        u.backup_storage_cost_usd,
+                                        u.stripe_fee_usd,
+                                        u.net_contribution_usd,
+                                        u.gross_margin_pct
+                                    )
+                                }}
+                            </span>
+                        </div>
+
+                        // Cited Vendor Cost Charts & Assumptions
+                        <details class="rounded-xl border border-white/10 bg-slate-900/50 p-3.5 text-xs">
+                            <summary class="cursor-pointer font-semibold text-cyan-200 hover:text-cyan-100">
+                                {format!(
+                                    "View All {} Cited Cost Charts & Usage Assumptions ({PRICING_SNAPSHOT_DATE})",
+                                    COST_CITATIONS.len()
+                                )}
+                            </summary>
+                            <div class="mt-3 space-y-3">
+                                <p class="text-[11px] leading-relaxed text-slate-400">
+                                    {format!(
+                                        "Usage model defaults: Patient Plus = {} AI turns/mo ({} in / {} out tokens, {:.0}% context-cache hit, {:.0} MiB encrypted Passport versions); Physician Pro = {} AI turns/mo ({} in / {} out tokens, {:.0}% context-cache hit, {:.0} MiB encrypted Panel Passport versions). All figures are transparent planning estimates.",
+                                        DEFAULT_PATIENT_PROFILE.ai_turns_per_month,
+                                        DEFAULT_PATIENT_PROFILE.avg_input_tokens_per_turn,
+                                        DEFAULT_PATIENT_PROFILE.avg_output_tokens_per_turn,
+                                        DEFAULT_PATIENT_PROFILE.context_cache_hit_ratio * 100.0,
+                                        DEFAULT_PATIENT_PROFILE.encrypted_backup_mib,
+                                        DEFAULT_PHYSICIAN_PROFILE.ai_turns_per_month,
+                                        DEFAULT_PHYSICIAN_PROFILE.avg_input_tokens_per_turn,
+                                        DEFAULT_PHYSICIAN_PROFILE.avg_output_tokens_per_turn,
+                                        DEFAULT_PHYSICIAN_PROFILE.context_cache_hit_ratio * 100.0,
+                                        DEFAULT_PHYSICIAN_PROFILE.encrypted_backup_mib,
+                                    )}
+                                </p>
+                                <ul class="grid gap-2.5 md:grid-cols-2">
+                                    {COST_CITATIONS
+                                        .iter()
+                                        .map(|citation| {
+                                            view! {
+                                                <li class="rounded-lg border border-white/10 bg-slate-950/70 p-3 space-y-1">
+                                                    <div class="flex items-baseline justify-between gap-2">
+                                                        <span class="font-semibold text-white">
+                                                            {citation.vendor}
+                                                        </span>
+                                                        <a
+                                                            href=citation.url
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            class="text-[11px] text-cyan-300 underline decoration-cyan-400/40 underline-offset-2 hover:text-cyan-200"
+                                                        >
+                                                            "Official Chart ↗"
+                                                        </a>
+                                                    </div>
+                                                    <p class="text-[11px] font-medium text-slate-200">
+                                                        {citation.title}
+                                                    </p>
+                                                    <p class="text-[11px] leading-relaxed text-slate-400">
+                                                        {citation.summary}
+                                                    </p>
+                                                </li>
+                                            }
+                                        })
+                                        .collect_view()}
+                                </ul>
+                            </div>
+                        </details>
                     </div>
                 </div>
             </section>
@@ -1023,6 +1440,11 @@ mod tests {
             "Easy Reading",
             "9 Languages + Arabic RTL",
             "https://concentrate.ai/hipaa-llm-api",
+            "https://cloud.google.com/vertex-ai/generative-ai/pricing",
+            "https://cloud.google.com/security/compliance/hipaa-compliance",
+            "https://cloud.google.com/run/pricing",
+            "https://cloud.google.com/storage/pricing",
+            "Interactive Unit-Economics Simulator",
             "$499/mo",
             "$1,000–$2,000/mo",
             "Zero-Knowledge Encrypted Backup",
