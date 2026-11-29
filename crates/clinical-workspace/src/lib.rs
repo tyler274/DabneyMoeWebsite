@@ -11,8 +11,10 @@ pub mod ehr_portal;
 pub mod harness;
 pub mod hl7v2;
 pub mod kipu;
+pub mod panel_passport;
 pub mod passport;
 pub mod roi;
+pub mod tasks;
 
 pub use ccda::{ingest_ccda_xml, sandbox_ccda_xml_for_patient};
 pub use ehr_portal::{
@@ -30,15 +32,22 @@ pub use ehr_portal::{
     SMART_V1_READ_ONLY_SCOPES,
 };
 pub use harness::{
-    build_harness_llm_prompt, format_sse_events, run_agent_turn, tool_catalog, AgentAudience,
-    AgentChatRequest, AgentEvent, AgentRunOptions, AgentStep, AgentThread, AgentTool, AgentTurn,
-    CitedValue, HarnessOutcome, RunBudget, ToolExecutionStatus, ToolSpec, WorkingNote,
+    anthropic_tools_json, build_agent_system_prompt, build_harness_llm_prompt,
+    execute_tool_call_json, format_sse_events, openai_tools_json, run_agent_turn, tool_catalog,
+    AgentAudience, AgentChatRequest, AgentEvent, AgentRunOptions, AgentStep, AgentThread,
+    AgentTool, AgentTurn, CitedValue, HarnessOutcome, RunBudget, ToolCallOutcome,
+    ToolExecutionContext, ToolExecutionStatus, ToolSpec, WorkingNote,
 };
 pub use hl7v2::{ingest_hl7v2_message, sandbox_hl7v2_message_for_patient};
 pub use kipu::{
     content_md5_base64, hmac_sha1, hmac_sha256, ingest_kipu_payload, md5_bytes,
     sandbox_kipu_payload_for_patient, sha1_bytes, sign_kipu_request, KipuAuthScheme, KipuEndpoint,
     KipuSignedRequest, KIPU_API_V3_ACCEPT, KIPU_API_V4_ACCEPT, KIPU_DEFAULT_BASE_URL,
+};
+pub use panel_passport::{
+    build_panel_passport_with_options, merge_patient_passport_into_panel,
+    parse_panel_passport_json, render_panel_passport_html, render_panel_passport_markdown,
+    PanelImportSummary, PanelPassport, PanelPassportPatient, PANEL_PASSPORT_SCHEMA,
 };
 pub use passport::{
     build_health_passport, build_health_passport_with_options, build_paper_attachment_record,
@@ -53,6 +62,11 @@ pub use roi::{
     RoiAuthorizationKind, RoiBatchDispatchReport, RoiDateRange, RoiDeliveryChannel,
     RoiDispatchItemOutcome, RoiElectronicFormat, RoiLegalBasis, RoiRecipient, RoiRecordCategory,
     RoiRequest, RoiStatus,
+};
+pub use tasks::{
+    default_care_tasks_for_panel, default_care_tasks_for_patient, ics_escape,
+    render_care_tasks_ics, CareTask, CareTaskCategory, CareTaskPriority, CareTaskRecurrence,
+    CareTaskStatus,
 };
 
 /// Verbatim 42 CFR § 2.32(a)(1) Prohibition on Redisclosure statutory notice
@@ -2416,7 +2430,8 @@ mod tests {
         assert_eq!(tools.status(), StatusCode::OK);
         let tools_body = to_bytes(tools.into_body(), 64 * 1024).await.unwrap();
         let tools_json: serde_json::Value = serde_json::from_slice(&tools_body).unwrap();
-        assert_eq!(tools_json["physician"].as_array().unwrap().len(), 6);
+        assert_eq!(tools_json["physician"].as_array().unwrap().len(), 13);
+        assert_eq!(tools_json["patient"].as_array().unwrap().len(), 11);
 
         let agent_resp = app
             .clone()

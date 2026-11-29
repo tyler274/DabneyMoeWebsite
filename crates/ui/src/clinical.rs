@@ -9,8 +9,13 @@ use std::collections::HashMap;
 #[cfg(any(feature = "csr", feature = "hydrate"))]
 use clinical_workspace::build_harness_llm_prompt;
 use clinical_workspace::{
+    build_panel_passport_with_options, data_download_uri, default_allergies_for_patient,
+    default_care_tasks_for_panel, merge_patient_passport_into_panel, parse_health_passport_json,
+    parse_panel_passport_json, render_panel_passport_html, render_panel_passport_markdown,
     run_agent_turn, synthetic_panel, today_overview, AgentAudience, AgentRunOptions, AgentThread,
-    ChartRecord, FollowUpStanding, PatientChart, RecordKind, ReplyDraft, RunBudget, Urgency,
+    AllergyEntry, CareTask, ChartRecord, FollowUpStanding, PanelImportSummary,
+    PassportExportOptions, PatientChart, RecordKind, ReplyDraft, RunBudget, Urgency,
+    HEALTH_PASSPORT_SCHEMA, PANEL_PASSPORT_SCHEMA,
 };
 use leptos::prelude::*;
 use leptos_meta::{Link, Meta, Title};
@@ -18,6 +23,9 @@ use leptos_router::components::A;
 use serde::{Deserialize, Serialize};
 
 use crate::agent_chat::{AgentToolCatalogBar, AgenticThreadView};
+#[cfg(any(feature = "csr", feature = "hydrate"))]
+use crate::byok_llm::{load_byok_config, run_live_agentic_loop, LiveAgenticInput};
+use crate::byok_llm::{AiProviderConnectBar, CareTasksPanel, LlmProviderConfig};
 use crate::chart_citations::{
     record_anchor_id, scroll_to_record_anchor, CitationAccent, CitationBadgeLink,
     CitationLinkedText,
@@ -47,6 +55,13 @@ const PATIENT_CHART_HEADER_ID: &str = "chart-summary";
 
 const EMPTY_QUESTION_MESSAGE: &str =
     "Type a question about this patient's records, or pick a suggested question below.";
+
+const PANEL_WIDE_STARTER_PROMPTS: &[&str] = &[
+    "Triage my entire panel by urgency and open tasks",
+    "Which patients have pending portal reply drafts?",
+    "Schedule a follow-up lab check for Carlos Mendez",
+    "Compare open follow-ups across all patients",
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PanelFilter {
@@ -117,6 +132,17 @@ impl DraftDecisions {
                 self.0.insert(patient_id.to_string(), state);
             }
         }
+    }
+
+    fn to_passport_status_map(&self) -> HashMap<String, String> {
+        self.0
+            .iter()
+            .filter_map(|(pid, state)| match state {
+                DraftReviewState::PendingReview => None,
+                DraftReviewState::ApprovedLocal => Some((pid.clone(), "approved".to_string())),
+                DraftReviewState::HeldForVisit => Some((pid.clone(), "held_for_visit".to_string())),
+            })
+            .collect()
     }
 
     #[cfg(any(feature = "csr", feature = "hydrate", test))]
@@ -529,7 +555,12 @@ pub fn ClinicalOverviewPage() -> impl IntoView {
 /// Interactive Physician Workspace demo (`/clinical/physician`).
 #[component]
 pub fn PhysicianWorkspacePage() -> impl IntoView {
-    let panel = StoredValue::new(synthetic_panel());
+    let initial_panel = synthetic_panel();
+    let initial_allergies: HashMap<String, Vec<AllergyEntry>> = initial_panel
+        .iter()
+        .map(|p| (p.id.clone(), default_allergies_for_patient(&p.id)))
+        .collect();
+    let initial_care_tasks = default_care_tasks_for_panel(&initial_panel);
     let overview = today_overview();
     let app_mode = use_context::<AppShellMode>().unwrap_or(AppShellMode::Website);
     let locale = use_locale();
@@ -557,39 +588,59 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
         }
     };
 
-    let (initial_id, initial_question, initial_threads, initial_draft_texts) =
-        panel.with_value(|charts| {
-            let mut texts = HashMap::new();
-            for chart in charts {
-                if let Some(draft) = chart.reply_draft.as_ref() {
-                    texts.insert(chart.id.clone(), draft.proposed_reply.clone());
-                }
+    let (initial_id, initial_question, initial_threads, initial_draft_texts) = {
+        let mut texts = HashMap::new();
+        for chart in &initial_panel {
+            if let Some(draft) = chart.reply_draft.as_ref() {
+                texts.insert(chart.id.clone(), draft.proposed_reply.clone());
             }
-            let mut map = HashMap::new();
-            if let Some(first) = charts.first() {
-                let q = preset_questions_for_patient(&first.id)
-                    .first()
-                    .copied()
-                    .unwrap_or("Summarize recent records")
-                    .to_string();
-                let mut thread = AgentThread::new(&first.id, AgentAudience::Physician);
-                let turn = run_agent_turn(
-                    first,
-                    &q,
-                    AgentAudience::Physician,
-                    thread.next_turn_index(),
-                    &thread.working_notes,
-                    AgentRunOptions::default(),
-                );
-                thread.record_turn(turn);
-                map.insert(first.id.clone(), thread);
-                (first.id.clone(), q, map, texts)
-            } else {
-                (String::new(), String::new(), map, texts)
-            }
-        });
+        }
+        let mut map = HashMap::new();
+        if let Some(first) = initial_panel.first() {
+            let q = preset_questions_for_patient(&first.id)
+                .first()
+                .copied()
+                .unwrap_or("Summarize recent records")
+                .to_string();
+            let mut thread = AgentThread::new(&first.id, AgentAudience::Physician);
+            let turn = run_agent_turn(
+                first,
+                &q,
+                AgentAudience::Physician,
+                thread.next_turn_index(),
+                &thread.working_notes,
+                AgentRunOptions::default(),
+            );
+            thread.record_turn(turn);
+            map.insert(first.id.clone(), thread);
+            (first.id.clone(), q, map, texts)
+        } else {
+            (String::new(), String::new(), map, texts)
+        }
+    };
+
+    let panel = RwSignal::new(initial_panel);
+    let allergies_by_patient = RwSignal::new(initial_allergies);
+    let panel_care_tasks = RwSignal::new(initial_care_tasks);
+    let byok_config = RwSignal::new(LlmProviderConfig::default());
+    let panel_wide_ai = RwSignal::new(false);
+
+    #[cfg(any(feature = "csr", feature = "hydrate"))]
+    Effect::new(move |_| {
+        byok_config.set(load_byok_config());
+    });
 
     let selected_id = RwSignal::new(initial_id);
+    let active_patient_name_sig: Signal<String> = Signal::derive(move || {
+        let active_id = selected_id.get();
+        panel.with(|charts| {
+            charts
+                .iter()
+                .find(|p| p.id == active_id)
+                .map(|p| p.display_name.clone())
+                .unwrap_or_else(|| "Selected Patient".to_string())
+        })
+    });
     let focused_record_id = RwSignal::new(Option::<String>::None);
     let panel_filter = RwSignal::new(PanelFilter::All);
     let panel_search = RwSignal::new(String::new());
@@ -672,7 +723,7 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
         });
         if !has_existing {
             let max_steps = step_budget.get_untracked();
-            let seeded = panel.with_value(|charts| {
+            let seeded = panel.with_untracked(|charts| {
                 charts.iter().find(|p| p.id == patient_id).map(|chart| {
                     let mut thread = AgentThread::new(&chart.id, AgentAudience::Physician);
                     let turn = run_agent_turn(
@@ -739,7 +790,7 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
                 .map(|t| (t.next_turn_index(), t.working_notes.clone()))
                 .unwrap_or_else(|| (1, Vec::new()))
         });
-        let next_pair = panel.with_value(|charts| {
+        let next_pair = panel.with_untracked(|charts| {
             charts.iter().find(|p| p.id == active_id).map(|p| {
                 let turn = run_agent_turn(
                     p,
@@ -772,14 +823,99 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
         let req_id = llm_req_seq.get_untracked() + 1;
         llm_req_seq.set(req_id);
 
-        let should_run_llm = use_local_llm.get_untracked()
+        let active_byok = byok_config.get_untracked();
+        let should_run_llm = !active_byok.is_external_provider()
+            && use_local_llm.get_untracked()
             && turn.grounded
             && llm_status
                 .get_untracked()
                 .is_some_and(|s| s.enabled && s.availability == "available");
 
         #[cfg(any(feature = "csr", feature = "hydrate"))]
-        if should_run_llm {
+        if active_byok.is_external_provider() {
+            let live_input = LiveAgenticInput {
+                config: active_byok,
+                audience: AgentAudience::Physician,
+                question: trimmed.to_string(),
+                turn_index,
+                max_steps,
+                active_patient: patient_chart,
+                panel: panel.get_untracked(),
+                allergies_by_patient: allergies_by_patient.get_untracked(),
+                care_tasks: panel_care_tasks.get_untracked(),
+                visit_questions: Vec::new(),
+                prepared_reply_drafts: draft_texts.get_untracked(),
+                prior_working_notes: prior_notes,
+                panel_wide_scope: panel_wide_ai.get_untracked(),
+            };
+            let pid_for_cb = active_id.clone();
+            let prev_drafts = draft_texts.get_untracked();
+            llm_thinking.set(true);
+            wasm_bindgen_futures::spawn_local(async move {
+                let outcome = run_live_agentic_loop(live_input).await;
+                if llm_req_seq.get_untracked() != req_id {
+                    return;
+                }
+                llm_thinking.set(false);
+                match outcome {
+                    Ok(res) => {
+                        threads.update(|map| {
+                            if let Some(thread) = map.get_mut(&pid_for_cb) {
+                                thread.replace_turn(res.turn);
+                            }
+                        });
+                        if res.mutated_tasks {
+                            panel_care_tasks.set(res.care_tasks);
+                        }
+                        if res.mutated_reply_drafts {
+                            let modified_entries: Vec<(String, String)> = res
+                                .prepared_reply_drafts
+                                .iter()
+                                .filter(|(pid, text)| prev_drafts.get(*pid) != Some(*text))
+                                .map(|(pid, text)| (pid.clone(), text.clone()))
+                                .collect();
+                            draft_texts.set(res.prepared_reply_drafts);
+                            if !modified_entries.is_empty() {
+                                panel.update(|charts| {
+                                    for (pid, proposed_reply) in &modified_entries {
+                                        if let Some(chart) =
+                                            charts.iter_mut().find(|c| &c.id == pid)
+                                        {
+                                            if chart.reply_draft.is_none() {
+                                                let msg_id = chart
+                                                    .records
+                                                    .iter()
+                                                    .find(|r| r.kind == RecordKind::PatientMessage)
+                                                    .or_else(|| chart.records.first())
+                                                    .map(|r| r.id.clone())
+                                                    .unwrap_or_else(|| "ai-draft".to_string());
+                                                chart.reply_draft = Some(ReplyDraft {
+                                                    message_record_id: msg_id,
+                                                    patient_question: "AI-prepared patient follow-up reply (clinician review required)".to_string(),
+                                                    proposed_reply: proposed_reply.clone(),
+                                                    basis: "Prepared by client-side AI assistant; clinician review and editing required before approval.".to_string(),
+                                                });
+                                            }
+                                        }
+                                    }
+                                });
+                                draft_decisions.update(|d| {
+                                    for (pid, _) in &modified_entries {
+                                        d.set(pid, DraftReviewState::PendingReview);
+                                    }
+                                });
+                                draft_decisions.with_untracked(store_draft_decisions);
+                            }
+                        }
+                    }
+                    Err(err) => {
+                        llm_error.set(Some(format!(
+                            "External AI call failed ({err}); showing built-in record-cited summary."
+                        )));
+                    }
+                }
+            });
+        } else if should_run_llm {
             let prompt = build_harness_llm_prompt(&patient_chart, &turn);
             let pid_for_cb = active_id.clone();
             llm_thinking.set(true);
@@ -819,7 +955,7 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
             });
         }
         #[cfg(not(any(feature = "csr", feature = "hydrate")))]
-        let _ = (patient_chart, should_run_llm);
+        let _ = (patient_chart, active_byok, prior_notes, should_run_llm);
     };
 
     let clear_active_thread = move |_| {
@@ -839,8 +975,10 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
         ask_question(question_input.get_untracked());
     };
 
-    let (total_patients, high_count, moderate_count, routine_count, draft_count) = panel
-        .with_value(|charts| {
+    let on_select_patient = Callback::new(select_patient);
+
+    let panel_counts = Memo::new(move |_| {
+        panel.with(|charts| {
             let total = charts.len();
             let high = charts
                 .iter()
@@ -856,7 +994,8 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
                 .count();
             let drafts = charts.iter().filter(|p| p.reply_draft.is_some()).count();
             (total, high, moderate, routine, drafts)
-        });
+        })
+    });
 
     view! {
         <Title text="Curie Clinic — Physician Workspace Demo | dabney.moe" />
@@ -941,19 +1080,22 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
                         {move || t(locale.get(), Msg::PhysicianTodayQueue)}
                     </h2>
                     <span class="text-slate-400">
-                        {format!("· {total_patients} charts · {draft_count} draft replies")}
+                        {move || {
+                            let (total, _, _, _, drafts) = panel_counts.get();
+                            format!("· {total} charts · {drafts} draft replies")
+                        }}
                     </span>
                 </div>
                 <div class="flex flex-wrap items-center gap-1.5 text-xs" role="group" aria-label="Filter patient panel">
                     {[
-                        (PanelFilter::All, Msg::PhysicianFilterAll, total_patients),
-                        (PanelFilter::High, Msg::PhysicianFilterHigh, high_count),
-                        (PanelFilter::Moderate, Msg::PhysicianFilterModerate, moderate_count),
-                        (PanelFilter::Routine, Msg::PhysicianFilterRoutine, routine_count),
-                        (PanelFilter::HasDraft, Msg::PhysicianFilterDrafts, draft_count),
+                        (PanelFilter::All, Msg::PhysicianFilterAll),
+                        (PanelFilter::High, Msg::PhysicianFilterHigh),
+                        (PanelFilter::Moderate, Msg::PhysicianFilterModerate),
+                        (PanelFilter::Routine, Msg::PhysicianFilterRoutine),
+                        (PanelFilter::HasDraft, Msg::PhysicianFilterDrafts),
                     ]
                     .into_iter()
-                    .map(|(f, msg, count)| {
+                    .map(|(f, msg)| {
                         view! {
                             <button
                                 type="button"
@@ -967,7 +1109,17 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
                                     }
                                 }
                             >
-                                {move || format!("{} ({count})", t(locale.get(), msg))}
+                                {move || {
+                                    let (total, high, moderate, routine, drafts) = panel_counts.get();
+                                    let count = match f {
+                                        PanelFilter::All => total,
+                                        PanelFilter::High => high,
+                                        PanelFilter::Moderate => moderate,
+                                        PanelFilter::Routine => routine,
+                                        PanelFilter::HasDraft => drafts,
+                                    };
+                                    format!("{} ({count})", t(locale.get(), msg))
+                                }}
                             </button>
                         }
                     })
@@ -1033,7 +1185,7 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
             // Compact horizontal patient switcher when sidebar is tucked away in Full-Width / Calm Reading layout
             {move || {
                 (layout_prefs.get().sidebar == SidebarPlacement::Hidden).then(|| {
-                    panel.with_value(|charts| {
+                    panel.with(|charts| {
                         view! {
                             <nav
                                 aria-label="Quick patient switcher"
@@ -1090,7 +1242,9 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
                             <h2 class="text-xs font-semibold uppercase tracking-widest text-slate-400">
                                 {move || t(locale.get(), Msg::PhysicianPatientPanel)}
                             </h2>
-                            <span class="text-[11px] text-slate-400">{format!("{total_patients} total")}</span>
+                            <span class="text-[11px] text-slate-400">
+                                {move || format!("{} total", panel_counts.get().0)}
+                            </span>
                         </div>
                         <div class="mb-3">
                             <label for="physician-panel-search" class="sr-only">
@@ -1110,7 +1264,7 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
                                 let active_filter = panel_filter.get();
                                 let search_q = panel_search.get().trim().to_lowercase();
                                 let decisions_map = draft_decisions.get();
-                                panel.with_value(|charts| {
+                                panel.with(|charts| {
                                     let visible: Vec<&PatientChart> = charts
                                         .iter()
                                         .filter(|p| active_filter.matches(p))
@@ -1214,14 +1368,14 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
                 // Selected patient chart & grounded Q&A
                 <section class=move || {
                     if layout_prefs.get().sidebar == SidebarPlacement::Hidden {
-                        "lg:col-span-12"
+                        "lg:col-span-12 space-y-6"
                     } else {
-                        "lg:col-span-8"
+                        "lg:col-span-8 space-y-6"
                     }
                 }>
                     {move || {
                         let active_id = selected_id.get();
-                        let active_patient: Option<PatientChart> = panel.with_value(|charts| {
+                        let active_patient: Option<PatientChart> = panel.with(|charts| {
                             charts.iter().find(|p| p.id == active_id).cloned()
                         });
                         let Some(patient) = active_patient else {
@@ -1376,6 +1530,69 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
 
                                     <AgentToolCatalogBar audience=AgentAudience::Physician />
 
+                                    <AiProviderConnectBar
+                                        config=byok_config
+                                        audience=AgentAudience::Physician
+                                    />
+
+                                    <div
+                                        data-ai-scope-toggle="true"
+                                        role="group"
+                                        aria-label="AI clinical context scope"
+                                        class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-slate-950/70 px-3 py-2 text-xs"
+                                    >
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                                                "AI Scope:"
+                                            </span>
+                                            <button
+                                                type="button"
+                                                data-ai-scope-option="patient"
+                                                aria-pressed=move || (!panel_wide_ai.get()).to_string()
+                                                on:click=move |_| panel_wide_ai.set(false)
+                                                class=move || {
+                                                    if !panel_wide_ai.get() {
+                                                        "min-h-[32px] rounded-full bg-cyan-500 px-3 py-1 text-[11px] font-semibold text-slate-950 transition"
+                                                    } else {
+                                                        "min-h-[32px] rounded-full border border-white/15 bg-slate-900 px-3 py-1 text-[11px] font-medium text-slate-300 transition hover:border-white/30 hover:text-white"
+                                                    }
+                                                }
+                                            >
+                                                "Selected Patient"
+                                            </button>
+                                            <button
+                                                type="button"
+                                                data-ai-scope-option="panel"
+                                                aria-pressed=move || panel_wide_ai.get().to_string()
+                                                on:click=move |_| panel_wide_ai.set(true)
+                                                class=move || {
+                                                    if panel_wide_ai.get() {
+                                                        "min-h-[32px] rounded-full bg-emerald-500 px-3 py-1 text-[11px] font-semibold text-slate-950 transition"
+                                                    } else {
+                                                        "min-h-[32px] rounded-full border border-white/15 bg-slate-900 px-3 py-1 text-[11px] font-medium text-slate-300 transition hover:border-emerald-400/40 hover:text-white"
+                                                    }
+                                                }
+                                            >
+                                                {move || {
+                                                    let count = panel_counts.get().0;
+                                                    format!(
+                                                        "Entire Panel ({})",
+                                                        count_label(count, "patient", "patients")
+                                                    )
+                                                }}
+                                            </button>
+                                        </div>
+                                        <span class="text-[11px] text-slate-400">
+                                            {move || {
+                                                if panel_wide_ai.get() {
+                                                    "Cross-panel triage, tasks & inbox drafting enabled for live AI tools"
+                                                } else {
+                                                    "Scoped strictly to active chart records"
+                                                }
+                                            }}
+                                        </span>
+                                    </div>
+
                                     {move || {
                                         llm_status.get().filter(|s| s.enabled).map(|status| {
                                             view! {
@@ -1432,32 +1649,65 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
                                         </p>
                                     </form>
 
-                                    <div class="flex flex-wrap gap-2">
-                                        {presets
-                                            .iter()
-                                            .copied()
-                                            .chain([
-                                                "Review active medications and follow-up plan",
-                                                "Recap earlier working notes",
-                                            ])
-                                            .map(|preset| {
-                                                view! {
-                                                    <button
-                                                        type="button"
-                                                        disabled=move || llm_thinking.get()
-                                                        on:click=move |_| {
-                                                            let q = preset.to_string();
-                                                            question_input.set(q.clone());
-                                                            ask_question(q);
-                                                        }
-                                                        class="min-h-[34px] rounded-full border border-white/15 bg-slate-950/70 px-3 py-1 text-xs text-slate-300 transition hover:border-cyan-400/40 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
-                                                    >
-                                                        {preset}
-                                                    </button>
-                                                }
-                                            })
-                                            .collect_view()}
-                                    </div>
+                                    {move || {
+                                        if panel_wide_ai.get() {
+                                            view! {
+                                                <div class="flex flex-wrap gap-2" data-panel-wide-prompts="true">
+                                                    {PANEL_WIDE_STARTER_PROMPTS
+                                                        .iter()
+                                                        .copied()
+                                                        .map(|preset| {
+                                                            view! {
+                                                                <button
+                                                                    type="button"
+                                                                    disabled=move || llm_thinking.get()
+                                                                    on:click=move |_| {
+                                                                        let q = preset.to_string();
+                                                                        question_input.set(q.clone());
+                                                                        ask_question(q);
+                                                                    }
+                                                                    class="min-h-[34px] rounded-full border border-emerald-400/35 bg-emerald-500/10 px-3 py-1 text-xs text-emerald-100 transition hover:border-emerald-300 hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+                                                                >
+                                                                    {preset}
+                                                                </button>
+                                                            }
+                                                        })
+                                                        .collect_view()}
+                                                </div>
+                                            }
+                                            .into_any()
+                                        } else {
+                                            view! {
+                                                <div class="flex flex-wrap gap-2">
+                                                    {presets
+                                                        .iter()
+                                                        .copied()
+                                                        .chain([
+                                                            "Review active medications and follow-up plan",
+                                                            "Recap earlier working notes",
+                                                        ])
+                                                        .map(|preset| {
+                                                            view! {
+                                                                <button
+                                                                    type="button"
+                                                                    disabled=move || llm_thinking.get()
+                                                                    on:click=move |_| {
+                                                                        let q = preset.to_string();
+                                                                        question_input.set(q.clone());
+                                                                        ask_question(q);
+                                                                    }
+                                                                    class="min-h-[34px] rounded-full border border-white/15 bg-slate-950/70 px-3 py-1 text-xs text-slate-300 transition hover:border-cyan-400/40 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+                                                                >
+                                                                    {preset}
+                                                                </button>
+                                                            }
+                                                        })
+                                                        .collect_view()}
+                                                </div>
+                                            }
+                                            .into_any()
+                                        }
+                                    }}
 
                                     {move || llm_thinking.get().then(|| view! {
                                         <div
@@ -1469,7 +1719,15 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
                                                 aria-hidden="true"
                                                 class="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-cyan-300/30 border-t-cyan-300"
                                             />
-                                            <span>"Synthesizing record-cited answer on-device…"</span>
+                                            <span>
+                                                {move || {
+                                                    if byok_config.get().is_external_provider() {
+                                                        "Running live client-side AI tools…"
+                                                    } else {
+                                                        "Synthesizing record-cited answer on-device…"
+                                                    }
+                                                }}
+                                            </span>
                                         </div>
                                     })}
 
@@ -1700,11 +1958,629 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
                         }
                         .into_any()
                     }}
+
+                    <div id="panel-care-tasks" class="scroll-mt-32">
+                        <CareTasksPanel
+                            tasks=panel_care_tasks
+                            active_patient_id=selected_id.into()
+                            active_patient_name=active_patient_name_sig
+                            audience=AgentAudience::Physician
+                            show_all_panel_tasks=true
+                        />
+                    </div>
+
+                    <PhysicianPanelPassportCard
+                        panel=panel
+                        allergies_by_patient=allergies_by_patient
+                        care_tasks=panel_care_tasks
+                        draft_decisions=draft_decisions
+                        draft_texts=draft_texts
+                        threads=threads
+                        on_select_patient=on_select_patient
+                        practice_name=overview.practice_name.clone()
+                        clinic_date=overview.clinic_date.clone()
+                    />
                 </section>
             </div>
         </div>
 
         <Footer />
+    }
+}
+
+#[component]
+fn PhysicianPanelPassportCard(
+    panel: RwSignal<Vec<PatientChart>>,
+    allergies_by_patient: RwSignal<HashMap<String, Vec<AllergyEntry>>>,
+    care_tasks: RwSignal<Vec<CareTask>>,
+    draft_decisions: RwSignal<DraftDecisions>,
+    draft_texts: RwSignal<HashMap<String, String>>,
+    threads: RwSignal<HashMap<String, AgentThread>>,
+    on_select_patient: Callback<String>,
+    practice_name: String,
+    clinic_date: String,
+) -> impl IntoView {
+    let practice_name_sv = StoredValue::new(practice_name);
+    let clinic_date_sv = StoredValue::new(clinic_date);
+
+    let collapsed = RwSignal::new(false);
+    let shift_handoff_notes = RwSignal::new(String::new());
+    // Hard 42 CFR Part 2 fail-closed defaults: both checkboxes start OFF.
+    let include_part2_in_panel_export = RwSignal::new(false);
+    let include_part2_counseling_in_panel_export = RwSignal::new(false);
+    let show_paste_drawer = RwSignal::new(false);
+    let paste_json_input = RwSignal::new(String::new());
+    let import_status = RwSignal::new(Option::<String>::None);
+    let import_error = RwSignal::new(Option::<String>::None);
+    let copy_status = RwSignal::new(Option::<String>::None);
+
+    let active_passport = Memo::new(move |_| {
+        let mut charts = panel.get();
+        let edited_drafts = draft_texts.get();
+        for chart in &mut charts {
+            if let (Some(draft), Some(edited)) =
+                (chart.reply_draft.as_mut(), edited_drafts.get(&chart.id))
+            {
+                draft.proposed_reply = edited.clone();
+            }
+        }
+        let algs = allergies_by_patient.get();
+        let tasks = care_tasks.get();
+        let draft_statuses = draft_decisions.get().to_passport_status_map();
+        let notes = shift_handoff_notes.get();
+        let inc_part2 = include_part2_in_panel_export.get();
+        let inc_counseling = inc_part2 && include_part2_counseling_in_panel_export.get();
+        let practice = practice_name_sv.get_value();
+        let generated_at = format!("{}T08:00:00Z", clinic_date_sv.get_value());
+
+        build_panel_passport_with_options(
+            &charts,
+            &algs,
+            &tasks,
+            &draft_statuses,
+            "Attending Physician (Demo)",
+            &practice,
+            &notes,
+            &generated_at,
+            PassportExportOptions {
+                include_part2_sud_records: inc_part2,
+                include_part2_sud_counseling_notes: inc_counseling,
+            },
+        )
+    });
+
+    let handle_passport_json = move |raw: String| -> bool {
+        import_status.set(None);
+        import_error.set(None);
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            import_error.set(Some(
+                "Choose or paste a verified Panel Passport (`dabney.panel_passport.v1`) or Patient Health Passport (`dabney.health_passport.v1`) JSON file first.".into(),
+            ));
+            return false;
+        }
+
+        let detected_schema = serde_json::from_str::<serde_json::Value>(trimmed)
+            .ok()
+            .and_then(|val| {
+                val.get("schema_version")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_string)
+            });
+
+        let apply_panel_restore = move |restored: clinical_workspace::PanelPassport| {
+            let restored_charts = restored.to_patient_charts();
+            let restored_allergies = restored.allergies_by_patient();
+            let mut restored_draft_texts = HashMap::new();
+            let mut restored_decisions = DraftDecisions::default();
+            for pt in &restored.patients {
+                if let Some(draft) = pt.reply_draft.as_ref() {
+                    restored_draft_texts
+                        .insert(pt.patient_id.clone(), draft.proposed_reply.clone());
+                }
+                match pt.draft_status.as_deref() {
+                    Some("approved") => {
+                        restored_decisions.set(&pt.patient_id, DraftReviewState::ApprovedLocal);
+                    }
+                    Some("held_for_visit" | "dismissed") => {
+                        restored_decisions.set(&pt.patient_id, DraftReviewState::HeldForVisit);
+                    }
+                    _ => {}
+                }
+            }
+            let first_id = restored_charts.first().map(|p| p.id.clone());
+            let patient_count = restored_charts.len();
+            let task_count = restored.care_tasks.len();
+
+            panel.set(restored_charts);
+            allergies_by_patient.set(restored_allergies);
+            care_tasks.set(restored.care_tasks);
+            shift_handoff_notes.set(restored.shift_handoff_notes);
+            draft_texts.set(restored_draft_texts);
+            draft_decisions.set(restored_decisions);
+            #[cfg(any(feature = "csr", feature = "hydrate"))]
+            draft_decisions.with_untracked(store_draft_decisions);
+            threads.set(HashMap::new());
+            if let Some(pid) = first_id {
+                on_select_patient.run(pid);
+            }
+            import_status.set(Some(format!(
+                "Verified SHA-256 & restored Physician Panel Passport ({}, {}).",
+                count_label(patient_count, "patient", "patients"),
+                count_label(task_count, "care task", "care tasks"),
+            )));
+        };
+
+        let apply_patient_merge = move |patient_hp: clinical_workspace::HealthPassport| {
+            let mut charts_next = panel.get_untracked();
+            let mut algs_next = allergies_by_patient.get_untracked();
+            let summary: PanelImportSummary =
+                merge_patient_passport_into_panel(&mut charts_next, &mut algs_next, &patient_hp);
+            panel.set(charts_next);
+            allergies_by_patient.set(algs_next);
+
+            let mut merged_tasks = 0usize;
+            if !patient_hp.care_tasks.is_empty() {
+                care_tasks.update(|existing| {
+                    for mut task in patient_hp.care_tasks.clone() {
+                        task.patient_id = summary.patient_id.clone();
+                        task.patient_name = summary.display_name.clone();
+                        if !existing.iter().any(|e| e.id == task.id) {
+                            existing.push(task);
+                            merged_tasks += 1;
+                        }
+                    }
+                });
+            }
+
+            on_select_patient.run(summary.patient_id.clone());
+            let status_msg = if summary.created_new {
+                let mut parts = vec![
+                    format!("+{} record(s)", summary.added_records),
+                    format!("+{} med(s)", summary.added_medications),
+                ];
+                if merged_tasks > 0 {
+                    parts.push(format!("+{merged_tasks} task(s)"));
+                }
+                format!(
+                    "Verified SHA-256 · Added new patient {} to panel ({}).",
+                    summary.display_name,
+                    parts.join(", ")
+                )
+            } else {
+                let mut parts = vec![
+                    format!("+{} record(s)", summary.added_records),
+                    format!("+{} med(s)", summary.added_medications),
+                ];
+                if summary.added_problems > 0 {
+                    parts.push(format!("+{} problem(s)", summary.added_problems));
+                }
+                if summary.added_allergies > 0 {
+                    parts.push(format!("+{} allergy(s)", summary.added_allergies));
+                }
+                if merged_tasks > 0 {
+                    parts.push(format!("+{merged_tasks} task(s)"));
+                }
+                format!(
+                    "Verified SHA-256 · Imported {} ({}).",
+                    summary.display_name,
+                    parts.join(", ")
+                )
+            };
+            import_status.set(Some(status_msg));
+        };
+
+        match detected_schema.as_deref() {
+            Some(PANEL_PASSPORT_SCHEMA) => match parse_panel_passport_json(trimmed) {
+                Ok(restored) => {
+                    apply_panel_restore(restored);
+                    true
+                }
+                Err(err) => {
+                    import_error.set(Some(err));
+                    false
+                }
+            },
+            Some(HEALTH_PASSPORT_SCHEMA) => match parse_health_passport_json(trimmed) {
+                Ok(patient_hp) => {
+                    apply_patient_merge(patient_hp);
+                    true
+                }
+                Err(err) => {
+                    import_error.set(Some(err));
+                    false
+                }
+            },
+            Some(other) => {
+                import_error.set(Some(format!(
+                    "Unsupported passport schema `{other}`. Expected `{PANEL_PASSPORT_SCHEMA}` or `{HEALTH_PASSPORT_SCHEMA}`."
+                )));
+                false
+            }
+            None => match parse_panel_passport_json(trimmed) {
+                Ok(restored) => {
+                    apply_panel_restore(restored);
+                    true
+                }
+                Err(_) => match parse_health_passport_json(trimmed) {
+                    Ok(patient_hp) => {
+                        apply_patient_merge(patient_hp);
+                        true
+                    }
+                    Err(err) => {
+                        import_error.set(Some(err));
+                        false
+                    }
+                },
+            },
+        }
+    };
+
+    let on_upload_json = move |ev: leptos::ev::Event| {
+        #[cfg(any(feature = "csr", feature = "hydrate"))]
+        {
+            use wasm_bindgen::{closure::Closure, JsCast};
+            let Some(input) = ev
+                .target()
+                .and_then(|t| t.dyn_into::<web_sys::HtmlInputElement>().ok())
+            else {
+                return;
+            };
+            let Some(file) = input.files().and_then(|files| files.get(0)) else {
+                return;
+            };
+            let Ok(reader) = web_sys::FileReader::new() else {
+                import_error.set(Some("Browser FileReader unavailable.".into()));
+                return;
+            };
+            let reader_cb = reader.clone();
+            let onload = Closure::once(move |_: web_sys::ProgressEvent| {
+                if let Ok(val) = reader_cb.result() {
+                    if let Some(text) = val.as_string() {
+                        let _ = handle_passport_json(text);
+                    }
+                }
+            });
+            reader.set_onload(Some(onload.as_ref().unchecked_ref()));
+            onload.forget();
+            let _ = reader.read_as_text(&file);
+            input.set_value("");
+        }
+        #[cfg(not(any(feature = "csr", feature = "hydrate")))]
+        let _ = ev;
+    };
+
+    let on_paste_submit = move |ev: leptos::ev::SubmitEvent| {
+        ev.prevent_default();
+        let raw = paste_json_input.get_untracked();
+        if handle_passport_json(raw) {
+            paste_json_input.set(String::new());
+            show_paste_drawer.set(false);
+        }
+    };
+
+    let copy_markdown = move |_| {
+        let md = render_panel_passport_markdown(&active_passport.get_untracked());
+        #[cfg(any(feature = "csr", feature = "hydrate"))]
+        {
+            use js_sys::{Function, Reflect};
+            use wasm_bindgen::{JsCast, JsValue};
+            let copied = web_sys::window()
+                .and_then(|w| Reflect::get(w.as_ref(), &JsValue::from_str("navigator")).ok())
+                .and_then(|nav| Reflect::get(&nav, &JsValue::from_str("clipboard")).ok())
+                .and_then(|clip| {
+                    let write = Reflect::get(&clip, &JsValue::from_str("writeText")).ok()?;
+                    let func = write.dyn_ref::<Function>()?;
+                    func.call1(&clip, &JsValue::from_str(&md)).ok()
+                })
+                .is_some();
+            if copied {
+                copy_status.set(Some(
+                    "Copied Shift Sign-Out Markdown summary to clipboard.".into(),
+                ));
+            } else {
+                copy_status.set(Some(
+                    "Clipboard unavailable in this browser context — use Download Sign-Out Markdown (.md) instead.".into(),
+                ));
+            }
+        }
+        #[cfg(not(any(feature = "csr", feature = "hydrate")))]
+        {
+            let _ = md;
+            copy_status.set(Some("Shift Sign-Out Markdown summary ready.".into()));
+        }
+    };
+
+    view! {
+        <section
+            id="panel-passport"
+            data-physician-panel-passport="true"
+            class="scroll-mt-32 rounded-2xl border border-cyan-400/30 bg-gradient-to-br from-[#01081b] via-slate-900/90 to-slate-950 p-5 text-xs text-slate-200 space-y-4"
+        >
+            // Header with live patient count, SHA-256 digest preview, Part 2 status badge, and collapse toggle
+            <div class="flex flex-wrap items-start justify-between gap-3 border-b border-white/10 pb-3">
+                <div class="space-y-1">
+                    <p class="text-[11px] font-semibold uppercase tracking-widest text-cyan-300">
+                        "Zero Server Storage · 100% Browser-Local · dabney.panel_passport.v1"
+                    </p>
+                    <h3 class="text-base font-bold text-white">
+                        "Physician Panel Passport & Shift Sign-Out"
+                    </h3>
+                    <p class="text-xs leading-relaxed text-slate-300">
+                        "Save your entire panel, care tasks, and handoff notes to one SHA-256-verified file, export a printable shift sign-out sheet, or import any patient's Health Passport directly into your live queue."
+                    </p>
+                </div>
+                <button
+                    type="button"
+                    aria-expanded=move || (!collapsed.get()).to_string()
+                    on:click=move |_| collapsed.update(|v| *v = !*v)
+                    class="min-h-[34px] shrink-0 rounded-full border border-white/15 bg-slate-950/70 px-3 py-1 text-[11px] font-medium text-slate-200 transition hover:border-cyan-400/40 hover:text-white"
+                >
+                    {move || if collapsed.get() { "Expand ▾" } else { "Collapse ▴" }}
+                </button>
+            </div>
+
+            // Live SHA-256 preview, patient count, and Part 2 status badge (always visible)
+            {move || {
+                let passport = active_passport.get();
+                let short_sha: String = passport.integrity_sha256.chars().take(16).collect();
+                let patient_badge = count_label(passport.patients.len(), "patient", "patients");
+                let task_badge = count_label(passport.care_tasks.len(), "care task", "care tasks");
+                view! {
+                    <div class="flex flex-wrap items-center gap-2 text-[11px]">
+                        <span
+                            data-panel-passport-sha="true"
+                            class="rounded-full border border-cyan-400/35 bg-cyan-500/10 px-2.5 py-0.5 font-mono text-cyan-200"
+                        >
+                            {format!("SHA-256: {short_sha}…")}
+                        </span>
+                        <span class="rounded-full border border-white/15 bg-slate-900 px-2.5 py-0.5 font-semibold text-white">
+                            {patient_badge}
+                        </span>
+                        <span class="rounded-full border border-white/15 bg-slate-900 px-2.5 py-0.5 text-slate-300">
+                            {task_badge}
+                        </span>
+                        <span
+                            data-panel-part2-status="true"
+                            class=if passport.part2_sud_included {
+                                "rounded-full border border-amber-400/45 bg-amber-500/15 px-2.5 py-0.5 font-semibold text-amber-200"
+                            } else {
+                                "rounded-full border border-emerald-400/35 bg-emerald-500/10 px-2.5 py-0.5 font-semibold text-emerald-200"
+                            }
+                        >
+                            {if passport.part2_sud_included {
+                                "42 CFR Part 2 Included (§ 2.32 notice embedded)"
+                            } else {
+                                "42 CFR Part 2 Excluded (Fail-Closed)"
+                            }}
+                        </span>
+                    </div>
+                }
+            }}
+
+            // Collapsible body (kept in DOM via CSS `hidden` so SSR and accessibility stay intact)
+            <div class=move || if collapsed.get() { "hidden" } else { "space-y-4" }>
+                // Shift Handoff Notes textarea
+                <label class="block space-y-1.5">
+                    <span class="text-xs font-medium text-slate-200">
+                        "Shift Handoff Notes (included in Panel Passport & Shift Sign-Out exports)"
+                    </span>
+                    <textarea
+                        rows="2"
+                        aria-label="Shift handoff notes"
+                        placeholder="e.g., Follow up Nadia's 09:30 fasting CGM review; confirm Carlos's repeat BMP before adjusting lisinopril (zero real PHI in demo)..."
+                        prop:value=move || shift_handoff_notes.get()
+                        on:input=move |ev| shift_handoff_notes.set(event_target_value(&ev))
+                        class="w-full rounded-xl border border-white/15 bg-slate-950/90 p-3 text-xs leading-relaxed text-white placeholder:text-slate-400 focus:border-cyan-400/60 focus:outline-none focus:ring-1 focus:ring-cyan-400/40"
+                    />
+                </label>
+
+                // Explicit 42 CFR Part 2 export opt-in checkboxes (both default false — fail-closed!)
+                <div class="space-y-2">
+                    <label class="flex cursor-pointer items-start gap-2.5 rounded-xl border border-amber-400/30 bg-amber-500/[0.06] p-3 text-xs text-amber-100">
+                        <input
+                            type="checkbox"
+                            data-panel-part2-opt-in="true"
+                            prop:checked=move || include_part2_in_panel_export.get()
+                            on:change=move |ev| {
+                                let checked = event_target_checked(&ev);
+                                include_part2_in_panel_export.set(checked);
+                                if !checked {
+                                    include_part2_counseling_in_panel_export.set(false);
+                                }
+                            }
+                            class="mt-0.5 h-3.5 w-3.5 rounded border-amber-400/50 bg-slate-950 accent-amber-400"
+                        />
+                        <span class="space-y-0.5">
+                            <strong class="block text-amber-200">
+                                "Explicit 42 CFR Part 2 Panel Export Opt-In (Default: Excluded)"
+                            </strong>
+                            <span class="block text-[11px] leading-relaxed text-amber-100/90">
+                                "Withholds all 42 CFR Part 2 SUD records by default. Checking this box includes general Part 2 SUD records (still excluding § 2.31(b) counseling notes) and embeds the statutory 42 CFR § 2.32 Prohibition on Redisclosure notice across JSON, HTML, and Markdown exports."
+                            </span>
+                        </span>
+                    </label>
+
+                    <label class=move || {
+                        if include_part2_in_panel_export.get() {
+                            "flex cursor-pointer items-start gap-2.5 rounded-xl border border-rose-400/30 bg-rose-500/[0.06] p-3 text-xs text-rose-100"
+                        } else {
+                            "flex cursor-not-allowed items-start gap-2.5 rounded-xl border border-white/10 bg-slate-950/40 p-3 text-xs text-slate-400 opacity-75"
+                        }
+                    }>
+                        <input
+                            type="checkbox"
+                            data-panel-part2-counseling-opt-in="true"
+                            disabled=move || !include_part2_in_panel_export.get()
+                            prop:checked=move || {
+                                include_part2_in_panel_export.get()
+                                    && include_part2_counseling_in_panel_export.get()
+                            }
+                            on:change=move |ev| {
+                                if include_part2_in_panel_export.get_untracked() {
+                                    include_part2_counseling_in_panel_export
+                                        .set(event_target_checked(&ev));
+                                } else {
+                                    include_part2_counseling_in_panel_export.set(false);
+                                }
+                            }
+                            class="mt-0.5 h-3.5 w-3.5 rounded border-rose-400/50 bg-slate-950 accent-rose-400"
+                        />
+                        <span class="space-y-0.5">
+                            <strong class=move || {
+                                if include_part2_in_panel_export.get() {
+                                    "block text-rose-200"
+                                } else {
+                                    "block text-slate-300"
+                                }
+                            }>
+                                "Separate 42 CFR § 2.31(b) Opt-In (SUD Counseling Notes — Default: Excluded)"
+                            </strong>
+                            <span class="block text-[11px] leading-relaxed">
+                                {move || {
+                                    if include_part2_in_panel_export.get() {
+                                        "Separately maintained SUD counseling notes require this separate opt-in even when general Part 2 export is enabled."
+                                    } else {
+                                        "Enable general 42 CFR Part 2 opt-in above first. Separately maintained § 2.31(b) SUD counseling notes remain strictly withheld until both boxes are checked."
+                                    }
+                                }}
+                            </span>
+                        </span>
+                    </label>
+                </div>
+
+                // Export & Import Action Buttons (100% client-side via data_download_uri & FileReader)
+                {move || {
+                    let passport = active_passport.get();
+                    let json_body = serde_json::to_string_pretty(&passport).unwrap_or_default();
+                    let html_body = render_panel_passport_html(&passport);
+                    let md_body = render_panel_passport_markdown(&passport);
+
+                    let json_href = data_download_uri("application/json", &json_body);
+                    let html_href = data_download_uri("text/html", &html_body);
+                    let md_href = data_download_uri("text/markdown", &md_body);
+
+                    view! {
+                        <div class="flex flex-wrap items-center gap-2">
+                            <a
+                                href=json_href
+                                download="curie-panel-passport.json"
+                                data-panel-passport-download="json"
+                                class="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-cyan-500 px-4 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-cyan-400"
+                            >
+                                "Save Panel Passport (.json)"
+                            </a>
+                            <a
+                                href=html_href
+                                download="curie-shift-signout.html"
+                                data-panel-passport-download="html"
+                                class="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-emerald-400/45 bg-emerald-500/15 px-4 py-1.5 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25"
+                            >
+                                "Printable Shift Sign-Out (.html)"
+                            </a>
+                            <a
+                                href=md_href
+                                download="curie-shift-signout.md"
+                                data-panel-passport-download="md"
+                                class="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-white/15 bg-slate-900 px-3.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-cyan-400/40 hover:text-white"
+                            >
+                                "Download Sign-Out Markdown (.md)"
+                            </a>
+                            <button
+                                type="button"
+                                on:click=copy_markdown
+                                class="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-white/15 bg-slate-900 px-3.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-cyan-400/40 hover:text-white"
+                            >
+                                "Copy Sign-Out Markdown"
+                            </button>
+                        </div>
+                    }
+                }}
+
+                // Import Patient Health Passport or Restore Panel (.json)
+                <div class="rounded-xl border border-white/10 bg-slate-950/65 p-3.5 space-y-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <p class="text-xs font-semibold text-white">
+                                "Import Patient Health Passport or Restore Panel (.json)"
+                            </p>
+                            <p class="text-[11px] text-slate-400">
+                                "Auto-detects `dabney.health_passport.v1` (merges or adds patient) and `dabney.panel_passport.v1` (restores entire clinic panel) with SHA-256 verification."
+                            </p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <label class="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full border border-emerald-400/45 bg-emerald-500/15 px-3.5 py-1.5 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25">
+                                <span>"Choose Passport .json"</span>
+                                <input
+                                    type="file"
+                                    data-panel-passport-upload="true"
+                                    aria-label="Import Patient Health Passport or Restore Panel JSON file"
+                                    accept=".json,application/json"
+                                    on:change=on_upload_json
+                                    class="sr-only"
+                                />
+                            </label>
+                            <button
+                                type="button"
+                                aria-expanded=move || show_paste_drawer.get().to_string()
+                                on:click=move |_| show_paste_drawer.update(|v| *v = !*v)
+                                class="min-h-[36px] rounded-full border border-white/15 bg-slate-900 px-3 py-1.5 text-[11px] font-medium text-slate-200 transition hover:border-cyan-400/40 hover:text-white"
+                            >
+                                {move || if show_paste_drawer.get() { "Hide Paste JSON ▴" } else { "Paste JSON ▾" }}
+                            </button>
+                        </div>
+                    </div>
+
+                    <form
+                        on:submit=on_paste_submit
+                        class=move || if show_paste_drawer.get() { "space-y-2 pt-1" } else { "hidden" }
+                    >
+                        <textarea
+                            rows="3"
+                            aria-label="Paste Patient Health Passport or Physician Panel Passport JSON"
+                            placeholder="Paste verified `dabney.health_passport.v1` or `dabney.panel_passport.v1` JSON here…"
+                            prop:value=move || paste_json_input.get()
+                            on:input=move |ev| paste_json_input.set(event_target_value(&ev))
+                            class="w-full rounded-xl border border-white/15 bg-slate-900 p-2.5 font-mono text-[11px] text-white placeholder:text-slate-400 focus:border-cyan-400/60 focus:outline-none"
+                        />
+                        <button
+                            type="submit"
+                            class="min-h-[34px] rounded-full bg-emerald-500 px-4 py-1 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400"
+                        >
+                            "Verify SHA-256 & Import JSON"
+                        </button>
+                    </form>
+                </div>
+
+                // Status & Error Banners
+                {move || import_status.get().map(|msg| view! {
+                    <p
+                        role="status"
+                        aria-live="polite"
+                        class="rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3.5 py-2.5 text-xs font-medium text-emerald-100"
+                    >
+                        {msg}
+                    </p>
+                })}
+                {move || import_error.get().map(|err| view! {
+                    <p
+                        role="alert"
+                        class="rounded-xl border border-rose-400/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200"
+                    >
+                        {err}
+                    </p>
+                })}
+                {move || copy_status.get().map(|msg| view! {
+                    <p
+                        role="status"
+                        aria-live="polite"
+                        class="rounded-xl border border-cyan-400/35 bg-cyan-500/10 px-3.5 py-2 text-xs text-cyan-100"
+                    >
+                        {msg}
+                    </p>
+                })}
+            </div>
+        </section>
     }
 }
 
@@ -2153,6 +3029,91 @@ mod tests {
         assert!(!html.contains("1 open follow-ups"));
         assert!(!html.contains("text-slate-500"));
     }
+
+    #[test]
+    fn physician_workspace_renders_byok_scope_tasks_and_panel_passport() {
+        let html = render_in_app_context("/clinical/physician", || {
+            view! { <PhysicianWorkspacePage /> }.into_any()
+        });
+
+        // 1. BYOK / Ungate Connect Bar with Physician HIPAA BAA notice & AI training opt-out guide
+        assert!(html.contains(r#"data-byok-connect-bar="true""#));
+        assert!(html.contains(r#"data-byok-audience="physician""#));
+        assert!(html.contains("Physician HIPAA & Business Associate Agreement (BAA) Notice"));
+        assert!(html.contains("HIPAA Business Associate Agreement (BAA)"));
+        assert!(html.contains("Disable AI Training & Privacy Guide"));
+        assert!(html.contains("https://claude.ai/settings/data-privacy-controls"));
+        assert!(html.contains("https://chatgpt.com/#settings/DataControls"));
+        assert!(html.contains("https://myactivity.google.com/product/gemini"));
+        assert!(html.contains("https://openrouter.ai/settings/privacy"));
+
+        // 2. Panel-Wide AI Scope Toggle
+        assert!(html.contains(r#"data-ai-scope-toggle="true""#));
+        assert!(html.contains(r#"data-ai-scope-option="patient""#));
+        assert!(html.contains(r#"data-ai-scope-option="panel""#));
+        assert!(html.contains("Selected Patient"));
+        assert!(html.contains("Entire Panel (4 patients)"));
+
+        // 3. Care Tasks Panel with RFC 5545 .ics export
+        assert!(html.contains(r#"data-care-tasks-panel="true""#));
+        assert!(html.contains("Care Tasks & Panel Follow-Ups"));
+        assert!(html.contains("Export to Calendar (.ics)"));
+        assert!(html.contains(r#"download="curie-care-tasks.ics""#));
+        assert!(html.contains("data:text/calendar;charset=utf-8,BEGIN%3AVCALENDAR"));
+
+        // 4. Physician Panel Passport & Shift Sign-Out card (fail-closed Part 2 defaults)
+        assert!(html.contains(r#"data-physician-panel-passport="true""#));
+        assert!(html.contains("Physician Panel Passport & Shift Sign-Out"));
+        assert!(html.contains("Shift Handoff Notes"));
+        assert!(html.contains("Save Panel Passport (.json)"));
+        assert!(html.contains(r#"download="curie-panel-passport.json""#));
+        assert!(html.contains("Printable Shift Sign-Out (.html)"));
+        assert!(html.contains(r#"download="curie-shift-signout.html""#));
+        assert!(html.contains("Download Sign-Out Markdown (.md)"));
+        assert!(html.contains(r#"download="curie-shift-signout.md""#));
+        assert!(html.contains("Copy Sign-Out Markdown"));
+        assert!(html.contains(r#"data-panel-passport-upload="true""#));
+        assert!(html.contains(r#"data-panel-passport-sha="true""#));
+        assert!(html.contains("SHA-256:"));
+        assert!(html.contains("42 CFR Part 2 Excluded (Fail-Closed)"));
+        assert!(html.contains(r#"data-panel-part2-opt-in="true""#));
+        assert!(html.contains(r#"data-panel-part2-counseling-opt-in="true""#));
+        assert!(html.contains("Enable general 42 CFR Part 2 opt-in above first"));
+        let part2_input_tag = html
+            .split("<input")
+            .find(|seg| seg.contains(r#"data-panel-part2-opt-in="true""#))
+            .and_then(|seg| seg.split('>').next())
+            .expect("part2 opt-in input element");
+        assert!(
+            !part2_input_tag.contains("checked"),
+            "42 CFR Part 2 panel export opt-in must be unchecked by default: {part2_input_tag}"
+        );
+        let counseling_input_tag = html
+            .split("<input")
+            .find(|seg| seg.contains(r#"data-panel-part2-counseling-opt-in="true""#))
+            .and_then(|seg| seg.split('>').next())
+            .expect("part2 counseling opt-in input element");
+        assert!(
+            !counseling_input_tag.contains("checked"),
+            "42 CFR § 2.31(b) counseling opt-in must be unchecked by default: {counseling_input_tag}"
+        );
+        assert!(
+            counseling_input_tag.contains("disabled"),
+            "42 CFR § 2.31(b) counseling opt-in must be disabled until general Part 2 opt-in is enabled: {counseling_input_tag}"
+        );
+
+        // 5. Zero legacy branding strings anywhere in rendered physician HTML
+        for legacy_brand in [
+            ["co", "da"].concat(),
+            ["du", "et"].concat(),
+            ["cho", "rds"].concat(),
+        ] {
+            assert!(
+                !html.to_ascii_lowercase().contains(&legacy_brand),
+                "physician workspace HTML must not contain legacy brand string: {legacy_brand}"
+            );
+        }
+    }
 }
 
 #[cfg(test)]
@@ -2204,5 +3165,23 @@ mod logic_tests {
         assert_eq!(open_follow_ups_label(1), "1 open follow-up");
         assert_eq!(open_follow_ups_label(2), "2 open follow-ups");
         assert_eq!(count_label(1, "record", "records"), "1 record");
+    }
+
+    #[test]
+    fn draft_decisions_map_cleanly_for_panel_passport_export() {
+        let mut decisions = DraftDecisions::default();
+        decisions.set("pt-nadia-kulkarni", DraftReviewState::ApprovedLocal);
+        decisions.set("pt-carlos-mendez", DraftReviewState::HeldForVisit);
+        decisions.set("pt-priya-nair", DraftReviewState::PendingReview);
+        let mapped = decisions.to_passport_status_map();
+        assert_eq!(
+            mapped.get("pt-nadia-kulkarni").map(String::as_str),
+            Some("approved")
+        );
+        assert_eq!(
+            mapped.get("pt-carlos-mendez").map(String::as_str),
+            Some("held_for_visit")
+        );
+        assert!(!mapped.contains_key("pt-priya-nair"));
     }
 }

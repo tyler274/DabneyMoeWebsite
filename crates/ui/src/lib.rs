@@ -9,6 +9,7 @@
 pub mod agent_chat;
 pub mod analytics;
 pub mod android_download;
+pub mod byok_llm;
 pub mod chart_citations;
 pub mod clinical;
 pub mod commissions;

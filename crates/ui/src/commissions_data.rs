@@ -71,32 +71,6 @@ pub const ARTWORK_ITEMS: &[GalleryItem] = &[
     },
 ];
 
-#[cfg(test)]
-mod artwork_tests {
-    use super::*;
-
-    #[test]
-    fn commissioned_artwork_preserves_original_artists_and_images() {
-        assert_eq!(ARTWORK_ITEMS.len(), 2);
-        assert_eq!(ARTWORK_ITEMS[0].artist, "Subakeye");
-        assert_eq!(ARTWORK_ITEMS[1].artist, "Hydowa");
-        assert_eq!(ARTWORK_ITEMS[1].artist_url, "https://vgen.co/Hydowa");
-        assert_eq!(ARTWORK_ITEMS[1].src, "/commissions/artwork/Angela.png");
-        assert!(ARTWORK_INTRO.contains("Copyright remains"));
-        for item in ARTWORK_ITEMS {
-            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../public")
-                .join(item.src.trim_start_matches('/'));
-            let bytes = std::fs::read(&path).expect("commissioned artwork must ship with the site");
-            assert!(
-                bytes.starts_with(b"\x89PNG\r\n\x1a\n") || bytes.starts_with(b"\xff\xd8\xff"),
-                "{} must contain an image, not a Git LFS pointer",
-                path.display()
-            );
-        }
-    }
-}
-
 pub const EILI_YOUTUBE: &str = "https://www.youtube.com/@EiliYT";
 
 pub const SONGS_INTRO: &str =
@@ -130,3 +104,29 @@ pub const SONGS: &[Song] = &[
         description: Some("Yuki Kajiura - Madoka Magica"),
     },
 ];
+
+#[cfg(test)]
+mod artwork_tests {
+    use super::*;
+
+    #[test]
+    fn commissioned_artwork_preserves_original_artists_and_images() {
+        assert_eq!(ARTWORK_ITEMS.len(), 2);
+        assert_eq!(ARTWORK_ITEMS[0].artist, "Subakeye");
+        assert_eq!(ARTWORK_ITEMS[1].artist, "Hydowa");
+        assert_eq!(ARTWORK_ITEMS[1].artist_url, "https://vgen.co/Hydowa");
+        assert_eq!(ARTWORK_ITEMS[1].src, "/commissions/artwork/Angela.png");
+        assert!(ARTWORK_INTRO.contains("Copyright remains"));
+        for item in ARTWORK_ITEMS {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../public")
+                .join(item.src.trim_start_matches('/'));
+            let bytes = std::fs::read(&path).expect("commissioned artwork must ship with the site");
+            assert!(
+                bytes.starts_with(b"\x89PNG\r\n\x1a\n") || bytes.starts_with(b"\xff\xd8\xff"),
+                "{} must contain an image, not a Git LFS pointer",
+                path.display()
+            );
+        }
+    }
+}
