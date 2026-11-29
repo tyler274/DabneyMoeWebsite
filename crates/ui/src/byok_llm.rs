@@ -5,10 +5,7 @@
 //! and care tasks stay strictly in the user's browser — never transmitted to
 //! any Dabney.moe server.
 
-use std::collections::HashMap;
-
-#[cfg(any(feature = "csr", feature = "hydrate"))]
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 #[cfg(any(feature = "csr", feature = "hydrate"))]
 use clinical_workspace::{
@@ -2456,6 +2453,664 @@ pub fn AiProviderConnectBar(
     }
 }
 
+// =============================================================================
+// 4b. Browser Notifications & Scheduled Care Task Alarms
+// =============================================================================
+
+/// Browser `localStorage` key for persisting local Care Task alarm preferences.
+pub const STORAGE_KEY_BROWSER_ALARMS: &str = "dabney.ui.browser_alarms.v1";
+
+/// Browser Web Notifications API permission state (works identically on SSR & WASM).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NotificationPermissionState {
+    #[default]
+    Default,
+    Granted,
+    Denied,
+    Unsupported,
+}
+
+impl NotificationPermissionState {
+    /// Parses a `Notification.permission` string returned by the browser.
+    #[must_use]
+    pub fn from_permission_str(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "granted" => Self::Granted,
+            "denied" => Self::Denied,
+            "default" => Self::Default,
+            _ => Self::Unsupported,
+        }
+    }
+
+    /// Compact human-readable permission label for status pills.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Default => "Permission Not Requested",
+            Self::Granted => "OS Notifications Allowed",
+            Self::Denied => "OS Notifications Blocked",
+            Self::Unsupported => "In-Page Alerts Only",
+        }
+    }
+
+    /// Tailwind badge utility classes matching the permission state.
+    #[must_use]
+    pub const fn badge_classes(self) -> &'static str {
+        match self {
+            Self::Granted => "border-emerald-400/45 bg-emerald-500/15 text-emerald-200",
+            Self::Default => "border-cyan-400/40 bg-cyan-500/10 text-cyan-200",
+            Self::Denied => "border-amber-400/45 bg-amber-500/15 text-amber-200",
+            Self::Unsupported => "border-slate-500/40 bg-slate-800/80 text-slate-300",
+        }
+    }
+}
+
+/// User preferences for local browser-side Care Task alarms and gentle chime.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BrowserAlarmPrefs {
+    #[serde(default)]
+    pub alarms_enabled: bool,
+    #[serde(default = "default_chime_enabled")]
+    pub chime_enabled: bool,
+}
+
+const fn default_chime_enabled() -> bool {
+    true
+}
+
+impl Default for BrowserAlarmPrefs {
+    fn default() -> Self {
+        Self {
+            alarms_enabled: false,
+            chime_enabled: true,
+        }
+    }
+}
+
+/// Loads saved browser alarm preferences from `localStorage`.
+#[cfg(any(feature = "csr", feature = "hydrate"))]
+#[must_use]
+pub fn load_browser_alarm_prefs() -> BrowserAlarmPrefs {
+    let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) else {
+        return BrowserAlarmPrefs::default();
+    };
+    let Ok(Some(raw)) = storage.get_item(STORAGE_KEY_BROWSER_ALARMS) else {
+        return BrowserAlarmPrefs::default();
+    };
+    serde_json::from_str::<BrowserAlarmPrefs>(&raw).unwrap_or_default()
+}
+
+/// Server-side fallback when `localStorage` does not exist.
+#[cfg(not(any(feature = "csr", feature = "hydrate")))]
+#[must_use]
+pub fn load_browser_alarm_prefs() -> BrowserAlarmPrefs {
+    BrowserAlarmPrefs::default()
+}
+
+/// Persists browser alarm preferences to `localStorage`.
+#[cfg(any(feature = "csr", feature = "hydrate"))]
+pub fn save_browser_alarm_prefs(prefs: &BrowserAlarmPrefs) {
+    let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) else {
+        return;
+    };
+    if let Ok(json) = serde_json::to_string(prefs) {
+        let _ = storage.set_item(STORAGE_KEY_BROWSER_ALARMS, &json);
+    }
+}
+
+/// Server-side no-op fallback.
+#[cfg(not(any(feature = "csr", feature = "hydrate")))]
+pub fn save_browser_alarm_prefs(_prefs: &BrowserAlarmPrefs) {}
+
+/// Parsed local wall-clock timestamp extracted from a Care Task's `due_at` string.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ParsedAlarmTime {
+    pub year: i32,
+    pub month: u32,
+    pub day: u32,
+    pub hour: u32,
+    pub minute: u32,
+}
+
+/// Parses a Care Task `due_at` timestamp into local wall-clock fields.
+///
+/// Accepts `YYYY-MM-DD HH:MM`, `YYYY-MM-DDTHH:MM` (with optional `:SS` suffix),
+/// or date-only `YYYY-MM-DD` (including trailing human labels such as
+/// `"2026-12-01 (Next week)"`, which default to `09:00` local time).
+/// Validates month (`1..=12`), day (`1..=31`), hour (`0..=23`), and minute
+/// (`0..=59`), returning `None` cleanly for unparseable or out-of-range inputs.
+#[must_use]
+pub fn parse_alarm_time(due_at: &str) -> Option<ParsedAlarmTime> {
+    let trimmed = due_at.trim();
+    let bytes = trimmed.as_bytes();
+    if bytes.len() < 10 || bytes[4] != b'-' || bytes[7] != b'-' {
+        return None;
+    }
+    if !bytes[0..4].iter().all(u8::is_ascii_digit)
+        || !bytes[5..7].iter().all(u8::is_ascii_digit)
+        || !bytes[8..10].iter().all(u8::is_ascii_digit)
+    {
+        return None;
+    }
+
+    let year: i32 = trimmed[0..4].parse().ok()?;
+    let month: u32 = trimmed[5..7].parse().ok()?;
+    let day: u32 = trimmed[8..10].parse().ok()?;
+    if year < 1 || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return None;
+    }
+
+    let rest = &trimmed[10..];
+    if rest.is_empty() {
+        return Some(ParsedAlarmTime {
+            year,
+            month,
+            day,
+            hour: 9,
+            minute: 0,
+        });
+    }
+
+    let first = rest.as_bytes()[0];
+    if first == b'T' || first == b't' {
+        let (hour, minute) = parse_hh_mm_prefix(&rest[1..])?;
+        return Some(ParsedAlarmTime {
+            year,
+            month,
+            day,
+            hour,
+            minute,
+        });
+    }
+
+    if first.is_ascii_whitespace() {
+        let after_ws = rest.trim_start();
+        if after_ws.is_empty() {
+            return Some(ParsedAlarmTime {
+                year,
+                month,
+                day,
+                hour: 9,
+                minute: 0,
+            });
+        }
+        if after_ws.as_bytes()[0].is_ascii_digit() {
+            let (hour, minute) = parse_hh_mm_prefix(after_ws)?;
+            return Some(ParsedAlarmTime {
+                year,
+                month,
+                day,
+                hour,
+                minute,
+            });
+        }
+        return Some(ParsedAlarmTime {
+            year,
+            month,
+            day,
+            hour: 9,
+            minute: 0,
+        });
+    }
+
+    None
+}
+
+fn parse_hh_mm_prefix(raw: &str) -> Option<(u32, u32)> {
+    let bytes = raw.as_bytes();
+    if bytes.len() < 5 || bytes[2] != b':' {
+        return None;
+    }
+    if !bytes[0..2].iter().all(u8::is_ascii_digit) || !bytes[3..5].iter().all(u8::is_ascii_digit) {
+        return None;
+    }
+    if bytes.len() > 5 && bytes[5].is_ascii_digit() {
+        return None;
+    }
+    let hour: u32 = raw[0..2].parse().ok()?;
+    let minute: u32 = raw[3..5].parse().ok()?;
+    if hour > 23 || minute > 59 {
+        return None;
+    }
+    Some((hour, minute))
+}
+
+/// Returns `true` when `due_ms` is at or before `now_ms` and within the last
+/// 5 minutes (`5 * 60 * 1000` ms). Prevents spamming historical demo dates on
+/// page load while reliably catching scheduled alarms on the 15-second tick.
+#[must_use]
+pub fn alarm_is_newly_due(due_ms: f64, now_ms: f64) -> bool {
+    if !due_ms.is_finite() || !now_ms.is_finite() {
+        return false;
+    }
+    due_ms <= now_ms && (now_ms - due_ms) <= 5.0 * 60.0 * 1000.0
+}
+
+/// Returns `true` when `due_ms` is strictly earlier than `now_ms`.
+#[must_use]
+pub fn alarm_is_overdue(due_ms: f64, now_ms: f64) -> bool {
+    due_ms.is_finite() && now_ms.is_finite() && due_ms < now_ms
+}
+
+/// Active in-page alarm alert rendered in the Care Tasks ringing banner.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DueAlarmAlert {
+    pub task_id: String,
+    pub title: String,
+    pub patient_name: String,
+    pub due_at: String,
+    pub category_label: String,
+    pub is_test: bool,
+}
+
+/// Reads `window.Notification.permission` via `js_sys::Reflect`, returning
+/// [`NotificationPermissionState::Unsupported`] when the API is absent.
+#[cfg(any(feature = "csr", feature = "hydrate"))]
+#[must_use]
+pub fn browser_notification_permission() -> NotificationPermissionState {
+    use js_sys::Reflect;
+    use wasm_bindgen::JsValue;
+
+    let Some(window) = web_sys::window() else {
+        return NotificationPermissionState::Unsupported;
+    };
+    let Ok(notif) = Reflect::get(window.as_ref(), &JsValue::from_str("Notification")) else {
+        return NotificationPermissionState::Unsupported;
+    };
+    if notif.is_undefined() || notif.is_null() {
+        return NotificationPermissionState::Unsupported;
+    }
+    let Ok(perm) = Reflect::get(&notif, &JsValue::from_str("permission")) else {
+        return NotificationPermissionState::Unsupported;
+    };
+    perm.as_string()
+        .map(|s| NotificationPermissionState::from_permission_str(&s))
+        .unwrap_or(NotificationPermissionState::Unsupported)
+}
+
+/// Server-side fallback when `window.Notification` does not exist.
+#[cfg(not(any(feature = "csr", feature = "hydrate")))]
+#[must_use]
+pub fn browser_notification_permission() -> NotificationPermissionState {
+    NotificationPermissionState::Unsupported
+}
+
+/// Requests browser Web Notification permission via `Notification.requestPermission()`,
+/// awaiting the returned Promise with `JsFuture` inside `spawn_local` and invoking
+/// `on_done` with the resulting [`NotificationPermissionState`].
+#[cfg(any(feature = "csr", feature = "hydrate"))]
+pub fn request_browser_notification_permission(
+    on_done: impl FnOnce(NotificationPermissionState) + 'static,
+) {
+    use js_sys::{Function, Promise, Reflect};
+    use wasm_bindgen::{JsCast, JsValue};
+    use wasm_bindgen_futures::{spawn_local, JsFuture};
+
+    let Some(window) = web_sys::window() else {
+        on_done(NotificationPermissionState::Unsupported);
+        return;
+    };
+    let Ok(notif) = Reflect::get(window.as_ref(), &JsValue::from_str("Notification")) else {
+        on_done(NotificationPermissionState::Unsupported);
+        return;
+    };
+    if notif.is_undefined() || notif.is_null() {
+        on_done(NotificationPermissionState::Unsupported);
+        return;
+    }
+    let Ok(req_val) = Reflect::get(&notif, &JsValue::from_str("requestPermission")) else {
+        on_done(NotificationPermissionState::Unsupported);
+        return;
+    };
+    let Some(req_fn) = req_val.dyn_ref::<Function>() else {
+        on_done(NotificationPermissionState::Unsupported);
+        return;
+    };
+
+    let Ok(result) = req_fn.call0(&notif) else {
+        on_done(browser_notification_permission());
+        return;
+    };
+
+    if let Some(direct) = result.as_string() {
+        on_done(NotificationPermissionState::from_permission_str(&direct));
+        return;
+    }
+
+    if let Ok(promise) = result.dyn_into::<Promise>() {
+        spawn_local(async move {
+            let state = match JsFuture::from(promise).await {
+                Ok(val) => val
+                    .as_string()
+                    .map(|s| NotificationPermissionState::from_permission_str(&s))
+                    .unwrap_or_else(browser_notification_permission),
+                Err(_) => browser_notification_permission(),
+            };
+            on_done(state);
+        });
+    } else {
+        on_done(browser_notification_permission());
+    }
+}
+
+/// Server-side fallback when `window.Notification` does not exist.
+#[cfg(not(any(feature = "csr", feature = "hydrate")))]
+pub fn request_browser_notification_permission(
+    on_done: impl FnOnce(NotificationPermissionState) + 'static,
+) {
+    on_done(NotificationPermissionState::Unsupported);
+}
+
+/// Displays a native browser Web Notification (`new Notification(title, { body, tag, icon })`)
+/// when permission is [`NotificationPermissionState::Granted`]. Returns `true` if constructed.
+#[cfg(any(feature = "csr", feature = "hydrate"))]
+pub fn send_browser_notification(title: &str, body: &str, tag: &str) -> bool {
+    use js_sys::{Array, Function, Object, Reflect};
+    use wasm_bindgen::{JsCast, JsValue};
+
+    if browser_notification_permission() != NotificationPermissionState::Granted {
+        return false;
+    }
+    let Some(window) = web_sys::window() else {
+        return false;
+    };
+    let Ok(notif_val) = Reflect::get(window.as_ref(), &JsValue::from_str("Notification")) else {
+        return false;
+    };
+    let Ok(notif_ctor) = notif_val.dyn_into::<Function>() else {
+        return false;
+    };
+
+    let options = Object::new();
+    let _ = Reflect::set(
+        &options,
+        &JsValue::from_str("body"),
+        &JsValue::from_str(body),
+    );
+    let _ = Reflect::set(&options, &JsValue::from_str("tag"), &JsValue::from_str(tag));
+    let _ = Reflect::set(
+        &options,
+        &JsValue::from_str("icon"),
+        &JsValue::from_str("/favicon.png"),
+    );
+
+    let args = Array::new();
+    args.push(&JsValue::from_str(title));
+    args.push(&options);
+
+    Reflect::construct(&notif_ctor, &args).is_ok()
+}
+
+/// Server-side no-op fallback.
+#[cfg(not(any(feature = "csr", feature = "hydrate")))]
+pub fn send_browser_notification(_title: &str, _body: &str, _tag: &str) -> bool {
+    false
+}
+
+#[cfg(any(feature = "csr", feature = "hydrate"))]
+fn swallow_js_promise(val: wasm_bindgen::JsValue) {
+    use wasm_bindgen::JsCast;
+
+    if let Ok(promise) = val.dyn_into::<js_sys::Promise>() {
+        wasm_bindgen_futures::spawn_local(async move {
+            let _ = wasm_bindgen_futures::JsFuture::from(promise).await;
+        });
+    }
+}
+
+/// Plays a soft two-tone sine chime (`523.25 Hz -> 659.25 Hz`, `0.18s` each,
+/// exponential gain ramp `0.08 -> 0.0001`) using `window.AudioContext || window.webkitAudioContext`.
+/// Never panics or throws if Web Audio is unavailable or autoplay is blocked.
+#[cfg(any(feature = "csr", feature = "hydrate"))]
+pub fn play_gentle_alarm_chime() -> bool {
+    use js_sys::{Array, Function, Reflect};
+    use wasm_bindgen::{closure::Closure, JsCast, JsValue};
+
+    let Some(window) = web_sys::window() else {
+        return false;
+    };
+    let ctor_val = Reflect::get(window.as_ref(), &JsValue::from_str("AudioContext"))
+        .ok()
+        .filter(|v| !v.is_undefined() && !v.is_null())
+        .or_else(|| {
+            Reflect::get(window.as_ref(), &JsValue::from_str("webkitAudioContext"))
+                .ok()
+                .filter(|v| !v.is_undefined() && !v.is_null())
+        });
+    let Some(ctor) = ctor_val.and_then(|v| v.dyn_into::<Function>().ok()) else {
+        return false;
+    };
+    let Ok(ctx) = Reflect::construct(&ctor, &Array::new()) else {
+        return false;
+    };
+
+    if Reflect::get(&ctx, &JsValue::from_str("state"))
+        .ok()
+        .and_then(|v| v.as_string())
+        .as_deref()
+        == Some("suspended")
+    {
+        if let Ok(resume_val) = Reflect::get(&ctx, &JsValue::from_str("resume")) {
+            if let Some(resume_fn) = resume_val.dyn_ref::<Function>() {
+                if let Ok(promise_val) = resume_fn.call0(&ctx) {
+                    swallow_js_promise(promise_val);
+                }
+            }
+        }
+    }
+
+    let now = Reflect::get(&ctx, &JsValue::from_str("currentTime"))
+        .ok()
+        .and_then(|v| v.as_f64())
+        .unwrap_or(0.0);
+    let Ok(destination) = Reflect::get(&ctx, &JsValue::from_str("destination")) else {
+        return false;
+    };
+
+    let schedule_tone = |freq_hz: f64, start_sec: f64, duration_sec: f64| -> bool {
+        let Ok(create_osc_val) = Reflect::get(&ctx, &JsValue::from_str("createOscillator")) else {
+            return false;
+        };
+        let Some(create_osc) = create_osc_val.dyn_ref::<Function>() else {
+            return false;
+        };
+        let Ok(osc) = create_osc.call0(&ctx) else {
+            return false;
+        };
+
+        let Ok(create_gain_val) = Reflect::get(&ctx, &JsValue::from_str("createGain")) else {
+            return false;
+        };
+        let Some(create_gain) = create_gain_val.dyn_ref::<Function>() else {
+            return false;
+        };
+        let Ok(gain_node) = create_gain.call0(&ctx) else {
+            return false;
+        };
+
+        let _ = Reflect::set(&osc, &JsValue::from_str("type"), &JsValue::from_str("sine"));
+
+        let Ok(freq_param) = Reflect::get(&osc, &JsValue::from_str("frequency")) else {
+            return false;
+        };
+        let Ok(set_freq_val) = Reflect::get(&freq_param, &JsValue::from_str("setValueAtTime"))
+        else {
+            return false;
+        };
+        let Some(set_freq) = set_freq_val.dyn_ref::<Function>() else {
+            return false;
+        };
+        if set_freq
+            .call2(
+                &freq_param,
+                &JsValue::from_f64(freq_hz),
+                &JsValue::from_f64(start_sec),
+            )
+            .is_err()
+        {
+            return false;
+        }
+
+        let Ok(gain_param) = Reflect::get(&gain_node, &JsValue::from_str("gain")) else {
+            return false;
+        };
+        let Ok(set_gain_val) = Reflect::get(&gain_param, &JsValue::from_str("setValueAtTime"))
+        else {
+            return false;
+        };
+        let Some(set_gain) = set_gain_val.dyn_ref::<Function>() else {
+            return false;
+        };
+        if set_gain
+            .call2(
+                &gain_param,
+                &JsValue::from_f64(0.08),
+                &JsValue::from_f64(start_sec),
+            )
+            .is_err()
+        {
+            return false;
+        }
+
+        let Ok(ramp_val) = Reflect::get(
+            &gain_param,
+            &JsValue::from_str("exponentialRampToValueAtTime"),
+        ) else {
+            return false;
+        };
+        let Some(ramp_fn) = ramp_val.dyn_ref::<Function>() else {
+            return false;
+        };
+        let _ = ramp_fn.call2(
+            &gain_param,
+            &JsValue::from_f64(0.0001),
+            &JsValue::from_f64(start_sec + duration_sec),
+        );
+
+        let Ok(osc_connect_val) = Reflect::get(&osc, &JsValue::from_str("connect")) else {
+            return false;
+        };
+        let Some(osc_connect) = osc_connect_val.dyn_ref::<Function>() else {
+            return false;
+        };
+        if osc_connect.call1(&osc, &gain_node).is_err() {
+            return false;
+        }
+
+        let Ok(gain_connect_val) = Reflect::get(&gain_node, &JsValue::from_str("connect")) else {
+            return false;
+        };
+        let Some(gain_connect) = gain_connect_val.dyn_ref::<Function>() else {
+            return false;
+        };
+        if gain_connect.call1(&gain_node, &destination).is_err() {
+            return false;
+        }
+
+        let Ok(start_val) = Reflect::get(&osc, &JsValue::from_str("start")) else {
+            return false;
+        };
+        let Some(start_fn) = start_val.dyn_ref::<Function>() else {
+            return false;
+        };
+        if start_fn.call1(&osc, &JsValue::from_f64(start_sec)).is_err() {
+            return false;
+        }
+
+        let Ok(stop_val) = Reflect::get(&osc, &JsValue::from_str("stop")) else {
+            return false;
+        };
+        let Some(stop_fn) = stop_val.dyn_ref::<Function>() else {
+            return false;
+        };
+        stop_fn
+            .call1(&osc, &JsValue::from_f64(start_sec + duration_sec + 0.02))
+            .is_ok()
+    };
+
+    let first_ok = schedule_tone(523.25, now, 0.18);
+    let second_ok = schedule_tone(659.25, now + 0.18, 0.18);
+
+    let close_cb = Closure::once_into_js(move || {
+        if let Ok(close_val) = Reflect::get(&ctx, &JsValue::from_str("close")) {
+            if let Some(close_fn) = close_val.dyn_ref::<Function>() {
+                if let Ok(promise_val) = close_fn.call0(&ctx) {
+                    swallow_js_promise(promise_val);
+                }
+            }
+        }
+    });
+    if let Some(close_fn) = close_cb.dyn_ref::<Function>() {
+        let _ = window.set_timeout_with_callback_and_timeout_and_arguments_0(close_fn, 700);
+    }
+
+    first_ok && second_ok
+}
+
+/// Server-side no-op fallback.
+#[cfg(not(any(feature = "csr", feature = "hydrate")))]
+pub fn play_gentle_alarm_chime() -> bool {
+    false
+}
+
+#[cfg(any(feature = "csr", feature = "hydrate"))]
+fn parsed_alarm_to_local_epoch_ms(t: ParsedAlarmTime) -> f64 {
+    js_sys::Date::new_with_year_month_day_hr_min_sec(
+        t.year.max(0) as u32,
+        t.month.saturating_sub(1) as i32,
+        t.day as i32,
+        t.hour as i32,
+        t.minute as i32,
+        0,
+    )
+    .get_time()
+}
+
+#[cfg(any(feature = "csr", feature = "hydrate"))]
+fn format_js_date_local_ymd_hm(dt: &js_sys::Date) -> String {
+    format!(
+        "{:04}-{:02}-{:02} {:02}:{:02}",
+        dt.get_full_year(),
+        dt.get_month() + 1,
+        dt.get_date(),
+        dt.get_hours(),
+        dt.get_minutes(),
+    )
+}
+
+#[cfg(any(feature = "csr", feature = "hydrate"))]
+fn format_future_local_due_at(offset_minutes: i64) -> String {
+    let target_ms = js_sys::Date::now() + (offset_minutes as f64) * 60_000.0;
+    let dt = js_sys::Date::new(&wasm_bindgen::JsValue::from_f64(target_ms));
+    format_js_date_local_ymd_hm(&dt)
+}
+
+#[cfg(not(any(feature = "csr", feature = "hydrate")))]
+fn format_future_local_due_at(offset_minutes: i64) -> String {
+    let _ = offset_minutes;
+    "2026-12-01 09:00".to_string()
+}
+
+#[cfg(any(feature = "csr", feature = "hydrate"))]
+fn format_tomorrow_morning_due_at() -> String {
+    let now = js_sys::Date::new_0();
+    let tomorrow = js_sys::Date::new_with_year_month_day_hr_min_sec(
+        now.get_full_year(),
+        now.get_month() as i32,
+        (now.get_date() as i32) + 1,
+        9,
+        0,
+        0,
+    );
+    format_js_date_local_ymd_hm(&tomorrow)
+}
+
+#[cfg(not(any(feature = "csr", feature = "hydrate")))]
+fn format_tomorrow_morning_due_at() -> String {
+    "2026-12-02 09:00".to_string()
+}
+
 fn priority_badge_class(priority: CareTaskPriority) -> &'static str {
     match priority {
         CareTaskPriority::High => "border-rose-400/45 bg-rose-500/15 text-rose-200",
@@ -2464,9 +3119,10 @@ fn priority_badge_class(priority: CareTaskPriority) -> &'static str {
     }
 }
 
-/// Interactive Care Tasks & Follow-Up Schedule panel with quick-add form,
-/// completion checkboxes, panel/patient filtering, and 1-click RFC 5545 `.ics`
-/// calendar export.
+/// Interactive Care Tasks & Follow-Up Schedule panel with local browser alarm
+/// notifications, gentle Web Audio chime, snooze/done banner, quick-schedule
+/// chips, completion checkboxes, panel/patient filtering, and 1-click RFC 5545
+/// `.ics` calendar export.
 #[component]
 pub fn CareTasksPanel(
     tasks: RwSignal<Vec<CareTask>>,
@@ -2482,6 +3138,135 @@ pub fn CareTasksPanel(
     let new_priority = RwSignal::new(CareTaskPriority::Normal);
     let new_recurrence = RwSignal::new(CareTaskRecurrence::Once);
     let next_seq = RwSignal::new(1_u32);
+
+    // Hydration-safe browser alarm signals (SSR & initial hydration share identical
+    // defaults; real localStorage prefs & Notification.permission hydrate in Effect::new).
+    let alarm_prefs = RwSignal::new(BrowserAlarmPrefs::default());
+    let notif_perm = RwSignal::new(NotificationPermissionState::Default);
+    let active_alarms = RwSignal::new(Vec::<DueAlarmAlert>::new());
+    let fired_ids = RwSignal::new(HashSet::<String>::new());
+    let alarm_status_note = RwSignal::new(Option::<String>::None);
+    let test_alarm_seq = RwSignal::new(1_u32);
+
+    #[cfg(any(feature = "csr", feature = "hydrate"))]
+    {
+        use std::cell::RefCell;
+        use wasm_bindgen::closure::Closure;
+        use wasm_bindgen::JsCast;
+
+        const ALARM_TICK_MS: i32 = 15_000;
+
+        let interval_id_slot = StoredValue::new_local(RefCell::new(Option::<i32>::None));
+        let interval_closure_slot =
+            StoredValue::new_local(RefCell::new(Option::<Closure<dyn FnMut()>>::None));
+
+        on_cleanup(move || {
+            let handle = interval_id_slot.with_value(|slot| slot.borrow_mut().take());
+            if let Some(id) = handle {
+                if let Some(window) = web_sys::window() {
+                    window.clear_interval_with_handle(id);
+                }
+            }
+            interval_closure_slot.with_value(|slot| {
+                slot.borrow_mut().take();
+            });
+        });
+
+        Effect::new(move |_| {
+            alarm_prefs.set(load_browser_alarm_prefs());
+            notif_perm.set(browser_notification_permission());
+
+            let already_started = interval_id_slot.with_value(|slot| slot.borrow().is_some());
+            if already_started {
+                return;
+            }
+            let Some(window) = web_sys::window() else {
+                return;
+            };
+
+            let callback = Closure::<dyn FnMut()>::new(move || {
+                let prefs = alarm_prefs.get_untracked();
+                if !prefs.alarms_enabled {
+                    return;
+                }
+                let now_ms = js_sys::Date::now();
+                let all_mode = show_all_panel_tasks && show_all.get_untracked();
+                let pid = active_patient_id.get_untracked();
+                let current_tasks = tasks.get_untracked();
+
+                let mut newly_fired: Vec<DueAlarmAlert> = Vec::new();
+                for task in current_tasks {
+                    if !all_mode && task.patient_id != pid {
+                        continue;
+                    }
+                    if !matches!(
+                        task.status,
+                        CareTaskStatus::Pending | CareTaskStatus::Snoozed
+                    ) {
+                        continue;
+                    }
+                    let Some(parsed) = parse_alarm_time(&task.due_at) else {
+                        continue;
+                    };
+                    let due_ms = parsed_alarm_to_local_epoch_ms(parsed);
+                    if !alarm_is_newly_due(due_ms, now_ms) {
+                        continue;
+                    }
+                    let already_fired = fired_ids.with_untracked(|set| set.contains(&task.id));
+                    if already_fired {
+                        continue;
+                    }
+
+                    fired_ids.update(|set| {
+                        set.insert(task.id.clone());
+                    });
+
+                    let body = format!(
+                        "{} ({} · Due {})",
+                        task.title, task.patient_name, task.due_at
+                    );
+                    let _ = send_browser_notification("Curie Care Reminder", &body, &task.id);
+
+                    newly_fired.push(DueAlarmAlert {
+                        task_id: task.id,
+                        title: task.title,
+                        patient_name: task.patient_name,
+                        due_at: task.due_at,
+                        category_label: task.category.short_label().to_string(),
+                        is_test: false,
+                    });
+                }
+
+                if !newly_fired.is_empty() {
+                    active_alarms.update(|list| {
+                        for alert in newly_fired {
+                            if !list
+                                .iter()
+                                .any(|existing| existing.task_id == alert.task_id)
+                            {
+                                list.push(alert);
+                            }
+                        }
+                    });
+                    if prefs.chime_enabled {
+                        let _ = play_gentle_alarm_chime();
+                    }
+                }
+            });
+
+            if let Ok(id) = window.set_interval_with_callback_and_timeout_and_arguments_0(
+                callback.as_ref().unchecked_ref(),
+                ALARM_TICK_MS,
+            ) {
+                interval_id_slot.with_value(|slot| {
+                    *slot.borrow_mut() = Some(id);
+                });
+                interval_closure_slot.with_value(|slot| {
+                    *slot.borrow_mut() = Some(callback);
+                });
+            }
+        });
+    }
 
     let filtered_tasks = Memo::new(move |_| {
         let pid = active_patient_id.get();
@@ -2502,6 +3287,104 @@ pub fn CareTasksPanel(
         let visible = filtered_tasks.get();
         let ics = render_care_tasks_ics(&visible, calendar_name);
         data_download_uri("text/calendar", &ics)
+    };
+
+    let on_toggle_alarms = move |_| {
+        let currently_armed = alarm_prefs.get_untracked().alarms_enabled;
+        if currently_armed {
+            alarm_prefs.update(|prefs| {
+                prefs.alarms_enabled = false;
+                save_browser_alarm_prefs(prefs);
+            });
+            alarm_status_note.set(Some(
+                "Browser alarms paused. Click \"Enable Browser Alarms\" to resume.".to_string(),
+            ));
+        } else {
+            alarm_prefs.update(|prefs| {
+                prefs.alarms_enabled = true;
+                save_browser_alarm_prefs(prefs);
+            });
+            alarm_status_note.set(Some(
+                "Browser alarms armed — checking scheduled care tasks every 15 seconds."
+                    .to_string(),
+            ));
+            request_browser_notification_permission(move |next_perm| {
+                notif_perm.set(next_perm);
+                let msg = match next_perm {
+                    NotificationPermissionState::Granted => {
+                        "Browser notifications allowed — scheduled care tasks will trigger OS notifications and in-page banners."
+                    }
+                    NotificationPermissionState::Denied => {
+                        "OS notifications are blocked in browser settings — in-page alarm banners and chime remain armed while this tab is open."
+                    }
+                    NotificationPermissionState::Default => {
+                        "Browser alarm monitor armed for in-page alerts while this tab is open."
+                    }
+                    NotificationPermissionState::Unsupported => {
+                        "Browser OS notifications are unavailable here — in-page alarm banners and chime remain armed."
+                    }
+                };
+                alarm_status_note.set(Some(msg.to_string()));
+            });
+        }
+    };
+
+    let on_toggle_chime = move |_| {
+        alarm_prefs.update(|prefs| {
+            prefs.chime_enabled = !prefs.chime_enabled;
+            save_browser_alarm_prefs(prefs);
+        });
+    };
+
+    let on_test_alarm = move |_| {
+        let seq = test_alarm_seq.get_untracked();
+        test_alarm_seq.set(seq.saturating_add(1));
+        let pname = active_patient_name.get_untracked();
+        let due_now = format_future_local_due_at(0);
+        let alert = DueAlarmAlert {
+            task_id: format!("test-alarm-{seq}"),
+            title: "Test Care Reminder — Browser Alarms Active".to_string(),
+            patient_name: pname.clone(),
+            due_at: due_now.clone(),
+            category_label: "Test Reminder".to_string(),
+            is_test: true,
+        };
+        active_alarms.update(|list| {
+            list.retain(|existing| !existing.is_test);
+            list.insert(0, alert);
+        });
+
+        let sent_os = send_browser_notification(
+            "Curie Care Reminder",
+            &format!("Test Care Reminder ({pname} · Due {due_now})"),
+            "curie-care-test-alarm",
+        );
+        if alarm_prefs.get_untracked().chime_enabled {
+            let _ = play_gentle_alarm_chime();
+        }
+        let note = if sent_os {
+            "Test reminder fired via browser OS notification and in-page alert banner."
+        } else {
+            "Test reminder displayed in-page (click \"Enable Browser Alarms\" to also allow OS notifications)."
+        };
+        alarm_status_note.set(Some(note.to_string()));
+    };
+
+    let apply_quick_alarm_time = move |due_str: String, chip_label: &'static str| {
+        new_due.set(due_str.clone());
+        let mut newly_armed = false;
+        alarm_prefs.update(|prefs| {
+            if !prefs.alarms_enabled {
+                prefs.alarms_enabled = true;
+                save_browser_alarm_prefs(prefs);
+                newly_armed = true;
+            }
+        });
+        if newly_armed {
+            alarm_status_note.set(Some(format!(
+                "Due time set to {due_str} ({chip_label}) and browser alarms armed."
+            )));
+        }
     };
 
     let on_add_task = move |ev: leptos::ev::SubmitEvent| {
@@ -2594,6 +3477,241 @@ pub fn CareTasksPanel(
                 </div>
             </div>
 
+            // Browser Alarms Control Strip
+            <div
+                data-browser-alarms-bar="true"
+                class="rounded-xl border border-white/10 bg-slate-900/70 p-3 space-y-2"
+            >
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        {move || {
+                            let prefs = alarm_prefs.get();
+                            let perm = notif_perm.get();
+                            let (status_label, status_cls) = if perm == NotificationPermissionState::Denied {
+                                (
+                                    "Notifications Blocked — In-Page Alerts Only",
+                                    "border-amber-400/45 bg-amber-500/15 text-amber-200",
+                                )
+                            } else if prefs.alarms_enabled {
+                                (
+                                    "Browser Alarms: Armed",
+                                    "border-emerald-400/45 bg-emerald-500/15 text-emerald-200",
+                                )
+                            } else {
+                                (
+                                    "Browser Alarms: Off",
+                                    "border-slate-500/40 bg-slate-800/80 text-slate-300",
+                                )
+                            };
+                            let perm_cls = perm.badge_classes();
+                            view! {
+                                <span class=format!("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold {status_cls}")>
+                                    <span class=if prefs.alarms_enabled {
+                                        "h-1.5 w-1.5 rounded-full bg-emerald-400"
+                                    } else {
+                                        "h-1.5 w-1.5 rounded-full bg-slate-400"
+                                    }></span>
+                                    {status_label}
+                                </span>
+                                <span class=format!("rounded-full border px-2 py-0.5 text-[10px] font-medium {perm_cls}")>
+                                    {perm.label()}
+                                </span>
+                            }
+                        }}
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <button
+                            type="button"
+                            on:click=on_toggle_alarms
+                            class=move || {
+                                if alarm_prefs.get().alarms_enabled {
+                                    "min-h-[30px] rounded-full border border-amber-400/45 bg-amber-500/15 px-3 py-1 text-[11px] font-semibold text-amber-100 transition hover:bg-amber-500/25"
+                                } else {
+                                    "min-h-[30px] rounded-full border border-emerald-400/45 bg-emerald-500/15 px-3 py-1 text-[11px] font-semibold text-emerald-100 transition hover:bg-emerald-500/25"
+                                }
+                            }
+                        >
+                            {move || if alarm_prefs.get().alarms_enabled {
+                                "Pause Alarms"
+                            } else {
+                                "Enable Browser Alarms"
+                            }}
+                        </button>
+                        <button
+                            type="button"
+                            aria-pressed=move || alarm_prefs.get().chime_enabled.to_string()
+                            on:click=on_toggle_chime
+                            class=move || {
+                                if alarm_prefs.get().chime_enabled {
+                                    "min-h-[30px] rounded-full border border-cyan-400/40 bg-cyan-500/10 px-2.5 py-1 text-[11px] font-medium text-cyan-100 transition hover:bg-cyan-500/20"
+                                } else {
+                                    "min-h-[30px] rounded-full border border-white/15 bg-slate-950 px-2.5 py-1 text-[11px] font-medium text-slate-400 transition hover:text-slate-200"
+                                }
+                            }
+                        >
+                            {move || if alarm_prefs.get().chime_enabled {
+                                "Chime: On"
+                            } else {
+                                "Chime: Off"
+                            }}
+                        </button>
+                        <button
+                            type="button"
+                            data-test-alarm-btn="true"
+                            on:click=on_test_alarm
+                            class="min-h-[30px] rounded-full border border-white/15 bg-slate-950 px-2.5 py-1 text-[11px] font-semibold text-slate-200 transition hover:border-cyan-400/45 hover:text-white"
+                        >
+                            "Test Reminder"
+                        </button>
+                    </div>
+                </div>
+
+                {move || alarm_status_note.get().map(|note| view! {
+                    <p role="status" aria-live="polite" class="text-[11px] text-cyan-200/90">
+                        {note}
+                    </p>
+                })}
+
+                <p class="text-[10px] leading-relaxed text-slate-400">
+                    "Alarms run 100% locally in your browser while this tab is open (zero server push). Export .ics above for OS Calendar alarms when this tab is closed."
+                </p>
+            </div>
+
+            // Interactive Ringing / Due Alarm Banner
+            {move || {
+                let ringing = active_alarms.get();
+                (!ringing.is_empty()).then(|| view! {
+                    <div
+                        role="alert"
+                        aria-live="assertive"
+                        data-due-alarm-banner="true"
+                        class="space-y-2 rounded-xl border border-amber-400/50 bg-amber-500/15 p-3 text-xs text-amber-50"
+                    >
+                        <p class="text-[11px] font-semibold uppercase tracking-wider text-amber-200">
+                            {if ringing.len() == 1 {
+                                "Care Reminder Due Now".to_string()
+                            } else {
+                                format!("{} Care Reminders Due Now", ringing.len())
+                            }}
+                        </p>
+                        <ul class="space-y-2">
+                            {ringing
+                                .into_iter()
+                                .map(|alert| {
+                                    let done_id = alert.task_id.clone();
+                                    let snooze15_id = alert.task_id.clone();
+                                    let snooze15_title = alert.title.clone();
+                                    let snooze60_id = alert.task_id.clone();
+                                    let snooze60_title = alert.title.clone();
+                                    let dismiss_id = alert.task_id.clone();
+                                    let is_test = alert.is_test;
+                                    view! {
+                                        <li class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300/30 bg-slate-950/75 px-3 py-2">
+                                            <div class="space-y-0.5">
+                                                <div class="flex flex-wrap items-center gap-1.5">
+                                                    <p class="text-xs font-semibold text-white">{alert.title}</p>
+                                                    {is_test.then(|| view! {
+                                                        <span class="rounded-full border border-cyan-400/40 bg-cyan-500/15 px-2 py-0.5 text-[10px] font-semibold text-cyan-200">
+                                                            "Test"
+                                                        </span>
+                                                    })}
+                                                </div>
+                                                <p class="text-[11px] text-amber-100/90">
+                                                    {format!(
+                                                        "{} · {} · Due {}",
+                                                        alert.patient_name,
+                                                        alert.category_label,
+                                                        alert.due_at
+                                                    )}
+                                                </p>
+                                            </div>
+                                            <div class="flex flex-wrap items-center gap-1.5">
+                                                {(!is_test).then(|| view! {
+                                                    <button
+                                                        type="button"
+                                                        on:click=move |_| {
+                                                            let id = done_id.clone();
+                                                            tasks.update(|all| {
+                                                                if let Some(item) = all.iter_mut().find(|t| t.id == id) {
+                                                                    item.status = CareTaskStatus::Completed;
+                                                                }
+                                                            });
+                                                            active_alarms.update(|list| list.retain(|a| a.task_id != id));
+                                                        }
+                                                        class="min-h-[28px] rounded-md border border-emerald-400/50 bg-emerald-500/20 px-2.5 py-1 text-[11px] font-semibold text-emerald-100 transition hover:bg-emerald-500/30"
+                                                    >
+                                                        "Mark Done"
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        on:click=move |_| {
+                                                            let id = snooze15_id.clone();
+                                                            let title = snooze15_title.clone();
+                                                            let next_due = format_future_local_due_at(15);
+                                                            tasks.update(|all| {
+                                                                if let Some(item) = all.iter_mut().find(|t| t.id == id) {
+                                                                    item.due_at = next_due.clone();
+                                                                    item.status = CareTaskStatus::Snoozed;
+                                                                }
+                                                            });
+                                                            fired_ids.update(|set| {
+                                                                set.remove(&id);
+                                                            });
+                                                            active_alarms.update(|list| list.retain(|a| a.task_id != id));
+                                                            alarm_status_note.set(Some(format!(
+                                                                "Snoozed \"{title}\" for 15m (next alarm: {next_due})."
+                                                            )));
+                                                        }
+                                                        class="min-h-[28px] rounded-md border border-cyan-400/45 bg-cyan-500/15 px-2.5 py-1 text-[11px] font-semibold text-cyan-100 transition hover:bg-cyan-500/25"
+                                                    >
+                                                        "Snooze 15m"
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        on:click=move |_| {
+                                                            let id = snooze60_id.clone();
+                                                            let title = snooze60_title.clone();
+                                                            let next_due = format_future_local_due_at(60);
+                                                            tasks.update(|all| {
+                                                                if let Some(item) = all.iter_mut().find(|t| t.id == id) {
+                                                                    item.due_at = next_due.clone();
+                                                                    item.status = CareTaskStatus::Snoozed;
+                                                                }
+                                                            });
+                                                            fired_ids.update(|set| {
+                                                                set.remove(&id);
+                                                            });
+                                                            active_alarms.update(|list| list.retain(|a| a.task_id != id));
+                                                            alarm_status_note.set(Some(format!(
+                                                                "Snoozed \"{title}\" for 1h (next alarm: {next_due})."
+                                                            )));
+                                                        }
+                                                        class="min-h-[28px] rounded-md border border-cyan-400/45 bg-cyan-500/15 px-2.5 py-1 text-[11px] font-semibold text-cyan-100 transition hover:bg-cyan-500/25"
+                                                    >
+                                                        "Snooze 1h"
+                                                    </button>
+                                                })}
+                                                <button
+                                                    type="button"
+                                                    on:click=move |_| {
+                                                        let id = dismiss_id.clone();
+                                                        active_alarms.update(|list| list.retain(|a| a.task_id != id));
+                                                    }
+                                                    class="min-h-[28px] rounded-md border border-white/15 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-slate-200 transition hover:border-white/30 hover:text-white"
+                                                >
+                                                    "Dismiss"
+                                                </button>
+                                            </div>
+                                        </li>
+                                    }
+                                })
+                                .collect_view()}
+                        </ul>
+                    </div>
+                })
+            }}
+
             // Task list
             {move || {
                 let list = filtered_tasks.get();
@@ -2612,6 +3730,7 @@ pub fn CareTasksPanel(
                                 .into_iter()
                                 .map(|task| {
                                     let is_done = matches!(task.status, CareTaskStatus::Completed);
+                                    let is_snoozed = matches!(task.status, CareTaskStatus::Snoozed);
                                     let is_ai = task.created_by == "ai_assistant";
                                     let toggle_id = task.id.clone();
                                     let delete_id = task.id.clone();
@@ -2635,16 +3754,25 @@ pub fn CareTasksPanel(
                                                         prop:checked=is_done
                                                         on:change=move |_| {
                                                             let id = toggle_id.clone();
+                                                            let mut now_completed = false;
                                                             tasks.update(|all| {
                                                                 if let Some(item) = all.iter_mut().find(|t| t.id == id) {
                                                                     item.status = match item.status {
                                                                         CareTaskStatus::Completed => CareTaskStatus::Pending,
                                                                         CareTaskStatus::Pending | CareTaskStatus::Snoozed => {
+                                                                            now_completed = true;
                                                                             CareTaskStatus::Completed
                                                                         }
                                                                     };
                                                                 }
                                                             });
+                                                            if now_completed {
+                                                                active_alarms.update(|list| list.retain(|a| a.task_id != id));
+                                                            } else {
+                                                                fired_ids.update(|set| {
+                                                                    set.remove(&id);
+                                                                });
+                                                            }
                                                         }
                                                         class="mt-0.5 h-4 w-4 rounded border-white/25 bg-slate-950 text-emerald-400"
                                                     />
@@ -2660,6 +3788,11 @@ pub fn CareTasksPanel(
                                                             <span class="font-mono text-slate-400">
                                                                 {format!("Due: {}", task.due_at)}
                                                             </span>
+                                                            {is_snoozed.then(|| view! {
+                                                                <span class="rounded-full border border-amber-400/35 bg-amber-500/10 px-2 py-0.5 font-medium text-amber-200">
+                                                                    "Snoozed"
+                                                                </span>
+                                                            })}
                                                             {(!matches!(task.recurrence, CareTaskRecurrence::Once)).then(|| view! {
                                                                 <span class="rounded-full border border-violet-400/35 bg-violet-500/10 px-2 py-0.5 text-violet-200">
                                                                     {task.recurrence.label()}
@@ -2687,6 +3820,10 @@ pub fn CareTasksPanel(
                                                     on:click=move |_| {
                                                         let id = delete_id.clone();
                                                         tasks.update(|all| all.retain(|t| t.id != id));
+                                                        active_alarms.update(|list| list.retain(|a| a.task_id != id));
+                                                        fired_ids.update(|set| {
+                                                            set.remove(&id);
+                                                        });
                                                     }
                                                     class="rounded-md border border-white/10 px-2 py-1 text-[10px] text-slate-400 transition hover:border-rose-400/40 hover:bg-rose-500/10 hover:text-rose-200"
                                                 >
@@ -2703,75 +3840,129 @@ pub fn CareTasksPanel(
                 }
             }}
 
-            // Compact Quick-Add Task form
-            <form
-                on:submit=on_add_task
-                class="grid gap-2 border-t border-white/10 pt-3 sm:grid-cols-12"
-            >
-                <input
-                    type="text"
-                    placeholder="Add a care task or follow-up reminder…"
-                    prop:value=move || new_title.get()
-                    on:input=move |ev| new_title.set(event_target_value(&ev))
-                    class="sm:col-span-5 rounded-lg border border-white/15 bg-slate-900 px-2.5 py-1.5 text-[11px] text-white placeholder:text-slate-400 focus:border-cyan-400 focus:outline-none"
-                />
-                <input
-                    type="text"
-                    placeholder="YYYY-MM-DD"
-                    aria-label="Due date"
-                    prop:value=move || new_due.get()
-                    on:input=move |ev| new_due.set(event_target_value(&ev))
-                    class="sm:col-span-2 rounded-lg border border-white/15 bg-slate-900 px-2 py-1.5 font-mono text-[11px] text-white focus:border-cyan-400 focus:outline-none"
-                />
-                <select
-                    aria-label="Task category"
-                    on:change=move |ev| {
-                        new_category.set(CareTaskCategory::parse_loose(&event_target_value(&ev)));
-                    }
-                    class="sm:col-span-2 rounded-lg border border-white/15 bg-slate-900 px-2 py-1.5 text-[11px] text-slate-200 focus:border-cyan-400 focus:outline-none"
+            // Compact Quick-Add Task form + Quick Alarm Time Chips
+            <div class="space-y-2 border-t border-white/10 pt-3">
+                <form
+                    on:submit=on_add_task
+                    class="space-y-2"
                 >
-                    {CareTaskCategory::all()
-                        .iter()
-                        .map(|cat| {
-                            let selected = *cat == CareTaskCategory::CareAction;
-                            view! {
-                                <option value=cat.as_str() selected=selected>
-                                    {cat.short_label()}
-                                </option>
+                    <input
+                        type="text"
+                        placeholder="Add a care task or follow-up reminder…"
+                        prop:value=move || new_title.get()
+                        on:input=move |ev| new_title.set(event_target_value(&ev))
+                        class="w-full rounded-lg border border-white/15 bg-slate-900 px-2.5 py-1.5 text-[11px] text-white placeholder:text-slate-400 focus:border-cyan-400 focus:outline-none"
+                    />
+                    <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <input
+                            type="text"
+                            placeholder="YYYY-MM-DD HH:MM"
+                            aria-label="Due date and time"
+                            prop:value=move || new_due.get()
+                            on:input=move |ev| new_due.set(event_target_value(&ev))
+                            class="min-w-0 w-full rounded-lg border border-white/15 bg-slate-900 px-2.5 py-1.5 font-mono text-[11px] text-white focus:border-cyan-400 focus:outline-none"
+                        />
+                        <select
+                            aria-label="Task category"
+                            on:change=move |ev| {
+                                new_category.set(CareTaskCategory::parse_loose(&event_target_value(&ev)));
                             }
-                        })
-                        .collect_view()}
-                </select>
-                <select
-                    aria-label="Task priority"
-                    on:change=move |ev| {
-                        new_priority.set(CareTaskPriority::parse_loose(&event_target_value(&ev)));
-                    }
-                    class="sm:col-span-1 rounded-lg border border-white/15 bg-slate-900 px-1.5 py-1.5 text-[11px] text-slate-200 focus:border-cyan-400 focus:outline-none"
+                            class="min-w-0 w-full rounded-lg border border-white/15 bg-slate-900 px-2 py-1.5 text-[11px] text-slate-200 focus:border-cyan-400 focus:outline-none"
+                        >
+                            {CareTaskCategory::all()
+                                .iter()
+                                .map(|cat| {
+                                    let selected = *cat == CareTaskCategory::CareAction;
+                                    view! {
+                                        <option value=cat.as_str() selected=selected>
+                                            {cat.short_label()}
+                                        </option>
+                                    }
+                                })
+                                .collect_view()}
+                        </select>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2">
+                        <select
+                            aria-label="Task priority"
+                            on:change=move |ev| {
+                                new_priority.set(CareTaskPriority::parse_loose(&event_target_value(&ev)));
+                            }
+                            class="min-w-0 w-full rounded-lg border border-white/15 bg-slate-900 px-2 py-1.5 text-[11px] text-slate-200 focus:border-cyan-400 focus:outline-none"
+                        >
+                            <option value="normal" selected=true>"Normal"</option>
+                            <option value="high">"High"</option>
+                            <option value="low">"Low"</option>
+                        </select>
+                        <select
+                            aria-label="Task recurrence"
+                            on:change=move |ev| {
+                                new_recurrence.set(CareTaskRecurrence::parse_loose(&event_target_value(&ev)));
+                            }
+                            class="min-w-0 w-full rounded-lg border border-white/15 bg-slate-900 px-2 py-1.5 text-[11px] text-slate-200 focus:border-cyan-400 focus:outline-none"
+                        >
+                            <option value="once" selected=true>"Once"</option>
+                            <option value="daily">"Daily"</option>
+                            <option value="weekly">"Weekly"</option>
+                            <option value="monthly">"Monthly"</option>
+                        </select>
+                        <button
+                            type="submit"
+                            class="min-h-[32px] w-full rounded-lg bg-cyan-500 px-3 py-1.5 text-[11px] font-semibold text-slate-950 transition hover:bg-cyan-400"
+                        >
+                            "Add"
+                        </button>
+                    </div>
+                </form>
+
+                <div
+                    data-quick-alarm-chips="true"
+                    class="flex flex-wrap items-center gap-1.5 text-[10px]"
                 >
-                    <option value="normal" selected=true>"Normal"</option>
-                    <option value="high">"High"</option>
-                    <option value="low">"Low"</option>
-                </select>
-                <select
-                    aria-label="Task recurrence"
-                    on:change=move |ev| {
-                        new_recurrence.set(CareTaskRecurrence::parse_loose(&event_target_value(&ev)));
-                    }
-                    class="sm:col-span-1 rounded-lg border border-white/15 bg-slate-900 px-1.5 py-1.5 text-[11px] text-slate-200 focus:border-cyan-400 focus:outline-none"
-                >
-                    <option value="once" selected=true>"Once"</option>
-                    <option value="daily">"Daily"</option>
-                    <option value="weekly">"Weekly"</option>
-                    <option value="monthly">"Monthly"</option>
-                </select>
-                <button
-                    type="submit"
-                    class="sm:col-span-1 min-h-[32px] rounded-lg bg-cyan-500 px-2.5 py-1.5 text-[11px] font-semibold text-slate-950 transition hover:bg-cyan-400"
-                >
-                    "Add"
-                </button>
-            </form>
+                    <span class="font-semibold uppercase tracking-wider text-slate-400">
+                        "Quick alarm:"
+                    </span>
+                    <button
+                        type="button"
+                        on:click=move |_| {
+                            apply_quick_alarm_time(format_future_local_due_at(1), "+1 min (demo)");
+                        }
+                        class="rounded-full border border-emerald-400/35 bg-emerald-500/10 px-2.5 py-0.5 font-medium text-emerald-200 transition hover:border-emerald-400/60 hover:bg-emerald-500/20"
+                    >
+                        "+1 min (demo)"
+                    </button>
+                    <button
+                        type="button"
+                        on:click=move |_| {
+                            apply_quick_alarm_time(format_future_local_due_at(15), "+15 min");
+                        }
+                        class="rounded-full border border-white/15 bg-slate-900 px-2.5 py-0.5 font-medium text-slate-200 transition hover:border-cyan-400/50 hover:text-white"
+                    >
+                        "+15 min"
+                    </button>
+                    <button
+                        type="button"
+                        on:click=move |_| {
+                            apply_quick_alarm_time(format_future_local_due_at(60), "+1 hour");
+                        }
+                        class="rounded-full border border-white/15 bg-slate-900 px-2.5 py-0.5 font-medium text-slate-200 transition hover:border-cyan-400/50 hover:text-white"
+                    >
+                        "+1 hour"
+                    </button>
+                    <button
+                        type="button"
+                        on:click=move |_| {
+                            apply_quick_alarm_time(
+                                format_tomorrow_morning_due_at(),
+                                "Tomorrow 09:00",
+                            );
+                        }
+                        class="rounded-full border border-white/15 bg-slate-900 px-2.5 py-0.5 font-medium text-slate-200 transition hover:border-cyan-400/50 hover:text-white"
+                    >
+                        "Tomorrow 09:00"
+                    </button>
+                </div>
+            </div>
         </section>
     }
 }
@@ -2926,6 +4117,128 @@ mod tests {
         assert!(!url_is_loopback("https://api.openai.com/v1"));
     }
 
+    #[test]
+    fn parse_alarm_time_handles_datetimes_dates_labels_and_rejects_invalid_inputs() {
+        assert_eq!(
+            parse_alarm_time("2026-12-03 08:30"),
+            Some(ParsedAlarmTime {
+                year: 2026,
+                month: 12,
+                day: 3,
+                hour: 8,
+                minute: 30,
+            })
+        );
+        assert_eq!(
+            parse_alarm_time("2026-12-03T14:45"),
+            Some(ParsedAlarmTime {
+                year: 2026,
+                month: 12,
+                day: 3,
+                hour: 14,
+                minute: 45,
+            })
+        );
+        assert_eq!(
+            parse_alarm_time("2026-12-03T23:59:00"),
+            Some(ParsedAlarmTime {
+                year: 2026,
+                month: 12,
+                day: 3,
+                hour: 23,
+                minute: 59,
+            })
+        );
+        assert_eq!(
+            parse_alarm_time("2026-12-01"),
+            Some(ParsedAlarmTime {
+                year: 2026,
+                month: 12,
+                day: 1,
+                hour: 9,
+                minute: 0,
+            })
+        );
+        assert_eq!(
+            parse_alarm_time("2026-12-01 (Next week)"),
+            Some(ParsedAlarmTime {
+                year: 2026,
+                month: 12,
+                day: 1,
+                hour: 9,
+                minute: 0,
+            })
+        );
+
+        // Out-of-range month, day, hour, minute, or unparseable strings rejected cleanly.
+        assert_eq!(parse_alarm_time("2026-00-10"), None);
+        assert_eq!(parse_alarm_time("2026-13-10"), None);
+        assert_eq!(parse_alarm_time("2026-12-00"), None);
+        assert_eq!(parse_alarm_time("2026-12-32"), None);
+        assert_eq!(parse_alarm_time("2026-12-01 24:00"), None);
+        assert_eq!(parse_alarm_time("2026-12-01 12:60"), None);
+        assert_eq!(parse_alarm_time("2026-12-01T25:15"), None);
+        assert_eq!(parse_alarm_time("2026-12-01T08:99"), None);
+        assert_eq!(parse_alarm_time("2026-12-019"), None);
+        assert_eq!(parse_alarm_time("Tomorrow morning"), None);
+        assert_eq!(parse_alarm_time(""), None);
+    }
+
+    #[test]
+    fn alarm_due_window_and_default_prefs_behave_safely() {
+        let now_ms = 1_800_000_000_000.0;
+        let one_min = 60.0 * 1000.0;
+
+        // Due right now and within the 5-minute window -> true.
+        assert!(alarm_is_newly_due(now_ms, now_ms));
+        assert!(alarm_is_newly_due(now_ms - 2.0 * one_min, now_ms));
+        assert!(alarm_is_newly_due(now_ms - 5.0 * one_min, now_ms));
+
+        // Future timestamps and stale (> 5 min old) historical dates -> false.
+        assert!(!alarm_is_newly_due(now_ms + one_min, now_ms));
+        assert!(!alarm_is_newly_due(now_ms - 10.0 * one_min, now_ms));
+        assert!(!alarm_is_newly_due(f64::NAN, now_ms));
+
+        assert!(alarm_is_overdue(now_ms - 1.0, now_ms));
+        assert!(!alarm_is_overdue(now_ms, now_ms));
+        assert!(!alarm_is_overdue(now_ms + 1.0, now_ms));
+        assert!(!alarm_is_overdue(f64::NAN, now_ms));
+
+        let defaults = BrowserAlarmPrefs::default();
+        assert!(!defaults.alarms_enabled);
+        assert!(defaults.chime_enabled);
+        assert_eq!(STORAGE_KEY_BROWSER_ALARMS, "dabney.ui.browser_alarms.v1");
+
+        let from_empty: BrowserAlarmPrefs = serde_json::from_str("{}").unwrap();
+        assert_eq!(from_empty, defaults);
+
+        assert_eq!(
+            NotificationPermissionState::from_permission_str("granted"),
+            NotificationPermissionState::Granted
+        );
+        assert_eq!(
+            NotificationPermissionState::from_permission_str("denied"),
+            NotificationPermissionState::Denied
+        );
+        assert_eq!(
+            NotificationPermissionState::from_permission_str("default"),
+            NotificationPermissionState::Default
+        );
+        assert_eq!(
+            NotificationPermissionState::from_permission_str("unknown"),
+            NotificationPermissionState::Unsupported
+        );
+        for state in [
+            NotificationPermissionState::Default,
+            NotificationPermissionState::Granted,
+            NotificationPermissionState::Denied,
+            NotificationPermissionState::Unsupported,
+        ] {
+            assert!(!state.label().is_empty());
+            assert!(!state.badge_classes().is_empty());
+        }
+    }
+
     #[cfg(feature = "ssr")]
     #[test]
     fn ssr_connect_bar_and_care_tasks_panel_render_privacy_baa_and_ics_without_legacy_brands() {
@@ -3001,6 +4314,16 @@ mod tests {
             assert!(tasks_html.contains("Export to Calendar (.ics)"));
             assert!(tasks_html.contains(r#"download="curie-care-tasks.ics""#));
             assert!(tasks_html.contains("data:text/calendar;charset=utf-8,BEGIN%3AVCALENDAR"));
+            assert!(tasks_html.contains(r#"data-browser-alarms-bar="true""#));
+            assert!(tasks_html.contains("Enable Browser Alarms"));
+            assert!(tasks_html.contains("Test Reminder"));
+            assert!(tasks_html.contains(r#"data-test-alarm-btn="true""#));
+            assert!(tasks_html.contains("Chime: On"));
+            assert!(tasks_html.contains(r#"placeholder="YYYY-MM-DD HH:MM""#));
+            assert!(tasks_html.contains("+1 min (demo)"));
+            assert!(tasks_html.contains("+15 min"));
+            assert!(tasks_html.contains("+1 hour"));
+            assert!(tasks_html.contains("Tomorrow 09:00"));
             for legacy in ["Chords", "Duet", "Coda"] {
                 assert!(
                     !tasks_html.contains(legacy),

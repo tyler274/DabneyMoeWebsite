@@ -17,6 +17,106 @@ use crate::chart_citations::{
 };
 use crate::i18n::{t, use_locale, Locale, Msg};
 
+/// `localStorage` key persisting whether technical AI tool traces are shown.
+/// Defaults to `false` (hidden) on SSR and initial hydration so patients and
+/// clinicians see clean record-cited answers first.
+pub const STORAGE_KEY_SHOW_AI_TRACES: &str = "dabney.ui.show_ai_traces.v1";
+
+/// Reads the user's saved AI-trace visibility preference from browser `localStorage`.
+///
+/// Always returns `false` on SSR / non-browser targets (or when unset/unreadable)
+/// so initial hydration matches server-rendered HTML with zero mismatches.
+pub fn load_show_ai_traces_pref() -> bool {
+    #[cfg(any(feature = "csr", feature = "hydrate"))]
+    {
+        web_sys::window()
+            .and_then(|w| w.local_storage().ok().flatten())
+            .and_then(|storage| storage.get_item(STORAGE_KEY_SHOW_AI_TRACES).ok().flatten())
+            .is_some_and(|raw| raw.trim().eq_ignore_ascii_case("true"))
+    }
+    #[cfg(not(any(feature = "csr", feature = "hydrate")))]
+    {
+        false
+    }
+}
+
+/// Persists the user's AI-trace visibility preference to browser `localStorage`.
+/// No-op on SSR / non-browser targets.
+pub fn save_show_ai_traces_pref(show: bool) {
+    #[cfg(any(feature = "csr", feature = "hydrate"))]
+    {
+        if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) {
+            let _ = storage.set_item(
+                STORAGE_KEY_SHOW_AI_TRACES,
+                if show { "true" } else { "false" },
+            );
+        }
+    }
+    #[cfg(not(any(feature = "csr", feature = "hydrate")))]
+    {
+        let _ = show;
+    }
+}
+
+/// Accessible toggle button controlling whether technical AI tool traces,
+/// working notes, step budgets, and the tool catalog are displayed.
+#[component]
+pub fn AgentTraceToggleButton(
+    show_traces: RwSignal<bool>,
+    audience: AgentAudience,
+) -> impl IntoView {
+    let active_cls = match audience {
+        AgentAudience::Patient => {
+            "inline-flex items-center gap-1.5 rounded-full border border-emerald-400/50 bg-emerald-500/15 px-3 py-1 text-[11px] font-semibold text-emerald-200 transition hover:bg-emerald-500/25"
+        }
+        AgentAudience::Physician => {
+            "inline-flex items-center gap-1.5 rounded-full border border-cyan-400/50 bg-cyan-500/15 px-3 py-1 text-[11px] font-semibold text-cyan-200 transition hover:bg-cyan-500/25"
+        }
+    };
+    let inactive_cls = match audience {
+        AgentAudience::Patient => {
+            "inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-slate-950/70 px-3 py-1 text-[11px] font-medium text-slate-300 transition hover:border-emerald-400/40 hover:text-white"
+        }
+        AgentAudience::Physician => {
+            "inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-slate-950/70 px-3 py-1 text-[11px] font-medium text-slate-300 transition hover:border-cyan-400/40 hover:text-white"
+        }
+    };
+    let dot_active_cls = match audience {
+        AgentAudience::Patient => "h-1.5 w-1.5 rounded-full bg-emerald-400",
+        AgentAudience::Physician => "h-1.5 w-1.5 rounded-full bg-cyan-400",
+    };
+
+    let on_toggle = move |_| {
+        let next = !show_traces.get_untracked();
+        show_traces.set(next);
+        save_show_ai_traces_pref(next);
+    };
+
+    view! {
+        <button
+            type="button"
+            data-ai-trace-toggle="true"
+            aria-pressed=move || show_traces.get().to_string()
+            on:click=on_toggle
+            class=move || if show_traces.get() { active_cls } else { inactive_cls }
+        >
+            <span
+                aria-hidden="true"
+                class=move || {
+                    if show_traces.get() {
+                        dot_active_cls
+                    } else {
+                        "h-1.5 w-1.5 rounded-full bg-slate-400"
+                    }
+                }
+            ></span>
+            <span>
+                {move || if show_traces.get() { "Hide AI traces" } else { "Show AI traces" }}
+            </span>
+        </button>
+    }
+}
+
 fn scroll_to_record(anchor_prefix: &str, record_id: &str) {
     scroll_to_record_anchor(&record_anchor_id(anchor_prefix, record_id));
 }
@@ -91,18 +191,21 @@ pub fn AgentToolCatalogBar(audience: AgentAudience) -> impl IntoView {
     }
 }
 
-/// Renders one complete [`AgentTurn`] with expandable tool-execution trace,
-/// clickable cited clinical values, verbatim record citations, and working note.
+/// Renders one complete [`AgentTurn`] with clickable cited clinical values,
+/// verbatim record citations, and optional expandable tool-execution traces,
+/// working notes, and technical basis (hidden until `show_traces` is `true`).
 #[component]
 pub fn AgenticTurnCard(
     turn: AgentTurn,
     #[prop(default = None)] active_record: Option<RwSignal<Option<String>>>,
     #[prop(default = true)] expand_trace_by_default: bool,
+    #[prop(default = None)] show_traces: Option<Signal<bool>>,
     #[prop(default = None)] records: Option<Vec<ChartRecord>>,
     #[prop(default = "record")] anchor_prefix: &'static str,
     #[prop(default = None)] on_select_record: Option<Callback<String>>,
 ) -> impl IntoView {
     let locale = use_locale();
+    let traces_visible = move || show_traces.is_some_and(|sig| sig.get());
     let container_cls = if turn.grounded {
         "rounded-xl border border-white/10 bg-slate-950/75 p-4 space-y-3"
     } else {
@@ -119,6 +222,9 @@ pub fn AgenticTurnCard(
     } else {
         CitationAccent::Emerald
     };
+    let turn_steps = turn.steps;
+    let working_note = turn.working_note;
+    let turn_basis = turn.basis;
     let records_for_answer = records.clone();
     let records_for_citations = records.clone();
     let records_for_basis = records;
@@ -137,55 +243,60 @@ pub fn AgenticTurnCard(
                     <span class=format!("rounded-full border px-2.5 py-0.5 text-[11px] font-semibold {outcome_cls}")>
                         {outcome_label}
                     </span>
-                    <span class="rounded-full border border-white/15 bg-slate-900 px-2 py-0.5 font-mono text-[10px] text-slate-300">
-                        {format!("{step_count}/{max_steps} steps")}
-                    </span>
+                    {move || {
+                        traces_visible().then(|| view! {
+                            <span class="rounded-full border border-white/15 bg-slate-900 px-2 py-0.5 font-mono text-[10px] text-slate-300">
+                                {format!("{step_count}/{max_steps} steps")}
+                            </span>
+                        })
+                    }}
                 </div>
             </div>
 
-            // Expandable agent tool-execution trace
-            {(!turn.steps.is_empty()).then(|| {
-                let tool_chain: Vec<String> = turn
-                    .steps
-                    .iter()
-                    .map(|s| s.tool_name.clone())
-                    .collect();
-                let steps_list = turn.steps.clone();
-                view! {
-                    <details
-                        open=expand_trace_by_default
-                        data-agent-trace="true"
-                        class="rounded-lg border border-white/10 bg-slate-900/60 px-3 py-2 text-xs"
-                    >
-                        <summary class="cursor-pointer select-none list-none flex flex-wrap items-center justify-between gap-2 text-slate-200">
-                            <span class="font-medium">
-                                {format!(
-                                    "Agent trace · {} step(s) · {} citation(s)",
-                                    step_count, citation_count
-                                )}
-                            </span>
-                            <span class="flex flex-wrap items-center gap-1">
-                                {tool_chain
+            // Expandable agent tool-execution trace (hidden by default until toggled on)
+            {move || {
+                (traces_visible() && !turn_steps.is_empty()).then(|| {
+                    let tool_chain: Vec<String> = turn_steps
+                        .iter()
+                        .map(|s| s.tool_name.clone())
+                        .collect();
+                    let steps_list = turn_steps.clone();
+                    view! {
+                        <details
+                            open=expand_trace_by_default
+                            data-agent-trace="true"
+                            class="rounded-lg border border-white/10 bg-slate-900/60 px-3 py-2 text-xs"
+                        >
+                            <summary class="cursor-pointer select-none list-none flex flex-wrap items-center justify-between gap-2 text-slate-200">
+                                <span class="font-medium">
+                                    {format!(
+                                        "Agent trace · {} step(s) · {} citation(s)",
+                                        step_count, citation_count
+                                    )}
+                                </span>
+                                <span class="flex flex-wrap items-center gap-1">
+                                    {tool_chain
+                                        .into_iter()
+                                        .map(|name| {
+                                            view! {
+                                                <code class="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-cyan-200">
+                                                    {name}
+                                                </code>
+                                            }
+                                        })
+                                        .collect_view()}
+                                </span>
+                            </summary>
+                            <ol class="mt-2.5 space-y-2 border-t border-white/10 pt-2.5">
+                                {steps_list
                                     .into_iter()
-                                    .map(|name| {
-                                        view! {
-                                            <code class="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-cyan-200">
-                                                {name}
-                                            </code>
-                                        }
-                                    })
+                                    .map(|step| view! { <AgentStepRow step=step /> })
                                     .collect_view()}
-                            </span>
-                        </summary>
-                        <ol class="mt-2.5 space-y-2 border-t border-white/10 pt-2.5">
-                            {steps_list
-                                .into_iter()
-                                .map(|step| view! { <AgentStepRow step=step /> })
-                                .collect_view()}
-                        </ol>
-                    </details>
-                }
-            })}
+                            </ol>
+                        </details>
+                    }
+                })
+            }}
 
             // Clickable cited clinical values extracted from tool-read records
             {(!turn.cited_values.is_empty()).then(|| {
@@ -342,38 +453,49 @@ pub fn AgenticTurnCard(
                 }
             })}
 
-            // Working-note checkpoint saved for subsequent follow-up turns
-            {turn.working_note.map(|note| {
-                view! {
-                    <div
-                        data-working-note="true"
-                        class="rounded-lg border border-emerald-400/25 bg-emerald-500/5 px-3 py-1.5 text-[11px] text-emerald-200"
-                    >
-                        <strong class="font-semibold text-emerald-300">
-                            {format!("Working note (Turn {}): ", note.turn_index)}
-                        </strong>
-                        <span>{note.summary}</span>
-                    </div>
+            // Working-note checkpoint saved for subsequent follow-up turns (shown with traces)
+            {move || {
+                if !traces_visible() {
+                    return None;
                 }
-            })}
+                working_note.clone().map(|note| {
+                    view! {
+                        <div
+                            data-working-note="true"
+                            class="rounded-lg border border-emerald-400/25 bg-emerald-500/5 px-3 py-1.5 text-[11px] text-emerald-200"
+                        >
+                            <strong class="font-semibold text-emerald-300">
+                                {format!("Working note (Turn {}): ", note.turn_index)}
+                            </strong>
+                            <span>{note.summary}</span>
+                        </div>
+                    }
+                })
+            }}
 
-            {match (records_for_basis, on_select_record) {
-                (Some(recs), Some(on_select)) => view! {
-                    <div class="border-t border-white/5 pt-2 font-mono text-[11px] text-slate-400">
-                        <CitationLinkedText
-                            text=turn.basis
-                            records=recs
-                            anchor_prefix=anchor_prefix
-                            accent=accent
-                            on_select=on_select
-                        />
-                    </div>
-                }
-                .into_any(),
-                _ => view! {
-                    <p class="text-[11px] text-slate-400">{turn.basis}</p>
-                }
-                .into_any(),
+            // Technical harness basis footer (shown with traces)
+            {move || {
+                traces_visible().then(|| {
+                    let basis_text = turn_basis.clone();
+                    match (records_for_basis.clone(), on_select_record) {
+                        (Some(recs), Some(on_select)) => view! {
+                            <div class="border-t border-white/5 pt-2 font-mono text-[11px] text-slate-400">
+                                <CitationLinkedText
+                                    text=basis_text
+                                    records=recs
+                                    anchor_prefix=anchor_prefix
+                                    accent=accent
+                                    on_select=on_select
+                                />
+                            </div>
+                        }
+                        .into_any(),
+                        _ => view! {
+                            <p class="text-[11px] text-slate-400">{basis_text}</p>
+                        }
+                        .into_any(),
+                    }
+                })
             }}
         </article>
     }
@@ -451,17 +573,18 @@ fn CitedValueChip(
     }
 }
 
-/// Renders an entire multi-turn [`AgentThread`] (newest turn first with its
-/// trace expanded; earlier turns collapsed cleanly below).
+/// Renders an entire multi-turn [`AgentThread`] (newest turn first; traces stay
+/// hidden until the user opts in via `show_traces`).
 #[component]
 pub fn AgenticThreadView(
     thread: AgentThread,
     #[prop(optional)] active_record: Option<RwSignal<Option<String>>>,
+    #[prop(optional)] show_traces: Option<RwSignal<bool>>,
     #[prop(default = None)] records: Option<Vec<ChartRecord>>,
     #[prop(default = "record")] anchor_prefix: &'static str,
     #[prop(default = None)] on_select_record: Option<Callback<String>>,
 ) -> impl IntoView {
-    let total_turns = thread.turns.len();
+    let traces_sig = Signal::derive(move || show_traces.is_some_and(|s| s.get()));
     view! {
         <div class="space-y-3">
             {thread
@@ -475,7 +598,8 @@ pub fn AgenticThreadView(
                         <AgenticTurnCard
                             turn=turn
                             active_record=active_record
-                            expand_trace_by_default=rev_idx == 0 && total_turns <= 3
+                            expand_trace_by_default=rev_idx == 0
+                            show_traces=Some(traces_sig)
                             records=recs
                             anchor_prefix=anchor_prefix
                             on_select_record=on_select_record
@@ -494,7 +618,7 @@ mod tests {
     use leptos::prelude::RenderHtml;
 
     #[test]
-    fn agentic_turn_card_renders_trace_cited_values_citations_and_working_note() {
+    fn agentic_turn_card_hides_traces_by_default_while_keeping_answer_and_citations() {
         let nadia = find_patient("pt-nadia-kulkarni").expect("nadia");
         let turn = run_agent_turn(
             &nadia,
@@ -504,15 +628,91 @@ mod tests {
             &[],
             AgentRunOptions::default(),
         );
-        let html = view! { <AgenticTurnCard turn=turn /> }.to_html();
+        let step_badge = format!("{}/{} steps", turn.steps.len(), turn.budget.max_steps);
+        let owner = Owner::new();
+        let html = owner.with(|| view! { <AgenticTurnCard turn=turn /> }.to_html());
+        drop(owner);
+
+        // Traces, working note, step badge, and technical basis stay hidden by default.
+        assert!(!html.contains(r#"data-agent-trace="true""#));
+        assert!(!html.contains(r#"data-working-note="true""#));
+        assert!(!html.contains("Working note (Turn 1):"));
+        assert!(!html.contains("chart_search"));
+        assert!(!html.contains("working_note_save"));
+        assert!(!html.contains(&step_badge));
+
+        // Grounded answer, outcome badge, cited values, and verbatim citations stay visible.
+        assert!(html.contains("Grounded"));
+        assert!(html.contains("Cited values:"));
+        assert!(html.contains(r##"href="#record-nk-cgm-01""##));
+        assert!(!html.contains("text-slate-500"));
+    }
+
+    #[test]
+    fn agentic_turn_card_renders_trace_cited_values_citations_and_working_note_when_shown() {
+        let nadia = find_patient("pt-nadia-kulkarni").expect("nadia");
+        let turn = run_agent_turn(
+            &nadia,
+            "What is her latest HbA1c, CGM TIR, and active medications?",
+            AgentAudience::Physician,
+            1,
+            &[],
+            AgentRunOptions::default(),
+        );
+        let step_badge = format!("{}/{} steps", turn.steps.len(), turn.budget.max_steps);
+        let owner = Owner::new();
+        let html = owner.with(|| {
+            view! { <AgenticTurnCard turn=turn show_traces=Some(Signal::derive(|| true)) /> }
+                .to_html()
+        });
+        drop(owner);
+
+        assert!(html.contains(r#"data-agent-trace="true""#));
+        assert!(html.contains(&step_badge));
         assert!(html.contains("chart_search"));
         assert!(html.contains("chart_read"));
         assert!(html.contains("medication_review"));
         assert!(html.contains("working_note_save"));
         assert!(html.contains("Cited values:"));
         assert!(html.contains("Working note (Turn 1):"));
+        assert!(html.contains(r#"data-working-note="true""#));
         assert!(html.contains(r##"href="#record-nk-cgm-01""##));
         assert!(!html.contains("text-slate-500"));
+    }
+
+    #[test]
+    fn agent_trace_toggle_button_renders_accessible_default_and_active_states() {
+        assert!(!load_show_ai_traces_pref());
+
+        let owner = Owner::new();
+        let (default_html, active_html) = owner.with(|| {
+            let hidden = RwSignal::new(false);
+            let default_html = view! {
+                <AgentTraceToggleButton show_traces=hidden audience=AgentAudience::Patient />
+            }
+            .to_html();
+
+            let shown = RwSignal::new(true);
+            let active_html = view! {
+                <AgentTraceToggleButton show_traces=shown audience=AgentAudience::Physician />
+            }
+            .to_html();
+
+            (default_html, active_html)
+        });
+        drop(owner);
+
+        assert!(default_html.contains(r#"data-ai-trace-toggle="true""#));
+        assert!(default_html.contains(r#"aria-pressed="false""#));
+        assert!(default_html.contains("Show AI traces"));
+        assert!(!default_html.contains("Hide AI traces"));
+        assert!(!default_html.contains("text-slate-500"));
+
+        assert!(active_html.contains(r#"data-ai-trace-toggle="true""#));
+        assert!(active_html.contains(r#"aria-pressed="true""#));
+        assert!(active_html.contains("Hide AI traces"));
+        assert!(!active_html.contains("Show AI traces"));
+        assert!(!active_html.contains("text-slate-500"));
     }
 
     #[test]

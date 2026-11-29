@@ -22,7 +22,9 @@ use leptos_meta::{Link, Meta, Title};
 use leptos_router::components::A;
 use serde::{Deserialize, Serialize};
 
-use crate::agent_chat::{AgentToolCatalogBar, AgenticThreadView};
+#[cfg(any(feature = "csr", feature = "hydrate"))]
+use crate::agent_chat::load_show_ai_traces_pref;
+use crate::agent_chat::{AgentToolCatalogBar, AgentTraceToggleButton, AgenticThreadView};
 #[cfg(any(feature = "csr", feature = "hydrate"))]
 use crate::byok_llm::{load_byok_config, run_live_agentic_loop, LiveAgenticInput};
 use crate::byok_llm::{AiProviderConnectBar, CareTasksPanel, LlmProviderConfig};
@@ -578,11 +580,13 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
 
     let container_cls = move || {
         let prefs = layout_prefs.get();
-        let width = prefs.density.container_width_class();
         let gap = prefs.density.stack_gap_class();
         match app_mode {
-            AppShellMode::Website => format!("mx-auto {width} px-6 py-10 {gap}"),
+            AppShellMode::Website => {
+                format!("mx-auto max-w-[1600px] px-4 py-8 sm:px-6 lg:px-8 {gap}")
+            }
             AppShellMode::ClinicalDemoApp => {
+                let width = prefs.density.container_width_class();
                 format!("mx-auto {width} px-4 pt-5 pb-28 sm:px-6 {gap}")
             }
         }
@@ -647,6 +651,7 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
     let question_input = RwSignal::new(initial_question);
     let question_error = RwSignal::new(false);
     let step_budget = RwSignal::new(6usize);
+    let show_ai_traces = RwSignal::new(false);
     let threads = RwSignal::new(initial_threads);
     // Server render and first hydration pass start with every draft pending,
     // so the markup matches; saved decisions are applied once mounted.
@@ -655,6 +660,7 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
 
     #[cfg(any(feature = "csr", feature = "hydrate"))]
     Effect::new(move |_| {
+        show_ai_traces.set(load_show_ai_traces_pref());
         if let Some(saved) = load_draft_decisions() {
             draft_decisions.set(saved);
         }
@@ -1225,15 +1231,15 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
                 })
             }}
 
-            // Main workspace: Single authoritative Patient Panel + Selected patient chart
-            <div class="grid gap-6 lg:grid-cols-12">
+            // Main workspace: Patient Panel + Selected patient chart + Sticky Utility Sidebar
+            <div class="grid gap-6 lg:grid-cols-12 items-start">
                 // Patient panel sidebar (left, right, or tucked away per user layout preference)
                 <aside class=move || match layout_prefs.get().sidebar {
                     SidebarPlacement::Left => {
-                        "lg:col-span-4 space-y-3 lg:sticky lg:top-[132px] lg:self-start"
+                        "lg:col-span-4 xl:col-span-3 space-y-3 lg:sticky lg:top-[128px] lg:self-start"
                     }
                     SidebarPlacement::Right => {
-                        "lg:col-span-4 lg:order-last space-y-3 lg:sticky lg:top-[132px] lg:self-start"
+                        "lg:col-span-4 xl:col-span-3 xl:order-last space-y-3 lg:sticky lg:top-[128px] lg:self-start"
                     }
                     SidebarPlacement::Hidden => "hidden",
                 }>
@@ -1365,12 +1371,12 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
                     </div>
                 </aside>
 
-                // Selected patient chart & grounded Q&A
+                // Selected patient chart & grounded Q&A (Center Main Clinical Stage)
                 <section class=move || {
                     if layout_prefs.get().sidebar == SidebarPlacement::Hidden {
-                        "lg:col-span-12 space-y-6"
+                        "lg:col-span-12 xl:col-span-8 2xl:col-span-9 space-y-6 min-w-0"
                     } else {
-                        "lg:col-span-8 space-y-6"
+                        "lg:col-span-8 xl:col-span-6 2xl:col-span-6 space-y-6 min-w-0"
                     }
                 }>
                     {move || {
@@ -1501,23 +1507,31 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
                                             </p>
                                         </div>
                                         <div class="flex flex-wrap items-center gap-2 text-xs">
-                                            <label class="inline-flex items-center gap-1.5 text-slate-300">
-                                                <span class="text-[11px] text-slate-400">"Step budget"</span>
-                                                <select
-                                                    aria-label="Agent step budget"
-                                                    class="rounded-lg border border-white/15 bg-slate-950 px-2 py-1 font-mono text-[11px] text-slate-200 focus:border-cyan-400/60 focus:outline-none"
-                                                    prop:value=move || step_budget.get().to_string()
-                                                    on:change=move |ev| {
-                                                        if let Ok(parsed) = event_target_value(&ev).parse::<usize>() {
-                                                            step_budget.set(parsed.clamp(2, 6));
-                                                        }
-                                                    }
-                                                >
-                                                    <option value="2">"2 steps"</option>
-                                                    <option value="4">"4 steps"</option>
-                                                    <option value="6">"6 steps"</option>
-                                                </select>
-                                            </label>
+                                            {move || {
+                                                show_ai_traces.get().then(|| view! {
+                                                    <label class="inline-flex items-center gap-1.5 text-slate-300">
+                                                        <span class="text-[11px] text-slate-400">"Step budget"</span>
+                                                        <select
+                                                            aria-label="Agent step budget"
+                                                            class="rounded-lg border border-white/15 bg-slate-950 px-2 py-1 font-mono text-[11px] text-slate-200 focus:border-cyan-400/60 focus:outline-none"
+                                                            prop:value=move || step_budget.get().to_string()
+                                                            on:change=move |ev| {
+                                                                if let Ok(parsed) = event_target_value(&ev).parse::<usize>() {
+                                                                    step_budget.set(parsed.clamp(2, 6));
+                                                                }
+                                                            }
+                                                        >
+                                                            <option value="2">"2 steps"</option>
+                                                            <option value="4">"4 steps"</option>
+                                                            <option value="6">"6 steps"</option>
+                                                        </select>
+                                                    </label>
+                                                })
+                                            }}
+                                            <AgentTraceToggleButton
+                                                show_traces=show_ai_traces
+                                                audience=AgentAudience::Physician
+                                            />
                                             <button
                                                 type="button"
                                                 on:click=clear_active_thread
@@ -1528,7 +1542,11 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
                                         </div>
                                     </div>
 
-                                    <AgentToolCatalogBar audience=AgentAudience::Physician />
+                                    {move || {
+                                        show_ai_traces.get().then(|| view! {
+                                            <AgentToolCatalogBar audience=AgentAudience::Physician />
+                                        })
+                                    }}
 
                                     <AiProviderConnectBar
                                         config=byok_config
@@ -1751,6 +1769,7 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
                                                         <AgenticThreadView
                                                             thread=thread
                                                             active_record=focused_record_id
+                                                            show_traces=show_ai_traces
                                                             records=Some(recs)
                                                             anchor_prefix="chart-record"
                                                             on_select_record=Some(jump_to_record)
@@ -1958,7 +1977,20 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
                         }
                         .into_any()
                     }}
+                </section>
 
+                // Right Sticky Utility Sidebar (Panel Care Tasks & Browser Alarms + Shift Sign-Out Passport)
+                <aside
+                    data-physician-utility-sidebar="true"
+                    aria-label="Panel care tasks and shift sign-out"
+                    class=move || {
+                        if layout_prefs.get().sidebar == SidebarPlacement::Hidden {
+                            "lg:col-span-12 xl:col-span-4 2xl:col-span-3 space-y-5 xl:sticky xl:top-[128px] xl:self-start xl:max-h-[calc(100vh-9rem)] xl:overflow-y-auto min-w-0"
+                        } else {
+                            "lg:col-span-12 xl:col-span-3 2xl:col-span-3 space-y-5 xl:sticky xl:top-[128px] xl:self-start xl:max-h-[calc(100vh-9rem)] xl:overflow-y-auto min-w-0"
+                        }
+                    }
+                >
                     <div id="panel-care-tasks" class="scroll-mt-32">
                         <CareTasksPanel
                             tasks=panel_care_tasks
@@ -1980,7 +2012,7 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
                         practice_name=overview.practice_name.clone()
                         clinic_date=overview.clinic_date.clone()
                     />
-                </section>
+                </aside>
             </div>
         </div>
 
@@ -2922,9 +2954,11 @@ mod tests {
         assert!(html.contains("Metformin ER"));
         assert!(html.contains("Cited in answer"));
         assert!(html.contains("Bounded Agentic Chat Harness"));
-        assert!(html.contains("chart_search"));
-        assert!(html.contains("chart_read"));
-        assert!(html.contains("working_note_save"));
+        assert!(html.contains(r#"data-ai-trace-toggle="true""#));
+        assert!(html.contains("Show AI traces"));
+        assert!(!html.contains(r#"data-agent-trace="true""#));
+        assert!(!html.contains(r#"data-agent-tool-catalog="true""#));
+        assert!(!html.contains(r#"data-working-note="true""#));
         assert!(html.contains("Cited values:"));
         assert!(html.contains("Reviewable Patient Reply Draft"));
         assert!(html.contains("href=\"#chart-record-nk-cgm-01\""));
@@ -3012,8 +3046,10 @@ mod tests {
         // Empty-question guidance target and mobile chart focus target.
         assert!(html.contains(r#"aria-describedby="chart-question-error""#));
         assert!(html.contains(r#"id="chart-summary" role="region" tabindex="-1""#));
-        // Sticky sidebar panel selector and AA-contrast metadata.
-        assert!(html.contains("lg:col-span-4 space-y-3 lg:sticky"));
+        // Sticky sidebar panel selector, right utility sidebar, and AA-contrast metadata.
+        assert!(html.contains("lg:col-span-4 xl:col-span-3 space-y-3 lg:sticky"));
+        assert!(html.contains(r#"data-physician-utility-sidebar="true""#));
+        assert!(html.contains("max-w-[1600px]"));
         assert!(!html.contains("1 open follow-ups"));
         assert!(!html.contains("text-slate-500"));
     }
