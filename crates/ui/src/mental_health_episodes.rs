@@ -673,6 +673,7 @@ pub fn TopCoolDownBanner(
     events: Signal<Vec<SelfActivityEvent>>,
     asrm_score: Signal<Option<u8>>,
     sleep_hours: Signal<f32>,
+    #[prop(optional)] on_open: Option<Callback<()>>,
 ) -> impl IntoView {
     move || {
         let summary = summarize_episode_cadence(&events.get(), asrm_score.get(), sleep_hours.get());
@@ -703,12 +704,20 @@ pub fn TopCoolDownBanner(
                     </p>
                     <p class="mt-0.5 text-xs text-slate-200">{detail}</p>
                 </div>
-                <a
-                    href="#cooldown-plan"
-                    class="inline-flex items-center rounded-full border border-white/20 bg-slate-950/70 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-900"
+                <button
+                    type="button"
+                    data-open-cooldown-plan="true"
+                    on:click=move |_| {
+                        if let Some(cb) = on_open {
+                            cb.run(());
+                        } else {
+                            crate::chart_citations::scroll_to_record_anchor("cooldown-plan");
+                        }
+                    }
+                    class="inline-flex min-h-[36px] cursor-pointer items-center rounded-full border border-white/20 bg-slate-950/70 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:border-amber-300/60 hover:bg-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                 >
                     "Open Cool-Down Plan ↓"
-                </a>
+                </button>
             </div>
         })
     }
@@ -721,6 +730,7 @@ pub fn EpisodeActivationSection(
     consent: RwSignal<PlatformConsentState>,
     asrm_score: RwSignal<Option<u8>>,
     sleep_hours: Signal<f32>,
+    #[prop(optional)] highlight_cooldown: Option<RwSignal<bool>>,
 ) -> impl IntoView {
     let activity_input = RwSignal::new(events_to_stripped_csv(&events.get_untracked()));
     let author_filter = RwSignal::new(String::new());
@@ -1276,7 +1286,22 @@ pub fn EpisodeActivationSection(
                     </div>
                 </div>
 
-                <div id="cooldown-plan" class="rounded-xl border border-white/10 bg-slate-950/50 p-4">
+                <div
+                    id="cooldown-plan"
+                    tabindex="-1"
+                    on:click=move |_| {
+                        if let Some(sig) = highlight_cooldown {
+                            sig.set(false);
+                        }
+                    }
+                    class=move || {
+                        if highlight_cooldown.is_some_and(|sig| sig.get()) {
+                            "scroll-mt-32 rounded-xl border border-amber-400/70 bg-amber-500/[0.08] p-4 ring-2 ring-amber-400/60 shadow-lg shadow-amber-500/10 transition"
+                        } else {
+                            "scroll-mt-32 rounded-xl border border-white/10 bg-slate-950/50 p-4 transition"
+                        }
+                    }
+                >
                     <h3 class="text-sm font-semibold text-white">
                         "Pre-Committed Personal Cool-Down Plan"
                     </h3>
@@ -1462,6 +1487,7 @@ mod tests {
         }
         .to_html();
         assert!(banner_html.contains("Open Cool-Down Plan"));
+        assert!(banner_html.contains(r#"data-open-cooldown-plan="true""#));
         assert!(banner_html.contains("not a medical diagnosis"));
 
         let html = view! {
@@ -1480,6 +1506,7 @@ mod tests {
         assert!(html.contains("WhatsApp"));
         assert!(html.contains("Messenger"));
         assert!(html.contains("Wipe local data"));
-        assert!(html.contains("cooldown-plan"));
+        assert!(html.contains(r#"id="cooldown-plan""#));
+        assert!(html.contains("scroll-mt-32"));
     }
 }
