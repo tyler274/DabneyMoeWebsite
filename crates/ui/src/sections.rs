@@ -88,11 +88,9 @@ pub(crate) fn open_site_or_external(path_or_url: &str) -> bool {
 const MOBILE_NAV_LINK: &str =
     "block rounded-lg px-3 py-2.5 text-slate-300 transition hover:bg-white/5 hover:text-white";
 const MOBILE_NAV_SUBLINK: &str =
-    "block rounded-lg py-2 ps-6 pe-3 text-sm text-slate-400 transition hover:bg-white/5 hover:text-white";
+    "block rounded-lg py-2 ps-6 pe-3 text-sm text-slate-200 transition hover:bg-white/5 hover:text-white";
 const NAV_MENU_ITEM: &str =
     "block px-4 py-2 text-slate-200 transition hover:bg-white/5 hover:text-white focus:bg-white/5 focus:text-white focus:outline-none";
-const NAV_MENU_ITEM_ACCENT: &str =
-    "block px-4 py-2 text-emerald-300 transition hover:bg-white/5 hover:text-emerald-200 focus:bg-white/5 focus:text-emerald-200 focus:outline-none";
 
 /// Which desktop navbar dropdown is open. One signal owns the choice, so
 /// opening one menu closes the other.
@@ -138,7 +136,8 @@ pub struct NavMenuLink {
     pub href: &'static str,
     pub label: &'static str,
     pub msg: Option<Msg>,
-    pub accent: bool,
+    /// Optional subtle group heading rendered above this item in dropdowns and mobile drawers.
+    pub section: Option<Msg>,
     /// When `true`, render a full-document `<a rel="external">` instead of a
     /// client-side Leptos router `<A>` (for standalone static WASM apps like `/dux/`).
     pub external: bool,
@@ -190,23 +189,31 @@ pub fn NavDropdown(
                 >
                     {links
                         .iter()
-                        .map(|link| {
-                            let item_cls = if link.accent {
-                                NAV_MENU_ITEM_ACCENT
-                            } else {
-                                NAV_MENU_ITEM
-                            };
+                        .enumerate()
+                        .map(|(idx, link)| {
+                            let section_header = link.section.map(|sec_msg| {
+                                let cls = if idx == 0 {
+                                    "px-4 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-widest text-slate-400"
+                                } else {
+                                    "mt-1.5 border-t border-white/10 px-4 pt-2.5 pb-1 text-[10px] font-semibold uppercase tracking-widest text-slate-400"
+                                };
+                                view! {
+                                    <p role="presentation" class=cls>
+                                        {move || t(locale.get(), sec_msg)}
+                                    </p>
+                                }
+                            });
                             let text = move || match link.msg {
                                 Some(msg) => t(locale.get(), msg),
                                 None => link.label,
                             };
                             let href = link.href;
-                            if link.external {
+                            let item_view = if link.external {
                                 view! {
                                     <a
                                         href=href
                                         rel="external"
-                                        class=item_cls
+                                        class=NAV_MENU_ITEM
                                         role="menuitem"
                                         on:click=move |_ev| {
                                             #[cfg(any(feature = "csr", feature = "hydrate"))]
@@ -222,11 +229,15 @@ pub fn NavDropdown(
                                 .into_any()
                             } else {
                                 view! {
-                                    <A href=href attr:class=item_cls attr:role="menuitem" on:click=close>
+                                    <A href=href attr:class=NAV_MENU_ITEM attr:role="menuitem" on:click=close>
                                         {text}
                                     </A>
                                 }
                                 .into_any()
+                            };
+                            view! {
+                                {section_header}
+                                {item_view}
                             }
                         })
                         .collect_view()}
@@ -255,13 +266,26 @@ fn MobileNavGroup(
         </p>
         {links
             .iter()
-            .map(|link| {
+            .enumerate()
+            .map(|(idx, link)| {
+                let section_header = link.section.map(|sec_msg| {
+                    let cls = if idx == 0 {
+                        "ps-6 pe-3 pt-1.5 pb-1 text-[10px] font-semibold uppercase tracking-widest text-slate-500"
+                    } else {
+                        "mx-3 mt-2 border-t border-white/10 ps-3 pe-0 pt-2.5 pb-1 text-[10px] font-semibold uppercase tracking-widest text-slate-500"
+                    };
+                    view! {
+                        <p class=cls>
+                            {move || t(locale.get(), sec_msg)}
+                        </p>
+                    }
+                });
                 let text = move || match link.msg {
                     Some(msg) => t(locale.get(), msg),
                     None => link.label,
                 };
                 let href = link.href;
-                if link.external {
+                let item_view = if link.external {
                     view! {
                         <a
                             href=href
@@ -286,6 +310,10 @@ fn MobileNavGroup(
                         </A>
                     }
                     .into_any()
+                };
+                view! {
+                    {section_header}
+                    {item_view}
                 }
             })
             .collect_view()}
@@ -1388,6 +1416,96 @@ mod nav_render_tests {
         assert!(html.contains(r#"aria-expanded="false""#));
         assert!(html.contains(r#"id="nav-trigger-commissions""#));
         assert!(html.contains(r#"id="nav-trigger-tools""#));
+    }
+
+    #[test]
+    fn tools_menu_uses_uniform_item_colors_in_desktop_and_mobile() {
+        let owner = Owner::new();
+        let desktop_html = owner.with(|| {
+            provide_context(RequestUrl::new("/"));
+            let open = RwSignal::new(OpenNavMenu::Tools);
+            view! {
+                <Router>
+                    <ToolsMenu open=open />
+                </Router>
+            }
+            .to_html()
+        });
+        drop(owner);
+
+        // No disparate emerald accent text color on any Tools menu link.
+        assert!(
+            !desktop_html.contains("text-emerald-"),
+            "desktop Tools dropdown must not use disparate emerald accent classes"
+        );
+        assert!(
+            desktop_html.contains(r#"href="/demo""#),
+            "desktop Tools dropdown must link to /demo"
+        );
+        assert!(
+            desktop_html.contains("Android App (Free Download)"),
+            "desktop Tools dropdown must use plain-English Android label"
+        );
+        assert!(
+            desktop_html.contains("Clinical &amp; Health")
+                || desktop_html.contains("Clinical & Health")
+        );
+        assert!(
+            desktop_html.contains("Utilities &amp; Research")
+                || desktop_html.contains("Utilities & Research")
+        );
+
+        for link in crate::tools::TOOLS_LINKS {
+            let anchor = desktop_html
+                .split("<a ")
+                .find(|tag| tag.contains(&format!(r#"href="{}""#, link.href)))
+                .unwrap_or_else(|| panic!("missing desktop link {}", link.href));
+            let open_tag = anchor.split('>').next().unwrap();
+            assert!(
+                open_tag.contains("text-slate-200")
+                    && open_tag.contains("hover:bg-white/5")
+                    && open_tag.contains("hover:text-white"),
+                "desktop item {} missing uniform styling: {open_tag}",
+                link.href
+            );
+        }
+
+        let owner = Owner::new();
+        let mobile_html = owner.with(|| {
+            provide_context(RequestUrl::new("/"));
+            let mobile_open = RwSignal::new(true);
+            view! {
+                <Router>
+                    <MobileNavGroup
+                        heading="Tools"
+                        heading_msg=Msg::NavTools
+                        links=crate::tools::TOOLS_LINKS
+                        mobile_open=mobile_open
+                    />
+                </Router>
+            }
+            .to_html()
+        });
+        drop(owner);
+
+        assert!(
+            !mobile_html.contains("text-emerald-"),
+            "mobile Tools drawer must not use disparate emerald accent classes"
+        );
+        for link in crate::tools::TOOLS_LINKS {
+            let anchor = mobile_html
+                .split("<a ")
+                .find(|tag| tag.contains(&format!(r#"href="{}""#, link.href)))
+                .unwrap_or_else(|| panic!("missing mobile link {}", link.href));
+            let open_tag = anchor.split('>').next().unwrap();
+            assert!(
+                open_tag.contains("text-slate-200")
+                    && open_tag.contains("hover:bg-white/5")
+                    && open_tag.contains("hover:text-white"),
+                "mobile item {} missing uniform styling: {open_tag}",
+                link.href
+            );
+        }
     }
 
     #[test]

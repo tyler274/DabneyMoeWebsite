@@ -22,6 +22,7 @@ pub mod diabetes_panel;
 pub mod health_bridge;
 pub mod i18n;
 pub mod info_tip;
+pub mod investor_demo;
 pub mod local_ai_chat;
 pub mod mental_health;
 pub mod mental_health_3d;
@@ -145,6 +146,8 @@ pub fn AppWithMode(mode: AppShellMode) -> impl IntoView {
                         }
                     />
                     <Route path=StaticSegment("privacy") view=PrivacyPage />
+                    <Route path=StaticSegment("demo") view=investor_demo::InvestorDemoPage />
+                    <Route path=StaticSegment("investors") view=investor_demo::InvestorDemoPage />
                     <Route path=StaticSegment("android") view=android_download::AndroidDownloadPage />
                     <Route path=StaticSegment("clinical") view=clinical::ClinicalOverviewPage />
                     <Route
