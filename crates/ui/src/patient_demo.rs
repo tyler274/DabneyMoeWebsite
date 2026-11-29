@@ -20,7 +20,9 @@ use leptos_meta::{Link, Meta, Title};
 use leptos_router::components::A;
 use leptos_router::hooks::use_location;
 
-use crate::agent_chat::{AgentToolCatalogBar, AgenticThreadView};
+#[cfg(any(feature = "csr", feature = "hydrate"))]
+use crate::agent_chat::load_show_ai_traces_pref;
+use crate::agent_chat::{AgentToolCatalogBar, AgentTraceToggleButton, AgenticThreadView};
 #[cfg(any(feature = "csr", feature = "hydrate"))]
 use crate::byok_llm::{load_byok_config, run_live_agentic_loop, LiveAgenticInput};
 use crate::byok_llm::{AiProviderConnectBar, CareTasksPanel, LlmProviderConfig};
@@ -262,6 +264,7 @@ pub fn PatientDemoPage() -> impl IntoView {
     let question_input = RwSignal::new(initial_question);
     let threads = RwSignal::new(initial_threads);
     let step_budget = RwSignal::new(RunBudget::default().max_steps);
+    let show_ai_traces = RwSignal::new(false);
     let new_private_note = RwSignal::new(String::new());
     let new_visit_question = RwSignal::new(String::new());
     let new_thing_to_know = RwSignal::new(String::new());
@@ -281,6 +284,7 @@ pub fn PatientDemoPage() -> impl IntoView {
         #[cfg(any(feature = "csr", feature = "hydrate"))]
         {
             byok_config.set(load_byok_config());
+            show_ai_traces.set(load_show_ai_traces_pref());
             if let Some(saved) = load_layout_prefs::<PatientLayoutPrefs>(STORAGE_KEY_PATIENT_LAYOUT)
             {
                 active_tab.set(match saved.start_tab {
@@ -876,9 +880,15 @@ pub fn PatientDemoPage() -> impl IntoView {
 
         <div class=move || {
             let prefs = layout_prefs.get();
+            let width = if prefs.simple_mode {
+                "max-w-4xl"
+            } else if app_mode == AppShellMode::Website {
+                "max-w-7xl"
+            } else {
+                prefs.density.container_width_class()
+            };
             format!(
-                "mx-auto {} px-4 py-6 sm:px-6 sm:py-10 {}",
-                prefs.density.container_width_class(),
+                "mx-auto {width} px-4 py-6 sm:px-6 sm:py-10 {}",
                 prefs.density.stack_gap_class()
             )
         }>
@@ -1534,21 +1544,31 @@ pub fn PatientDemoPage() -> impl IntoView {
                                     role="tabpanel"
                                     aria-labelledby="patient-tab-you"
                                     class=move || {
-                                        let gap = match layout_prefs.get().density {
+                                        let prefs = layout_prefs.get();
+                                        let gap = match prefs.density {
                                             LayoutDensity::Compact => "gap-4",
                                             LayoutDensity::Balanced => "gap-6",
                                             LayoutDensity::Spacious => "gap-8",
                                         };
-                                        format!("flex flex-col {gap}")
+                                        if prefs.simple_mode {
+                                            format!("flex flex-col {gap}")
+                                        } else {
+                                            format!("grid grid-cols-1 xl:grid-cols-12 items-start {gap}")
+                                        }
                                     }
                                 >
                                     // Quick jump pills inside Your Health (configurable via Layout)
                                     <nav
                                         aria-label="Jump to section"
-                                        class=move || if layout_prefs.get().show_jump_bar {
-                                            "order-1 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-slate-950/60 px-3 py-2 text-xs"
-                                        } else {
-                                            "hidden"
+                                        class=move || {
+                                            let prefs = layout_prefs.get();
+                                            if !prefs.show_jump_bar {
+                                                "hidden"
+                                            } else if prefs.simple_mode {
+                                                "order-1 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-slate-950/60 px-3 py-2 text-xs"
+                                            } else {
+                                                "xl:col-span-12 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-slate-950/60 px-3 py-2 text-xs"
+                                            }
                                         }
                                     >
                                         <div class="flex flex-wrap items-center gap-1.5">
@@ -1583,6 +1603,22 @@ pub fn PatientDemoPage() -> impl IntoView {
                                             <span class="inline-block rtl:rotate-180" aria-hidden="true">"→"</span>
                                         </A>
                                     </nav>
+                                    // Main Primary Column (Summary, Meds/Conditions, AI Record Assistant, Records)
+                                    <div
+                                        class=move || {
+                                            let prefs = layout_prefs.get();
+                                            let gap = match prefs.density {
+                                                LayoutDensity::Compact => "gap-4",
+                                                LayoutDensity::Balanced => "gap-6",
+                                                LayoutDensity::Spacious => "gap-8",
+                                            };
+                                            if prefs.simple_mode {
+                                                format!("flex flex-col {gap} min-w-0")
+                                            } else {
+                                                format!("xl:col-span-8 flex flex-col {gap} min-w-0")
+                                            }
+                                        }
+                                    >
                                     // Summary & Next Visit Card
                                     <section id="patient-summary" class="order-2 scroll-mt-32 rounded-2xl border border-white/10 bg-white/[0.02] p-5 space-y-4">
                                         <div class="flex flex-wrap items-start justify-between gap-3">
@@ -1759,28 +1795,32 @@ pub fn PatientDemoPage() -> impl IntoView {
                                                     }}
                                                 </p>
                                             </div>
-                                            <div class=move || if layout_prefs.get().show_technical_chrome {
-                                                "flex flex-wrap items-center gap-2 text-xs"
-                                            } else {
-                                                "hidden"
-                                            }>
-                                                <label class="inline-flex items-center gap-1.5 text-slate-300">
-                                                    <span class="text-[11px] text-slate-400">"Step budget"</span>
-                                                    <select
-                                                        aria-label="Patient agent step budget"
-                                                        class="rounded-lg border border-white/15 bg-slate-950 px-2 py-1 font-mono text-[11px] text-slate-200 focus:border-emerald-400/60 focus:outline-none"
-                                                        prop:value=move || step_budget.get().to_string()
-                                                        on:change=move |ev| {
-                                                            if let Ok(parsed) = event_target_value(&ev).parse::<usize>() {
-                                                                step_budget.set(parsed.clamp(2, 6));
-                                                            }
-                                                        }
-                                                    >
-                                                        <option value="2">"2 steps"</option>
-                                                        <option value="4">"4 steps"</option>
-                                                        <option value="6">"6 steps"</option>
-                                                    </select>
-                                                </label>
+                                            <div class="flex flex-wrap items-center gap-2 text-xs">
+                                                {move || {
+                                                    show_ai_traces.get().then(|| view! {
+                                                        <label class="inline-flex items-center gap-1.5 text-slate-300">
+                                                            <span class="text-[11px] text-slate-400">"Step budget"</span>
+                                                            <select
+                                                                aria-label="Patient agent step budget"
+                                                                class="rounded-lg border border-white/15 bg-slate-950 px-2 py-1 font-mono text-[11px] text-slate-200 focus:border-emerald-400/60 focus:outline-none"
+                                                                prop:value=move || step_budget.get().to_string()
+                                                                on:change=move |ev| {
+                                                                    if let Ok(parsed) = event_target_value(&ev).parse::<usize>() {
+                                                                        step_budget.set(parsed.clamp(2, 6));
+                                                                    }
+                                                                }
+                                                            >
+                                                                <option value="2">"2 steps"</option>
+                                                                <option value="4">"4 steps"</option>
+                                                                <option value="6">"6 steps"</option>
+                                                            </select>
+                                                        </label>
+                                                    })
+                                                }}
+                                                <AgentTraceToggleButton
+                                                    show_traces=show_ai_traces
+                                                    audience=AgentAudience::Patient
+                                                />
                                                 <button
                                                     type="button"
                                                     on:click=clear_active_thread
@@ -1791,9 +1831,11 @@ pub fn PatientDemoPage() -> impl IntoView {
                                             </div>
                                         </div>
 
-                                        <div class=move || if layout_prefs.get().show_technical_chrome { "" } else { "hidden" }>
-                                            <AgentToolCatalogBar audience=AgentAudience::Patient />
-                                        </div>
+                                        {move || {
+                                            show_ai_traces.get().then(|| view! {
+                                                <AgentToolCatalogBar audience=AgentAudience::Patient />
+                                            })
+                                        }}
 
                                         {move || {
                                             llm_status.get().filter(|s| s.enabled).map(|status| {
@@ -1907,6 +1949,7 @@ pub fn PatientDemoPage() -> impl IntoView {
                                                 <AgenticThreadView
                                                     thread=thread
                                                     active_record=focused_record_id
+                                                    show_traces=show_ai_traces
                                                     records=Some(records_for_answer)
                                                     anchor_prefix="patient-record"
                                                     on_select_record=Some(jump_to_record)
@@ -1980,9 +2023,30 @@ pub fn PatientDemoPage() -> impl IntoView {
                                             }}
                                         </div>
                                     </section>
+                                    </div>
 
+                                    // Sticky Right Utility Sidebar (Care Tasks & Browser Alarms + Private Notes)
+                                    <aside
+                                        data-patient-utility-sidebar="true"
+                                        aria-label="Care tasks and private notes"
+                                        class=move || {
+                                            let prefs = layout_prefs.get();
+                                            let gap = match prefs.density {
+                                                LayoutDensity::Compact => "space-y-4",
+                                                LayoutDensity::Balanced => "space-y-6",
+                                                LayoutDensity::Spacious => "space-y-8",
+                                            };
+                                            if prefs.simple_mode {
+                                                format!("{gap} min-w-0")
+                                            } else {
+                                                format!(
+                                                    "xl:col-span-4 xl:sticky xl:top-[128px] xl:self-start xl:max-h-[calc(100vh-9rem)] xl:overflow-y-auto {gap} min-w-0"
+                                                )
+                                            }
+                                        }
+                                    >
                                     // Personal Care Tasks & Reminders (calm collapsible details in Simple Mode)
-                                    <div id="patient-care-tasks" class="order-6 scroll-mt-32">
+                                    <div id="patient-care-tasks" class="scroll-mt-32">
                                         {move || if layout_prefs.get().simple_mode {
                                             view! {
                                                 <details class="rounded-2xl border border-white/15 bg-slate-900/70 p-4">
@@ -2018,7 +2082,7 @@ pub fn PatientDemoPage() -> impl IntoView {
                                         id="patient-notes"
                                         class=move || {
                                             if layout_prefs.get().show_private_notes {
-                                                "order-7 scroll-mt-32 rounded-2xl border border-white/10 bg-white/[0.02] p-5 space-y-4"
+                                                "scroll-mt-32 rounded-2xl border border-white/10 bg-white/[0.02] p-5 space-y-4"
                                             } else {
                                                 "hidden"
                                             }
@@ -2079,23 +2143,24 @@ pub fn PatientDemoPage() -> impl IntoView {
                                                 .collect_view()}
                                         </ul>
 
-                                        <form on:submit=on_add_private_note class="flex flex-col gap-2 sm:flex-row">
+                                        <form on:submit=on_add_private_note class="flex flex-col gap-2 sm:flex-row xl:flex-col">
                                             <input
                                                 type="text"
                                                 aria-label="Add a fictional private demo note"
                                                 placeholder="Add a fictional private demo note (do not enter real PHI)..."
                                                 prop:value=move || new_private_note.get()
                                                 on:input=move |ev| new_private_note.set(event_target_value(&ev))
-                                                class="min-h-[42px] flex-1 rounded-xl border border-white/15 bg-slate-950 px-3.5 py-2 text-xs text-white placeholder:text-slate-500 focus:border-emerald-400/50 focus:outline-none"
+                                                class="min-h-[42px] min-w-0 flex-1 rounded-xl border border-white/15 bg-slate-950 px-3.5 py-2 text-xs text-white placeholder:text-slate-500 focus:border-emerald-400/50 focus:outline-none"
                                             />
                                             <button
                                                 type="submit"
-                                                class="min-h-[42px] rounded-full border border-white/20 bg-white/5 px-4 py-2 text-xs font-semibold text-slate-100 transition hover:bg-white/10"
+                                                class="min-h-[42px] shrink-0 rounded-full border border-white/20 bg-white/5 px-4 py-2 text-xs font-semibold text-slate-100 transition hover:bg-white/10"
                                             >
                                                 "Add private note"
                                             </button>
                                         </form>
                                     </section>
+                                    </aside>
                                 </div>
                             }
                             .into_any()
@@ -2883,8 +2948,12 @@ mod tests {
         assert!(html.contains("Private Notes (Never Shared)"));
         assert!(html.contains("Included for doctor"));
         assert!(html.contains("Bounded Agentic Chat Harness (Patient Mode)"));
-        assert!(html.contains("chart_search"));
-        assert!(html.contains("working_note_save"));
+        assert!(html.contains(r#"data-ai-trace-toggle="true""#));
+        assert!(html.contains("Show AI traces"));
+        assert!(!html.contains(r#"data-agent-trace="true""#));
+        assert!(!html.contains(r#"data-agent-tool-catalog="true""#));
+        assert!(!html.contains(r#"data-working-note="true""#));
+        assert!(html.contains("Cited values:"));
         assert!(html.contains(r#"id="patient-record-nk-cgm-01""#));
         let legacy_brand = ["co", "da"].concat();
         assert!(
@@ -2986,6 +3055,11 @@ mod tests {
         // Patient personal healthcare AI starter chips
         assert!(html.contains("Schedule a refill & lab reminder for next week"));
         assert!(html.contains("Add a question for my next doctor visit"));
+
+        // Responsive wide-screen utility sidebar (Care Tasks + Private Notes)
+        assert!(html.contains(r#"data-patient-utility-sidebar="true""#));
+        assert!(html.contains("xl:grid-cols-12"));
+        assert!(html.contains("max-w-7xl"));
 
         // Care Tasks panel + RFC 5545 .ics calendar export
         assert!(html.contains(r#"id="patient-care-tasks""#));
