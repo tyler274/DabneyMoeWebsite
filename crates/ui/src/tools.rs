@@ -59,9 +59,16 @@ pub const TOOLS_LINKS: &[NavMenuLink] = &[
         external: false,
     },
     NavMenuLink {
+        href: "/clinical/diabetes",
+        label: "Diabetes Panel & CGM",
+        msg: Some(Msg::SuiteDiabetes),
+        accent: false,
+        external: false,
+    },
+    NavMenuLink {
         href: "/mental-health",
-        label: "Mental Health & Lingo CGM",
-        msg: Some(Msg::ToolMentalHealth),
+        label: "Mental Health & Self-Diagnostics",
+        msg: Some(Msg::SuiteMentalHealth),
         accent: false,
         external: false,
     },

@@ -337,7 +337,7 @@ pub fn ClinicalOverviewPage() -> impl IntoView {
                         </h1>
                         <p class="text-base leading-relaxed text-slate-300">
                             "A local-first Rust and WebAssembly clinical systems showcase engineered from scratch: "
-                            "typed longitudinal patient charts, strict per-patient citation boundaries, patient-controlled visit packets, and browser-native CGM & mood analytics. "
+                            "typed longitudinal patient charts, strict per-patient citation boundaries, patient-controlled Health Passports, a dedicated Diabetes & CGM Panel, and independent Mental Health & Recovery self-diagnostics. "
                             "The physician demo runs its chart search entirely in your browser via WebAssembly and sends no chart data over the network; "
                             "the same crate also serves a read-only JSON API at /clinical/api for scripted access."
                         </p>
@@ -353,6 +353,12 @@ pub fn ClinicalOverviewPage() -> impl IntoView {
                                 attr:class="inline-flex items-center gap-2 rounded-full bg-cyan-500 px-6 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-cyan-400"
                             >
                                 {move || t(locale.get(), Msg::MhOpenClinic)}
+                            </A>
+                            <A
+                                href="/clinical/diabetes"
+                                attr:class="inline-flex items-center gap-2 rounded-full border border-sky-400/35 bg-sky-500/10 px-5 py-2.5 text-sm font-semibold text-sky-200 transition hover:bg-sky-500/20"
+                            >
+                                {move || t(locale.get(), Msg::SuiteDiabetes)}
                             </A>
                             <A
                                 href="/mental-health"
@@ -444,17 +450,21 @@ pub fn ClinicalOverviewPage() -> impl IntoView {
                     </article>
                     <article class="rounded-2xl border border-white/10 bg-white/[0.02] p-6">
                         <p class="text-xs font-semibold uppercase tracking-wider text-violet-300">
-                            "03 · On-Device Self-Monitoring"
+                            "03 · Dedicated On-Device Panels"
                         </p>
                         <h3 class="mt-2 text-lg font-semibold text-white">
-                            "Private CGM & Mood Analytics"
+                            "Independent Diabetes & Mental Health Panels"
                         </h3>
                         <p class="mt-2 text-sm leading-relaxed text-slate-400">
-                            "Pair commercial glucose exports with mood, PHQ-9, GAD-7, and ASRM tracking on "
+                            "Track commercial CGM exports, 3D/2D glucose curves, HbA1c labs, and insulin on "
+                            <A href="/clinical/diabetes" attr:class="text-cyan-300 underline decoration-cyan-400/40 underline-offset-2 hover:text-cyan-200">
+                                "/clinical/diabetes"
+                            </A>
+                            " and independent PHQ-9, GAD-7, ASRM, and safety plans on "
                             <A href="/mental-health" attr:class="text-cyan-300 underline decoration-cyan-400/40 underline-offset-2 hover:text-cyan-200">
                                 "/mental-health"
                             </A>
-                            " where personal files stay strictly on your own device."
+                            "—never automatically linked unless you opt in."
                         </p>
                     </article>
                 </div>

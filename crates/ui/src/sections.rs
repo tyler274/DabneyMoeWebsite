@@ -1100,6 +1100,12 @@ fn DemoAppBottomNav() -> impl IntoView {
                     </svg>
                     <span class="max-w-full truncate">{move || t(locale.get(), Msg::SuitePhysician)}</span>
                 </A>
+                <A href="/clinical/diabetes" attr:class=move || tab_cls("/clinical/diabetes")>
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
+                        <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
+                    </svg>
+                    <span class="max-w-full truncate">{move || t(locale.get(), Msg::SuiteDiabetes)}</span>
+                </A>
                 <A href="/mental-health" attr:class=move || tab_cls("/mental-health")>
                     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
                         <path d="M22 12h-4l-3 9L9 3l-3 9H2" />

@@ -62,9 +62,11 @@ const fn is_zero(v: &usize) -> bool {
 pub enum PassportAudience {
     /// First visit or transfer to a new Primary Care doctor (PCP).
     NewPrimaryCare,
-    /// Structured clinical visit brief for a medical specialist (cardiologist, endocrinologist, etc.).
+    /// Structured clinical visit brief for a medical specialist (cardiologist, nephrologist, etc.).
     #[default]
     DoctorOrSpecialist,
+    /// Focused diabetes & metabolic care brief (CGM ATTD metrics, HbA1c, insulin/medications, lows).
+    Endocrinology,
     /// Medication history, behavioral context, and questions for a psychiatrist.
     Psychiatrist,
     /// Care goals, visit note, and key context for a therapist or counselor.
@@ -82,6 +84,7 @@ impl PassportAudience {
         match self {
             Self::NewPrimaryCare => "New Primary Care Doctor Brief",
             Self::DoctorOrSpecialist => "Medical Specialist Visit Brief",
+            Self::Endocrinology => "Endocrinology / Diabetes Care Brief",
             Self::Psychiatrist => "Psychiatrist / Medication Review Brief",
             Self::Therapist => "Therapist / Counselor Summary",
             Self::EmergencyCard => "Emergency / Urgent Care Card",
@@ -94,6 +97,7 @@ impl PassportAudience {
         match self {
             Self::NewPrimaryCare => "New Primary Care",
             Self::DoctorOrSpecialist => "Medical Specialist",
+            Self::Endocrinology => "Endocrinology / Diabetes",
             Self::Psychiatrist => "Psychiatrist",
             Self::Therapist => "Therapist",
             Self::EmergencyCard => "Emergency Card",
@@ -105,10 +109,13 @@ impl PassportAudience {
     pub const fn description(self) -> &'static str {
         match self {
             Self::NewPrimaryCare => {
-                "Complete first-visit handoff: active meds, allergies, conditions, key labs, and things you don't want to repeat."
+                "Complete first-visit handoff: active meds, allergies, conditions, key labs, Diabetes Panel summary, and things you don't want to repeat."
             }
             Self::DoctorOrSpecialist => {
                 "Focused specialist brief: selected records, medications, allergies, conditions, visit note, and questions."
+            }
+            Self::Endocrinology => {
+                "Diabetes & CGM brief: ATTD time-in-range, GMI, CV%, HbA1c labs, insulin/medications, and hypoglycemia history—omits mental health & Part 2 by default."
             }
             Self::Psychiatrist => {
                 "Medication history, sleep/mood context, labs, and questions—keeps 42 CFR Part 2 SUD records hidden unless you opt in."
@@ -134,10 +141,42 @@ impl PassportAudience {
         matches!(self, Self::Psychiatrist | Self::Therapist)
     }
 
+    /// Returns `true` for visit presets where including the Diabetes & CGM Panel
+    /// summary makes clinical sense by default. Mental health presets (`Psychiatrist`,
+    /// `Therapist`) omit diabetes/CGM by default so the two domains are never
+    /// automatically conflated without explicit patient selection.
+    pub const fn includes_diabetes_by_default(self) -> bool {
+        matches!(
+            self,
+            Self::Endocrinology
+                | Self::NewPrimaryCare
+                | Self::DoctorOrSpecialist
+                | Self::EmergencyCard
+                | Self::FullPortableBackup
+        )
+    }
+
+    /// Parse a URL query slug (e.g. `?preset=endocrinology`) into a [`PassportAudience`].
+    #[must_use]
+    pub fn from_query_slug(slug: &str) -> Option<Self> {
+        match slug.trim().to_ascii_lowercase().as_str() {
+            "primary-care" | "primary" | "pcp" => Some(Self::NewPrimaryCare),
+            "specialist" | "doctor" => Some(Self::DoctorOrSpecialist),
+            "endocrinology" | "diabetes" | "endo" => Some(Self::Endocrinology),
+            "psychiatrist" | "psych" => Some(Self::Psychiatrist),
+            "therapist" | "counselor" => Some(Self::Therapist),
+            "emergency" | "er" => Some(Self::EmergencyCard),
+            "caregiver" | "family" => Some(Self::CaregiverOrAnyone),
+            "backup" | "full" => Some(Self::FullPortableBackup),
+            _ => None,
+        }
+    }
+
     pub const fn all() -> &'static [Self] {
         &[
             Self::NewPrimaryCare,
             Self::DoctorOrSpecialist,
+            Self::Endocrinology,
             Self::Psychiatrist,
             Self::Therapist,
             Self::EmergencyCard,
@@ -145,6 +184,35 @@ impl PassportAudience {
             Self::FullPortableBackup,
         ]
     }
+}
+
+/// Structured, independently toggleable Diabetes & CGM Panel summary exported
+/// inside a Portable Health Passport (`dabney.health_passport.v1`).
+///
+/// Kept completely separate from mental health self-diagnostics and 42 CFR Part 2
+/// records so patients choose exactly what each clinician receives.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DiabetesPassportSummary {
+    pub monitor_name: String,
+    pub window_label: String,
+    pub reading_count: usize,
+    pub mean_mg_dl: String,
+    pub gmi_percent: String,
+    pub tir_70_180_pct: String,
+    pub titr_70_140_pct: String,
+    pub cv_percent: String,
+    pub gri_score: String,
+    pub hypo_episode_count: usize,
+    pub active_wear_pct: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latest_hba1c: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub metabolic_labs: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub diabetes_medications: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub diabetes_notes: Vec<String>,
 }
 
 /// Compact provenance summary of one linked doctor portal included in a passport.
@@ -200,10 +268,22 @@ pub struct HealthPassport {
     /// Scheduled care tasks & follow-up reminders persisted alongside the passport.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub care_tasks: Vec<crate::tasks::CareTask>,
+    /// Optional Diabetes & CGM Panel summary included only when selected by the patient.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diabetes_summary: Option<DiabetesPassportSummary>,
     pub integrity_sha256: String,
 }
 
 impl HealthPassport {
+    /// Attaches or clears the optional Diabetes & CGM Panel summary and recomputes
+    /// the canonical SHA-256 tamper-verification digest.
+    #[must_use]
+    pub fn with_diabetes_summary(mut self, summary: Option<DiabetesPassportSummary>) -> Self {
+        self.diabetes_summary = summary;
+        self.integrity_sha256 = compute_passport_digest(&self);
+        self
+    }
+
     /// Recomputes the canonical SHA-256 digest over all clinical & provenance
     /// fields (excluding `integrity_sha256` itself) and returns whether it
     /// matches the stored digest.
@@ -345,6 +425,7 @@ pub fn build_health_passport_with_options(
         }
         PassportAudience::NewPrimaryCare
         | PassportAudience::DoctorOrSpecialist
+        | PassportAudience::Endocrinology
         | PassportAudience::Psychiatrist
         | PassportAudience::Therapist
         | PassportAudience::CaregiverOrAnyone => patient
@@ -449,6 +530,7 @@ pub fn build_health_passport_with_options(
         excluded_part2_counseling_note_count,
         part2_redisclosure_notice,
         care_tasks: Vec::new(),
+        diabetes_summary: None,
         integrity_sha256: String::new(),
     };
     passport.integrity_sha256 = compute_passport_digest(&passport);
@@ -459,6 +541,7 @@ const fn audience_slug(audience: PassportAudience) -> &'static str {
     match audience {
         PassportAudience::NewPrimaryCare => "primary-care",
         PassportAudience::DoctorOrSpecialist => "specialist",
+        PassportAudience::Endocrinology => "endocrinology",
         PassportAudience::Psychiatrist => "psychiatrist",
         PassportAudience::Therapist => "therapist",
         PassportAudience::EmergencyCard => "emergency",
@@ -754,6 +837,39 @@ pub fn render_passport_fhir_ips_bundle(passport: &HealthPassport) -> Value {
         entries.push(json!({ "resource": obs }));
     }
 
+    if let Some(ds) = &passport.diabetes_summary {
+        let id = "obs-diabetes-panel-summary".to_string();
+        section_entries.push(json!({ "reference": format!("Observation/{id}") }));
+        let mut parts = vec![
+            format!("Monitor: {}", ds.monitor_name),
+            format!(
+                "Window: {} ({} readings)",
+                ds.window_label, ds.reading_count
+            ),
+            format!("Mean: {}", ds.mean_mg_dl),
+            format!("GMI: {}", ds.gmi_percent),
+            format!("TIR 70-180: {}", ds.tir_70_180_pct),
+            format!("TITR 70-140: {}", ds.titr_70_140_pct),
+            format!("CV%: {}", ds.cv_percent),
+            format!("GRI: {}", ds.gri_score),
+            format!("Hypo episodes: {}", ds.hypo_episode_count),
+        ];
+        if let Some(a1c) = &ds.latest_hba1c {
+            parts.push(format!("Lab HbA1c: {a1c}"));
+        }
+        entries.push(json!({
+            "resource": {
+                "resourceType": "Observation",
+                "id": id,
+                "status": "final",
+                "subject": { "reference": patient_ref },
+                "code": { "text": "Diabetes & CGM Panel Summary" },
+                "effectiveDateTime": passport.generated_at,
+                "valueString": parts.join(" | ")
+            }
+        }));
+    }
+
     // Prepend the IPS Composition document header (LOINC 60591-5).
     let mut comp_resource = json!({
         "resourceType": "Composition",
@@ -906,6 +1022,36 @@ pub fn render_passport_markdown(passport: &HealthPassport) -> String {
         out.push_str(&format!("- [{}] {} ({})\n", p.code, p.label, p.status));
     }
 
+    if let Some(ds) = &passport.diabetes_summary {
+        out.push_str("\n## Diabetes & CGM Panel Summary\n");
+        out.push_str(&format!(
+            "- **Monitor & Window:** {} · {} ({} readings, wear {})\n",
+            ds.monitor_name, ds.window_label, ds.reading_count, ds.active_wear_pct
+        ));
+        out.push_str(&format!(
+            "- **Glycemic Metrics:** Mean {} · GMI {} · TIR 70–180 {} · Tight 70–140 {} · CV {} · GRI {} · Hypo episodes: {}\n",
+            ds.mean_mg_dl,
+            ds.gmi_percent,
+            ds.tir_70_180_pct,
+            ds.titr_70_140_pct,
+            ds.cv_percent,
+            ds.gri_score,
+            ds.hypo_episode_count
+        ));
+        if let Some(a1c) = &ds.latest_hba1c {
+            out.push_str(&format!("- **Latest Lab HbA1c:** {a1c}\n"));
+        }
+        for lab in &ds.metabolic_labs {
+            out.push_str(&format!("- **Metabolic Lab:** {lab}\n"));
+        }
+        for med in &ds.diabetes_medications {
+            out.push_str(&format!("- **Diabetes Regimen:** {med}\n"));
+        }
+        for note in &ds.diabetes_notes {
+            out.push_str(&format!("- **Care Note:** {note}\n"));
+        }
+    }
+
     if !passport.visit_note.is_empty() || !passport.visit_questions.is_empty() {
         out.push_str("\n## Patient Note & Visit Questions\n");
         if !passport.visit_note.is_empty() {
@@ -979,6 +1125,7 @@ fn render_passport_html_inner(passport: &HealthPassport, compact_one_page: bool)
         PassportAudience::EmergencyCard => "#b91c1c",
         PassportAudience::NewPrimaryCare => "#047857",
         PassportAudience::DoctorOrSpecialist => "#0f766e",
+        PassportAudience::Endocrinology => "#0284c7",
         PassportAudience::Psychiatrist => "#4338ca",
         PassportAudience::Therapist => "#6d28d9",
         PassportAudience::CaregiverOrAnyone => "#0369a1",
@@ -986,6 +1133,7 @@ fn render_passport_html_inner(passport: &HealthPassport, compact_one_page: bool)
     };
     let banner_bg = match passport.audience {
         PassportAudience::EmergencyCard => "#fef2f2",
+        PassportAudience::Endocrinology => "#f0f9ff",
         PassportAudience::Psychiatrist | PassportAudience::Therapist => "#f5f3ff",
         _ => "#f0fdfa",
     };
@@ -1084,6 +1232,55 @@ fn render_passport_html_inner(passport: &HealthPassport, compact_one_page: bool)
         )
     };
 
+    let diabetes_block = if let Some(ds) = &passport.diabetes_summary {
+        let mut extra = String::new();
+        if let Some(a1c) = &ds.latest_hba1c {
+            extra.push_str(&format!(
+                "<span class=\"kv\"><strong>Lab HbA1c:</strong> {}</span> ",
+                html_escape(a1c)
+            ));
+        }
+        let mut details = String::new();
+        for lab in &ds.metabolic_labs {
+            details.push_str(&format!(
+                "<li><strong>Lab:</strong> {}</li>",
+                html_escape(lab)
+            ));
+        }
+        for med in &ds.diabetes_medications {
+            details.push_str(&format!(
+                "<li><strong>Regimen:</strong> {}</li>",
+                html_escape(med)
+            ));
+        }
+        for note in &ds.diabetes_notes {
+            details.push_str(&format!(
+                "<li><strong>Note:</strong> {}</li>",
+                html_escape(note)
+            ));
+        }
+        let details_ul = if details.is_empty() {
+            String::new()
+        } else {
+            format!("<ul style=\"margin-top:8px;\">{details}</ul>")
+        };
+        format!(
+            "<section class=\"box\"><h2>Diabetes &amp; CGM Panel Summary ({} · {})</h2><div class=\"kvs\"><span class=\"kv\"><strong>Mean:</strong> {}</span> <span class=\"kv\"><strong>GMI:</strong> {}</span> <span class=\"kv\"><strong>TIR 70–180:</strong> {}</span> <span class=\"kv\"><strong>Tight 70–140:</strong> {}</span> <span class=\"kv\"><strong>CV%:</strong> {}</span> <span class=\"kv\"><strong>GRI:</strong> {}</span> <span class=\"kv\"><strong>Hypo episodes:</strong> {}</span> <span class=\"kv\"><strong>Wear:</strong> {}</span> {extra}</div>{details_ul}</section>",
+            html_escape(&ds.monitor_name),
+            html_escape(&ds.window_label),
+            html_escape(&ds.mean_mg_dl),
+            html_escape(&ds.gmi_percent),
+            html_escape(&ds.tir_70_180_pct),
+            html_escape(&ds.titr_70_140_pct),
+            html_escape(&ds.cv_percent),
+            html_escape(&ds.gri_score),
+            ds.hypo_episode_count,
+            html_escape(&ds.active_wear_pct),
+        )
+    } else {
+        String::new()
+    };
+
     let page_padding = if compact_one_page { "12px" } else { "24px" };
     let box_padding = if compact_one_page {
         "10px 12px"
@@ -1179,6 +1376,7 @@ footer {{ margin-top: 16px; padding-top: 10px; border-top: 1px solid #cbd5e1; fo
 
 {things_block}
 {emergency_block}
+{diabetes_block}
 
 <div class="grid">
   <section class="box">
@@ -1236,6 +1434,7 @@ footer {{ margin-top: 16px; padding-top: 10px; border-top: 1px solid #cbd5e1; fo
         summary = html_escape(&passport.summary_headline),
         things_block = things_block,
         emergency_block = emergency_block,
+        diabetes_block = diabetes_block,
         allergies_html = allergies_html,
         probs_html = probs_html,
         meds_html = meds_html,
@@ -1538,5 +1737,92 @@ mod tests {
         assert!(PassportAudience::Psychiatrist.suggests_part2_review());
         assert!(PassportAudience::Therapist.suggests_part2_review());
         assert!(!PassportAudience::NewPrimaryCare.suggests_part2_review());
+        assert!(!PassportAudience::Endocrinology.suggests_part2_review());
+    }
+
+    #[test]
+    fn diabetes_summary_and_endocrinology_preset_roundtrip_and_backwards_compat() {
+        let nadia = find_patient("pt-nadia-kulkarni").expect("nadia");
+        let state = default_patient_demo_state(&nadia);
+        let allergies = default_allergies_for_patient(&nadia.id);
+
+        assert!(PassportAudience::Endocrinology.includes_diabetes_by_default());
+        assert!(PassportAudience::NewPrimaryCare.includes_diabetes_by_default());
+        assert!(!PassportAudience::Psychiatrist.includes_diabetes_by_default());
+        assert!(!PassportAudience::Therapist.includes_diabetes_by_default());
+        assert_eq!(
+            PassportAudience::from_query_slug("endocrinology"),
+            Some(PassportAudience::Endocrinology)
+        );
+        assert_eq!(
+            PassportAudience::from_query_slug("diabetes"),
+            Some(PassportAudience::Endocrinology)
+        );
+
+        let ds = DiabetesPassportSummary {
+            monitor_name: "Dexcom G7".into(),
+            window_label: "14d".into(),
+            reading_count: 3920,
+            mean_mg_dl: "128 mg/dL".into(),
+            gmi_percent: "6.4%".into(),
+            tir_70_180_pct: "84%".into(),
+            titr_70_140_pct: "66%".into(),
+            cv_percent: "27.4%".into(),
+            gri_score: "18 / 100".into(),
+            hypo_episode_count: 1,
+            active_wear_pct: "97%".into(),
+            latest_hba1c: Some("6.6% (2026-10-15)".into()),
+            metabolic_labs: vec!["eGFR 88 mL/min/1.73m²".into()],
+            diabetes_medications: vec!["Metformin ER 1000 mg with dinner".into()],
+            diabetes_notes: vec!["<script>safe</script> Dawn phenomenon 05:00–07:00".into()],
+        };
+
+        let passport = build_health_passport(
+            &nadia,
+            &state,
+            &allergies,
+            &[],
+            PassportAudience::Endocrinology,
+            "",
+            "2026-11-29T12:00:00Z",
+        )
+        .with_diabetes_summary(Some(ds.clone()));
+
+        assert!(passport.verify_integrity());
+        assert_eq!(passport.diabetes_summary, Some(ds));
+
+        let json_out = serde_json::to_string_pretty(&passport).unwrap();
+        let restored = parse_health_passport_json(&json_out).expect("roundtrip valid");
+        assert_eq!(restored, passport);
+
+        let md = render_passport_markdown(&passport);
+        assert!(md.contains("Diabetes & CGM Panel Summary"));
+        assert!(md.contains("Dexcom G7"));
+        assert!(md.contains("6.6% (2026-10-15)"));
+
+        let html = render_passport_one_page_html(&passport);
+        assert!(html.contains("Diabetes &amp; CGM Panel Summary"));
+        assert!(!html.contains("<script>safe"));
+        assert!(html.contains("&lt;script&gt;safe"));
+
+        let ips = render_passport_fhir_ips_bundle(&passport);
+        let ips_str = serde_json::to_string(&ips).unwrap();
+        assert!(ips_str.contains("obs-diabetes-panel-summary"));
+        assert!(ips_str.contains("TIR 70-180: 84%"));
+
+        // Legacy JSON without `diabetes_summary` field still restores and verifies.
+        let legacy = build_health_passport(
+            &nadia,
+            &state,
+            &allergies,
+            &[],
+            PassportAudience::NewPrimaryCare,
+            "",
+            "2026-11-29T12:00:00Z",
+        );
+        let legacy_json = serde_json::to_string(&legacy).unwrap();
+        assert!(!legacy_json.contains("diabetes_summary"));
+        let restored_legacy = parse_health_passport_json(&legacy_json).expect("legacy restores");
+        assert!(restored_legacy.diabetes_summary.is_none());
     }
 }

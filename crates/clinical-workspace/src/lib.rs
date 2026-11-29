@@ -52,8 +52,9 @@ pub use panel_passport::{
 pub use passport::{
     build_health_passport, build_health_passport_with_options, build_paper_attachment_record,
     parse_health_passport_json, parse_pasted_email_or_summary, render_passport_fhir_ips_bundle,
-    render_passport_html, render_passport_markdown, render_passport_one_page_html, HealthPassport,
-    PassportAudience, PassportExportOptions, PassportPortalSummary, HEALTH_PASSPORT_SCHEMA,
+    render_passport_html, render_passport_markdown, render_passport_one_page_html,
+    DiabetesPassportSummary, HealthPassport, PassportAudience, PassportExportOptions,
+    PassportPortalSummary, HEALTH_PASSPORT_SCHEMA,
 };
 pub use roi::{
     build_roi_mailto_uri, default_roi_requests_for_patient, dispatch_roi_batch,
