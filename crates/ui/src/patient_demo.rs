@@ -118,7 +118,7 @@ pub fn ClinicalSuiteSwitcher() -> impl IntoView {
     view! {
         <nav
             aria-label=move || t(locale.get(), Msg::SuiteAriaLabel)
-            class="print-hide print:hidden sticky top-[61px] z-30 flex items-center gap-2 overflow-x-auto rounded-2xl border border-white/10 bg-slate-950/85 p-2 shadow-lg shadow-slate-950/40 backdrop-blur"
+            class="print-hide print:hidden sticky top-[61px] z-30 flex items-center gap-2 overflow-x-auto rounded-2xl border border-white/10 bg-slate-950/85 p-2 shadow-lg shadow-slate-950/40 backdrop-blur [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
             <A
                 href=patient_href
@@ -554,6 +554,7 @@ pub fn PatientDemoPage() -> impl IntoView {
                 prepared_reply_drafts: HashMap::new(),
                 prior_working_notes: prior_notes,
                 panel_wide_scope: false,
+                is_synthetic_demo_only: true,
             };
             llm_thinking.set(true);
             wasm_bindgen_futures::spawn_local(async move {

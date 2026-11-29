@@ -25,9 +25,12 @@ use serde::{Deserialize, Serialize};
 #[cfg(any(feature = "csr", feature = "hydrate"))]
 use crate::agent_chat::load_show_ai_traces_pref;
 use crate::agent_chat::{AgentToolCatalogBar, AgentTraceToggleButton, AgenticThreadView};
+use crate::byok_llm::{
+    evaluate_physician_baa_gate, save_byok_config, AiProviderConnectBar, CareTasksPanel,
+    LlmProviderConfig, ProviderBaaEligibility,
+};
 #[cfg(any(feature = "csr", feature = "hydrate"))]
 use crate::byok_llm::{load_byok_config, run_live_agentic_loop, LiveAgenticInput};
-use crate::byok_llm::{AiProviderConnectBar, CareTasksPanel, LlmProviderConfig};
 use crate::chart_citations::{
     record_anchor_id, scroll_to_record_anchor, CitationAccent, CitationBadgeLink,
     CitationLinkedText,
@@ -638,6 +641,12 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
     let panel_care_tasks = RwSignal::new(initial_care_tasks);
     let byok_config = RwSignal::new(LlmProviderConfig::default());
     let panel_wide_ai = RwSignal::new(false);
+    // Tracks whether any real/imported Patient Health Passport or Panel Passport has
+    // been loaded into this session. When `true`, Non-BAA Safe Mode strictly blocks
+    // third-party cloud LLM calls until an Executed HIPAA BAA is attested for an
+    // enterprise BAA-eligible provider.
+    let has_imported_real_panel_data = RwSignal::new(false);
+    let is_synthetic_demo_only = Signal::derive(move || !has_imported_real_panel_data.get());
 
     #[cfg(any(feature = "csr", feature = "hydrate"))]
     Effect::new(move |_| {
@@ -849,6 +858,15 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
 
         #[cfg(any(feature = "csr", feature = "hydrate"))]
         if active_byok.is_external_provider() {
+            let synthetic_only = is_synthetic_demo_only.get_untracked();
+            let baa_gate =
+                evaluate_physician_baa_gate(&active_byok, AgentAudience::Physician, synthetic_only);
+            if let Some(block_msg) = baa_gate.block_reason() {
+                llm_error.set(Some(format!(
+                    "{block_msg} Showing built-in 100% offline record-cited summary instead."
+                )));
+                return;
+            }
             let live_input = LiveAgenticInput {
                 config: active_byok,
                 audience: AgentAudience::Physician,
@@ -863,6 +881,7 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
                 prepared_reply_drafts: draft_texts.get_untracked(),
                 prior_working_notes: prior_notes,
                 panel_wide_scope: panel_wide_ai.get_untracked(),
+                is_synthetic_demo_only: synthetic_only,
             };
             let pid_for_cb = active_id.clone();
             let prev_drafts = draft_texts.get_untracked();
@@ -1069,21 +1088,94 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
 
             <ClinicalSuiteSwitcher />
 
-            // Synthetic-data banner
+            // Compliance & Privacy Mode Banner (Synthetic Demo vs Non-BAA Safe Mode vs Executed BAA Mode)
             <div
-                class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-400/30 bg-emerald-500/10 px-5 py-3.5"
+                data-physician-compliance-banner="true"
+                class=move || {
+                    let cfg = byok_config.get();
+                    if has_imported_real_panel_data.get()
+                        && cfg.physician_executed_baa
+                        && cfg.baa_eligibility() == ProviderBaaEligibility::EnterpriseBaaEligible
+                    {
+                        "flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-cyan-400/40 bg-cyan-500/10 px-5 py-3.5"
+                    } else if has_imported_real_panel_data.get() {
+                        "flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/45 bg-amber-500/10 px-5 py-3.5"
+                    } else {
+                        "flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-400/30 bg-emerald-500/10 px-5 py-3.5"
+                    }
+                }
                 role="note"
             >
-                <p class="text-xs leading-relaxed text-emerald-100 sm:text-sm">
-                    <span class="font-semibold text-emerald-300">
-                        {move || format!("{}: ", t(locale.get(), Msg::ZeroPhiBannerBadge))}
-                    </span>
-                    {overview.synthetic_notice.clone()}
-                    " Chart search runs deterministically in Rust/WASM on your device, with zero external services."
+                <p class="text-xs leading-relaxed text-slate-100 sm:text-sm">
+                    {move || {
+                        let cfg = byok_config.get();
+                        if has_imported_real_panel_data.get() {
+                            if cfg.physician_executed_baa
+                                && cfg.baa_eligibility() == ProviderBaaEligibility::EnterpriseBaaEligible
+                            {
+                                let label_suffix = if cfg.physician_baa_provider_label.trim().is_empty() {
+                                    String::new()
+                                } else {
+                                    format!(" ({})", cfg.physician_baa_provider_label.trim())
+                                };
+                                format!(
+                                    "Executed HIPAA BAA Mode active{label_suffix}: Full panel-wide agentic chat harness unlocked for {}. Zero data touches dabney.moe servers; 42 CFR Part 2 Shield and draft-only reply review remain enforced.",
+                                    cfg.provider.short_label()
+                                )
+                            } else {
+                                "Non-BAA Safe Mode active on imported panel data: third-party cloud LLM sends are automatically blocked until an Executed HIPAA BAA is toggled on. Offline deterministic chart Q&A, local Ollama/LM Studio, Health Passport import, Care Tasks .ics, draft review, and Shift Sign-Out exports all run 100% locally.".to_string()
+                            }
+                        } else {
+                            format!(
+                                "{}: {} Chart search runs deterministically in Rust/WASM on your device, with zero external services. Importing a real Health Passport automatically engages Non-BAA Safe Mode.",
+                                t(locale.get(), Msg::ZeroPhiBannerBadge),
+                                overview.synthetic_notice
+                            )
+                        }
+                    }}
                 </p>
-                <span class="rounded-full border border-emerald-400/40 bg-slate-950/60 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-emerald-300">
-                    {move || t(locale.get(), Msg::OfflineReadyBadge)}
-                </span>
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="rounded-full border border-emerald-400/40 bg-slate-950/60 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-emerald-300">
+                        {move || {
+                            let cfg = byok_config.get();
+                            if cfg.physician_executed_baa
+                                && cfg.baa_eligibility() == ProviderBaaEligibility::EnterpriseBaaEligible
+                            {
+                                "Executed BAA · Full Harness".to_string()
+                            } else if has_imported_real_panel_data.get() {
+                                "Non-BAA Safe Mode".to_string()
+                            } else {
+                                t(locale.get(), Msg::OfflineReadyBadge).to_string()
+                            }
+                        }}
+                    </span>
+                    {move || has_imported_real_panel_data.get().then(|| view! {
+                        <button
+                            type="button"
+                            on:click=move |_| {
+                                let fresh_panel = synthetic_panel();
+                                let fresh_allergies: HashMap<String, Vec<AllergyEntry>> = fresh_panel
+                                    .iter()
+                                    .map(|p| (p.id.clone(), default_allergies_for_patient(&p.id)))
+                                    .collect();
+                                let fresh_tasks = default_care_tasks_for_panel(&fresh_panel);
+                                let first_id = fresh_panel.first().map(|p| p.id.clone()).unwrap_or_default();
+                                panel.set(fresh_panel);
+                                allergies_by_patient.set(fresh_allergies);
+                                panel_care_tasks.set(fresh_tasks);
+                                threads.set(HashMap::new());
+                                has_imported_real_panel_data.set(false);
+                                llm_error.set(None);
+                                if !first_id.is_empty() {
+                                    on_select_patient.run(first_id);
+                                }
+                            }
+                            class="min-h-[30px] rounded-full border border-white/20 bg-slate-950/75 px-3 py-1 text-[11px] font-semibold text-slate-200 transition hover:border-emerald-400/40 hover:text-white"
+                        >
+                            "Return to Synthetic Demo"
+                        </button>
+                    })}
+                </div>
             </div>
 
             // Compact clinic summary & urgency filter strip (deduplicated from Patient Panel)
@@ -1561,7 +1653,78 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
                                     <AiProviderConnectBar
                                         config=byok_config
                                         audience=AgentAudience::Physician
+                                        is_synthetic_demo_only=is_synthetic_demo_only
                                     />
+
+                                    // Always-visible Non-BAA Safe Mode & Executed BAA quick bar
+                                    <div
+                                        data-physician-baa-quick-bar="true"
+                                        class="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-cyan-400/25 bg-slate-950/75 px-3.5 py-2.5 text-xs"
+                                    >
+                                        <div class="space-y-0.5">
+                                            <p class="font-semibold text-white">
+                                                {move || {
+                                                    let cfg = byok_config.get();
+                                                    if cfg.physician_executed_baa
+                                                        && cfg.baa_eligibility() != ProviderBaaEligibility::ConsumerNonBaa
+                                                    {
+                                                        "Executed HIPAA BAA Active — Full Panel Agentic Harness Unlocked"
+                                                    } else {
+                                                        "Non-BAA Safe Mode (Default) — Maximum Local Panel Workflow"
+                                                    }
+                                                }}
+                                            </p>
+                                            <p class="text-[11px] text-slate-300">
+                                                {move || {
+                                                    let cfg = byok_config.get();
+                                                    let gate = evaluate_physician_baa_gate(
+                                                        &cfg,
+                                                        AgentAudience::Physician,
+                                                        is_synthetic_demo_only.get(),
+                                                    );
+                                                    if let Some(reason) = gate.block_reason() {
+                                                        reason.to_string()
+                                                    } else if cfg.physician_executed_baa
+                                                        && cfg.baa_eligibility() == ProviderBaaEligibility::EnterpriseBaaEligible
+                                                    {
+                                                        "Panel-wide cloud agentic tools enabled under your practice's executed BAA. 42 CFR Part 2 Shield and draft-only reply review remain enforced.".to_string()
+                                                    } else {
+                                                        "No BAA required for Health Passport import, cited chart review, offline deterministic Q&A, local Ollama/LM Studio, Care Tasks (.ics), draft reply review, or Shift Sign-Out exports.".to_string()
+                                                    }
+                                                }}
+                                            </p>
+                                        </div>
+                                        <label class="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-full border border-cyan-400/35 bg-cyan-500/10 px-3 py-1.5 text-[11px] font-semibold text-cyan-100">
+                                            <input
+                                                type="checkbox"
+                                                data-physician-baa-quick-toggle="true"
+                                                disabled=move || {
+                                                    byok_config.get().baa_eligibility()
+                                                        == ProviderBaaEligibility::ConsumerNonBaa
+                                                }
+                                                prop:checked=move || {
+                                                    byok_config.get().physician_executed_baa
+                                                        && byok_config.get().baa_eligibility()
+                                                            != ProviderBaaEligibility::ConsumerNonBaa
+                                                }
+                                                on:change=move |ev| {
+                                                    let checked = event_target_checked(&ev);
+                                                    byok_config.update(|cfg| {
+                                                        if cfg.baa_eligibility()
+                                                            == ProviderBaaEligibility::ConsumerNonBaa
+                                                        {
+                                                            cfg.physician_executed_baa = false;
+                                                        } else {
+                                                            cfg.physician_executed_baa = checked;
+                                                        }
+                                                        save_byok_config(cfg);
+                                                    });
+                                                }
+                                                class="h-3.5 w-3.5 rounded border-cyan-400/50 bg-slate-950 text-emerald-400"
+                                            />
+                                            <span>"Executed BAA Agreement"</span>
+                                        </label>
+                                    </div>
 
                                     <div
                                         data-ai-scope-toggle="true"
@@ -2019,6 +2182,9 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
                         draft_texts=draft_texts
                         threads=threads
                         on_select_patient=on_select_patient
+                        on_imported_real_data=Callback::new(move |()| {
+                            has_imported_real_panel_data.set(true);
+                        })
                         practice_name=overview.practice_name.clone()
                         clinic_date=overview.clinic_date.clone()
                     />
@@ -2039,6 +2205,7 @@ fn PhysicianPanelPassportCard(
     draft_texts: RwSignal<HashMap<String, String>>,
     threads: RwSignal<HashMap<String, AgentThread>>,
     on_select_patient: Callback<String>,
+    on_imported_real_data: Callback<()>,
     practice_name: String,
     clinic_date: String,
 ) -> impl IntoView {
@@ -2143,6 +2310,7 @@ fn PhysicianPanelPassportCard(
             #[cfg(any(feature = "csr", feature = "hydrate"))]
             draft_decisions.with_untracked(store_draft_decisions);
             threads.set(HashMap::new());
+            on_imported_real_data.run(());
             if let Some(pid) = first_id {
                 on_select_patient.run(pid);
             }
@@ -2175,6 +2343,7 @@ fn PhysicianPanelPassportCard(
                 });
             }
 
+            on_imported_real_data.run(());
             on_select_patient.run(summary.patient_id.clone());
             let status_msg = if summary.created_new {
                 let mut parts = vec![
@@ -3148,7 +3317,17 @@ mod tests {
             "42 CFR § 2.31(b) counseling opt-in must be disabled until general Part 2 opt-in is enabled: {counseling_input_tag}"
         );
 
-        // 5. Zero legacy branding strings anywhere in rendered physician HTML
+        // 5. Physician Non-BAA Safe Mode, Executed BAA Toggle, and hidden-by-default AI traces
+        assert!(html.contains(r#"data-physician-compliance-banner="true""#));
+        assert!(html.contains(r#"data-physician-baa-quick-bar="true""#));
+        assert!(html.contains(r#"data-physician-baa-quick-toggle="true""#));
+        assert!(html.contains(r#"data-physician-baa-toggle="true""#));
+        assert!(html.contains("Non-BAA Safe Mode"));
+        assert!(html.contains("Executed BAA Agreement"));
+        assert!(html.contains(r#"data-ai-trace-toggle="true""#));
+        assert!(html.contains("Show AI traces"));
+
+        // 6. Zero legacy branding strings anywhere in rendered physician HTML
         for legacy_brand in [
             ["co", "da"].concat(),
             ["du", "et"].concat(),

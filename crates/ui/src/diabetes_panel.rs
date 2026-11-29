@@ -1627,7 +1627,7 @@ pub fn DiabetesPanelPage() -> impl IntoView {
 
         <NavBar />
 
-        <div data-diabetes-panel-page="true" class="mx-auto max-w-6xl px-6 py-12">
+        <div data-diabetes-panel-page="true" class="mx-auto max-w-6xl overflow-x-clip px-4 py-8 sm:px-6 sm:py-12">
             // Hero
             <div class="mb-8 flex flex-col gap-6 border-b border-white/10 pb-8 md:flex-row md:items-end md:justify-between">
                 <div class="flex max-w-2xl items-start gap-4">

@@ -747,7 +747,7 @@ pub fn GuidedSelfDiagnosticsSection(
     view! {
         <section
             data-guided-self-diagnostics="true"
-            class="print-hide print:hidden mb-8 rounded-2xl border border-violet-400/30 bg-gradient-to-br from-violet-950/30 via-slate-950/90 to-slate-950 p-6 space-y-5"
+            class="print-hide print:hidden scroll-mt-32 mb-8 rounded-2xl border border-violet-400/30 bg-gradient-to-br from-violet-950/30 via-slate-950/90 to-slate-950 p-6 space-y-5"
         >
             <div class="flex flex-wrap items-start justify-between gap-3 border-b border-white/10 pb-4">
                 <div class="max-w-2xl">
@@ -774,7 +774,7 @@ pub fn GuidedSelfDiagnosticsSection(
                 <div
                     role="alert"
                     data-crisis-escalation-banner="true"
-                    class="rounded-2xl border-2 border-rose-400/80 bg-rose-950/80 p-4 space-y-2.5 text-rose-50 shadow-lg"
+                    class="scroll-mt-32 rounded-2xl border-2 border-rose-400/80 bg-rose-950/80 p-4 space-y-2.5 text-rose-50 shadow-lg"
                 >
                     <p class="text-xs font-bold uppercase tracking-widest text-rose-200">
                         "Immediate Support Available — You Do Not Have to Carry This Alone"
