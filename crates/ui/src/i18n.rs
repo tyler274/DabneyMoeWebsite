@@ -435,6 +435,8 @@ pub enum Msg {
     ToolOwnership,
     ToolProductDemo,
     ToolGroupClinical,
+    ToolGroupPatient,
+    ToolGroupClinician,
     ToolGroupOther,
 
     // Clinical Suite Switcher & Overview
@@ -653,6 +655,8 @@ impl Msg {
         Msg::ToolOwnership,
         Msg::ToolProductDemo,
         Msg::ToolGroupClinical,
+        Msg::ToolGroupPatient,
+        Msg::ToolGroupClinician,
         Msg::ToolGroupOther,
         // Clinical Suite Switcher & Overview
         Msg::SuiteAriaLabel,
@@ -866,7 +870,7 @@ const fn translate_en(key: Msg) -> &'static str {
         Msg::FooterBuiltWith => "Built with Rust, Leptos & Tauri",
         Msg::FooterCommunityPolicy => "Community policy",
         Msg::FooterCodeOwnership => "Code ownership",
-        Msg::ToolMentalHealth => "Mental Health & CGM",
+        Msg::ToolMentalHealth => "Mental Health & Self-Diagnostics",
         Msg::ToolRecoveryFinder => "Recovery Care Finder",
         Msg::ToolClinicalSuite => "Clinical Workspace",
         Msg::ToolPatientDemo => "Patient Experience Demo",
@@ -877,6 +881,8 @@ const fn translate_en(key: Msg) -> &'static str {
         Msg::ToolOwnership => "Code Ownership Report",
         Msg::ToolProductDemo => "Product Demo & Investors",
         Msg::ToolGroupClinical => "Clinical & Health",
+        Msg::ToolGroupPatient => "Patient & Personal Health",
+        Msg::ToolGroupClinician => "Clinicians & Platform",
         Msg::ToolGroupOther => "Utilities & Research",
 
         // Clinical Suite Switcher & Overview
@@ -1086,7 +1092,7 @@ const fn translate_es(key: Msg) -> &'static str {
         Msg::FooterBuiltWith => "Creado con Rust, Leptos y Tauri",
         Msg::FooterCommunityPolicy => "Política comunitaria",
         Msg::FooterCodeOwnership => "Propiedad del código",
-        Msg::ToolMentalHealth => "Salud Mental y CGM",
+        Msg::ToolMentalHealth => "Salud Mental y Autodiagnóstico",
         Msg::ToolRecoveryFinder => "Buscador de Recuperación",
         Msg::ToolClinicalSuite => "Espacio Clínico",
         Msg::ToolPatientDemo => "Demo de Experiencia del Paciente",
@@ -1097,6 +1103,8 @@ const fn translate_es(key: Msg) -> &'static str {
         Msg::ToolOwnership => "Informe de Propiedad del Código",
         Msg::ToolProductDemo => "Demo de Producto e Inversores",
         Msg::ToolGroupClinical => "Salud y Clínica",
+        Msg::ToolGroupPatient => "Paciente y Salud Personal",
+        Msg::ToolGroupClinician => "Médicos y Plataforma",
         Msg::ToolGroupOther => "Utilidades e Investigación",
 
         // Clinical Suite Switcher & Overview
@@ -1308,7 +1316,7 @@ const fn translate_fr(key: Msg) -> &'static str {
         Msg::FooterBuiltWith => "Conçu avec Rust, Leptos et Tauri",
         Msg::FooterCommunityPolicy => "Charte communautaire",
         Msg::FooterCodeOwnership => "Propriété du code",
-        Msg::ToolMentalHealth => "Santé Mentale et CGM",
+        Msg::ToolMentalHealth => "Santé Mentale et Auto-Évaluation",
         Msg::ToolRecoveryFinder => "Recherche de Soins de Rétablissement",
         Msg::ToolClinicalSuite => "Espace Clinique",
         Msg::ToolPatientDemo => "Démo Expérience Patient",
@@ -1319,6 +1327,8 @@ const fn translate_fr(key: Msg) -> &'static str {
         Msg::ToolOwnership => "Rapport de Propriété du Code",
         Msg::ToolProductDemo => "Démo Produit & Investisseurs",
         Msg::ToolGroupClinical => "Clinique et Santé",
+        Msg::ToolGroupPatient => "Patient et Santé Personnelle",
+        Msg::ToolGroupClinician => "Cliniciens et Plateforme",
         Msg::ToolGroupOther => "Utilitaires et Recherche",
 
         // Clinical Suite Switcher & Overview
@@ -1528,7 +1538,7 @@ const fn translate_pt(key: Msg) -> &'static str {
         Msg::FooterBuiltWith => "Feito com Rust, Leptos e Tauri",
         Msg::FooterCommunityPolicy => "Política da comunidade",
         Msg::FooterCodeOwnership => "Propriedade do código",
-        Msg::ToolMentalHealth => "Saúde Mental e CGM",
+        Msg::ToolMentalHealth => "Saúde Mental e Autoavaliação",
         Msg::ToolRecoveryFinder => "Busca de Cuidados de Recuperação",
         Msg::ToolClinicalSuite => "Espaço Clínico",
         Msg::ToolPatientDemo => "Demo da Experiência do Paciente",
@@ -1539,6 +1549,8 @@ const fn translate_pt(key: Msg) -> &'static str {
         Msg::ToolOwnership => "Relatório de Propriedade do Código",
         Msg::ToolProductDemo => "Demo do Produto e Investidores",
         Msg::ToolGroupClinical => "Clínica e Saúde",
+        Msg::ToolGroupPatient => "Paciente e Saúde Pessoal",
+        Msg::ToolGroupClinician => "Clínicos e Plataforma",
         Msg::ToolGroupOther => "Utilitários e Pesquisa",
 
         // Clinical Suite Switcher & Overview
@@ -1748,7 +1760,7 @@ const fn translate_de(key: Msg) -> &'static str {
         Msg::FooterBuiltWith => "Entwickelt mit Rust, Leptos & Tauri",
         Msg::FooterCommunityPolicy => "Community-Richtlinien",
         Msg::FooterCodeOwnership => "Code-Eigentümerschaft",
-        Msg::ToolMentalHealth => "Psychische Gesundheit & CGM",
+        Msg::ToolMentalHealth => "Psychische Gesundheit & Selbsttest",
         Msg::ToolRecoveryFinder => "Therapie- & Hilfesuche",
         Msg::ToolClinicalSuite => "Klinischer Arbeitsbereich",
         Msg::ToolPatientDemo => "Patientenerlebnis-Demo",
@@ -1759,6 +1771,8 @@ const fn translate_de(key: Msg) -> &'static str {
         Msg::ToolOwnership => "Code-Eigentümerschaftsbericht",
         Msg::ToolProductDemo => "Produktdemo & Investoren",
         Msg::ToolGroupClinical => "Klinik & Gesundheit",
+        Msg::ToolGroupPatient => "Patient & Persönliche Gesundheit",
+        Msg::ToolGroupClinician => "Ärzte & Plattform",
         Msg::ToolGroupOther => "Werkzeuge & Forschung",
 
         // Clinical Suite Switcher & Overview
@@ -1968,7 +1982,7 @@ const fn translate_zh_hans(key: Msg) -> &'static str {
         Msg::FooterBuiltWith => "基于 Rust、Leptos 与 Tauri 构建",
         Msg::FooterCommunityPolicy => "社区准则",
         Msg::FooterCodeOwnership => "代码归属",
-        Msg::ToolMentalHealth => "心理健康与 CGM",
+        Msg::ToolMentalHealth => "心理健康与自我评估",
         Msg::ToolRecoveryFinder => "康复与心理照护检索",
         Msg::ToolClinicalSuite => "临床工作台",
         Msg::ToolPatientDemo => "患者体验演示",
@@ -1979,6 +1993,8 @@ const fn translate_zh_hans(key: Msg) -> &'static str {
         Msg::ToolOwnership => "代码归属报告",
         Msg::ToolProductDemo => "产品演示与投资人介绍",
         Msg::ToolGroupClinical => "临床与健康",
+        Msg::ToolGroupPatient => "患者与个人健康",
+        Msg::ToolGroupClinician => "医生与平台",
         Msg::ToolGroupOther => "工具与研究",
 
         // Clinical Suite Switcher & Overview
@@ -2184,7 +2200,7 @@ const fn translate_ja(key: Msg) -> &'static str {
         Msg::FooterBuiltWith => "Rust・Leptos・Tauri で構築",
         Msg::FooterCommunityPolicy => "コミュニティ方針",
         Msg::FooterCodeOwnership => "コード所有権",
-        Msg::ToolMentalHealth => "メンタルヘルス & CGM",
+        Msg::ToolMentalHealth => "メンタルヘルス・セルフチェック",
         Msg::ToolRecoveryFinder => "回復・支援ケア検索",
         Msg::ToolClinicalSuite => "クリニカルワークスペース",
         Msg::ToolPatientDemo => "患者向け体験デモ",
@@ -2195,6 +2211,8 @@ const fn translate_ja(key: Msg) -> &'static str {
         Msg::ToolOwnership => "コード所有権レポート",
         Msg::ToolProductDemo => "製品デモ・投資家向け紹介",
         Msg::ToolGroupClinical => "臨床・ヘルスケア",
+        Msg::ToolGroupPatient => "患者・パーソナルヘルス",
+        Msg::ToolGroupClinician => "医師・プラットフォーム",
         Msg::ToolGroupOther => "ツール・リサーチ",
 
         // Clinical Suite Switcher & Overview
@@ -2402,7 +2420,7 @@ const fn translate_ko(key: Msg) -> &'static str {
         Msg::FooterBuiltWith => "Rust, Leptos 및 Tauri로 제작",
         Msg::FooterCommunityPolicy => "커뮤니티 정책",
         Msg::FooterCodeOwnership => "코드 소유권",
-        Msg::ToolMentalHealth => "정신건강 및 CGM",
+        Msg::ToolMentalHealth => "정신건강 및 자가진단",
         Msg::ToolRecoveryFinder => "회복·돌봄 기관 찾기",
         Msg::ToolClinicalSuite => "임상 워크스페이스",
         Msg::ToolPatientDemo => "환자 경험 데모",
@@ -2413,6 +2431,8 @@ const fn translate_ko(key: Msg) -> &'static str {
         Msg::ToolOwnership => "코드 소유권 보고서",
         Msg::ToolProductDemo => "제품 데모 및 투자자 안내",
         Msg::ToolGroupClinical => "임상 및 건강",
+        Msg::ToolGroupPatient => "환자 및 개인 건강",
+        Msg::ToolGroupClinician => "임상의 및 플랫폼",
         Msg::ToolGroupOther => "도구 및 리서치",
 
         // Clinical Suite Switcher & Overview
@@ -2618,7 +2638,7 @@ const fn translate_ar(key: Msg) -> &'static str {
         Msg::FooterBuiltWith => "مبني باستخدام Rust وLeptos وTauri",
         Msg::FooterCommunityPolicy => "سياسة المجتمع",
         Msg::FooterCodeOwnership => "ملكية الشيفرة",
-        Msg::ToolMentalHealth => "الصحة النفسية وCGM",
+        Msg::ToolMentalHealth => "الصحة النفسية والتقييم الذاتي",
         Msg::ToolRecoveryFinder => "دليل رعاية التعافي",
         Msg::ToolClinicalSuite => "مساحة العمل السريرية",
         Msg::ToolPatientDemo => "عرض تجربة المريض",
@@ -2629,6 +2649,8 @@ const fn translate_ar(key: Msg) -> &'static str {
         Msg::ToolOwnership => "تقرير ملكية الشيفرة",
         Msg::ToolProductDemo => "عرض المنتج والمستثمرين",
         Msg::ToolGroupClinical => "الصحة والعيادة",
+        Msg::ToolGroupPatient => "المريض والصحة الشخصية",
+        Msg::ToolGroupClinician => "الأطباء والمنصة",
         Msg::ToolGroupOther => "الأدوات والأبحاث",
 
         // Clinical Suite Switcher & Overview
