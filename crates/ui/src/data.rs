@@ -44,10 +44,11 @@ pub const TAGLINE: &str = "Independent software engineer & freelance contractor"
 
 pub const SUMMARY: &str = "Caltech-trained software engineer specializing in Rust, GPU \
 computing, and high-performance systems. Previously Coda Health's Founding Senior \
-Software Engineer, where I built their platform to MVP before moving on to focus on \
-my own vision—spanning Curie on Dabney.moe (full-stack Rust clinical systems), \
-Elysian Studio, ElyMalloc, and ElyLD in safe Rust. I take projects from first commit \
-to production deployment. I'm available for freelance and contract work.";
+Software Engineer (Oct–Nov 2026), where I built their platform to MVP before focusing on \
+my own vision—including my long-running Dabney.moe side project (2016–Present) and its \
+Curie local-first Rust clinical suite, plus Elysian Studio, ElyMalloc, and ElyLD in safe \
+Rust. I take projects from first commit to production deployment and am available for \
+freelance and contract work.";
 
 pub const ABOUT: &str = "When I'm not shipping systems code, you'll find me behind a camera \
 or exploring somewhere new. I bring the same curiosity I have for travel and culture to \
@@ -105,21 +106,22 @@ pub const SERVICES: &[Service] = &[
 pub const PROJECTS: &[Project] = &[
     Project {
         name: "Curie (Dabney.moe Clinical)",
-        blurb: "Clean-room local-first Rust & WebAssembly clinical suite hosted on dabney.moe — \
-                patient medical portal sign-in (SMART on FHIR), portable shareable health \
-                passport, automated HIPAA records release, grounded clinical AI chat with \
-                verbatim citations, embedded Axum clinical API, and glucose & mental health \
-                analytics.",
+        blurb: "Clean-room local-first Rust, WebAssembly, and native Android (APK/F-Droid) \
+                clinical suite built on Dabney.moe — medical portal sign-in (SMART on FHIR), \
+                tamper-verified SHA-256 Portable Health Passports, automated HIPAA records \
+                release, 42 CFR Part 2 isolation, Physician Non-BAA Safe Mode, grounded AI \
+                chat with verbatim citations, 3D diabetes/CGM & guided mental health panels \
+                with default-linked tracking, and 9 languages + Semitic RTL.",
         tags: &[
             "Rust",
             "Leptos",
-            "Axum",
+            "Tauri / Android",
             "WebAssembly",
             "FHIR",
             "Agent Harness",
         ],
-        href: "https://dabney.moe/clinical",
-        demo_href: Some("/clinical/physician"),
+        href: "https://dabney.moe/demo",
+        demo_href: Some("/demo"),
         icon: Some("/favicon.png"),
     },
     Project {
@@ -172,7 +174,7 @@ pub const EXPERIENCE: &[Role] = &[
         company: "Coda Health",
         location: "Remote",
         title: "Founding Senior Software Engineer",
-        period: "October 2026 - November 2026",
+        period: "October 2026 – November 2026",
         points: &[
             "Built Coda Health's full-stack Rust clinical platform to MVP in under two months \
              before moving on to focus on my own vision: clinician and patient web apps, \
@@ -215,12 +217,29 @@ pub const EXPERIENCE: &[Role] = &[
              daemon and its mechglue interposer: a memory-safe, drop-in replacement across \
              a multi-crate workspace, with FFI to MIT krb5/GSSAPI and Kani formal \
              verification of the security-critical XDR/gssx wire codec.",
-            "Designed and built this site (dabney.moe) as a Leptos (SSR + WebAssembly) and \
-             Tauri v2 multiplatform app sharing one Rust UI crate, with a Nix-driven, \
-             multi-cloud (GCP/AWS/Azure) Terraform CI/CD pipeline producing hardened, \
-             statically-linked container images.",
             "Built custom software for clients leveraging Rust, Python, C++, and GPU \
              acceleration, and designed the core systems for the independent game Rummage.",
+        ],
+    },
+    Role {
+        company: "Dabney.moe",
+        location: "Side Project",
+        title: "Creator & Maintainer",
+        period: "2016 – Present",
+        points: &[
+            "Long-running personal engineering platform since 2016, evolved into a single \
+             Rust UI crate targeting Web (Leptos SSR + WebAssembly), Desktop, and native \
+             Android (Tauri v2), shipped via a Nix-driven multi-cloud (GCP/AWS/Azure) \
+             Terraform CI/CD pipeline producing hardened static containers.",
+            "Built Curie from November 2026: a zero-PHI local-first clinical suite \
+             with tamper-verified Portable Health Passports, standalone Diabetes/3D CGM and \
+             guided Mental Health panels with default-linked tracking, 42 CFR Part 2 \
+             isolation, Physician Non-BAA Safe Mode + Executed HIPAA BAA gating, 9 languages \
+             with Semitic RTL, native Android APK/F-Droid app (Health Connect & Keystore \
+             vault), and an interactive /demo investor showcase with cited GCP + Gemini \
+             unit-economics modeling.",
+            "Also hosts Dux, a browser-only Rust & WebAssembly population genetics and \
+             personal genomics workbench with zero server uploads.",
         ],
     },
     Role {

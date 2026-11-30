@@ -95,7 +95,7 @@ const PROBLEM_SOLUTIONS: &[ProblemSolution] = &[
         problem_title: "Portal fatigue & unexplained medical jargon",
         problem_detail: "Consumer patient portals dump raw clinical tables and acronyms onto stressed families without plain-language explanations, readable typography, or language access.",
         solution_title: "Plain-language companion built for real humans",
-        solution_detail: "Curie pairs everyday language, an Easy Reading / Large Text comfort mode, 9 compile-time localized languages (including Arabic RTL), and device-only private notes that are guaranteed excluded from every export.",
+        solution_detail: "Curie pairs everyday language, an Easy Reading / Large Text comfort mode, 9 compile-time localized languages (including Semitic RTL), and device-only private notes that are guaranteed excluded from every export.",
     },
     ProblemSolution {
         number: "03",
@@ -336,7 +336,7 @@ pub fn InvestorDemoPage() -> impl IntoView {
                             </div>
                             <div class="border-b border-white/5 pb-2.5">
                                 <dt class="font-semibold text-white">
-                                    {format!("{locale_count} Languages + Arabic RTL")}
+                                    {format!("{locale_count} Languages + Semitic RTL")}
                                 </dt>
                                 <dd class="mt-0.5 text-slate-400">
                                     "Compile-time exhaustive i18n plus Easy Reading / Large Text comfort mode."
@@ -706,7 +706,7 @@ pub fn InvestorDemoPage() -> impl IntoView {
                                 <span class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400"></span>
                                 <span>
                                     <strong class="text-white">
-                                        {format!("{locale_count} Locales + Native Arabic RTL: ")}
+                                        {format!("{locale_count} Locales + Native Semitic RTL: ")}
                                     </strong>
                                     "English, Español, Français, Português, Deutsch, 简体中文, 日本語, 한국어, and العربية."
                                 </span>
@@ -1438,7 +1438,7 @@ mod tests {
             "Android Keystore Encrypted Vault",
             "Gemini Nano",
             "Easy Reading",
-            "9 Languages + Arabic RTL",
+            "9 Languages + Semitic RTL",
             "https://concentrate.ai/hipaa-llm-api",
             "https://cloud.google.com/vertex-ai/generative-ai/pricing",
             "https://cloud.google.com/security/compliance/hipaa-compliance",
