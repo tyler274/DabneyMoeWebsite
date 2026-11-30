@@ -94,9 +94,11 @@ pub(crate) fn open_site_or_external(_path_or_url: &str) -> bool {
 const MOBILE_NAV_LINK: &str =
     "block rounded-lg px-3 py-2.5 text-slate-300 transition hover:bg-white/5 hover:text-white";
 const MOBILE_NAV_SUBLINK: &str =
-    "block rounded-lg py-2 ps-6 pe-3 text-sm text-slate-200 transition hover:bg-white/5 hover:text-white";
+    "block rounded-xl py-2 ps-5 pe-3 text-sm text-slate-200 transition hover:bg-white/[0.06] hover:text-white";
 const NAV_MENU_ITEM: &str =
-    "block px-4 py-2 text-slate-200 transition hover:bg-white/5 hover:text-white focus:bg-white/5 focus:text-white focus:outline-none";
+    "block rounded-xl border border-transparent px-3 py-2 text-slate-200 transition hover:border-white/10 hover:bg-white/[0.06] hover:text-white focus:border-white/15 focus:bg-white/[0.06] focus:text-white focus:outline-none";
+const NAV_MENU_ITEM_ACTIVE: &str =
+    "block rounded-xl border border-cyan-400/35 bg-cyan-500/10 px-3 py-2 text-white transition hover:bg-cyan-500/15 hover:text-white focus:bg-cyan-500/15 focus:text-white focus:outline-none";
 
 /// Which desktop navbar dropdown is open. One signal owns the choice, so
 /// opening one menu closes the other.
@@ -142,11 +144,25 @@ pub struct NavMenuLink {
     pub href: &'static str,
     pub label: &'static str,
     pub msg: Option<Msg>,
+    /// Concise 1-line description rendered underneath the item title.
+    pub subtitle: Option<&'static str>,
     /// Optional subtle group heading rendered above this item in dropdowns and mobile drawers.
     pub section: Option<Msg>,
+    /// Desktop column index (`0` = primary/left column, `1` = secondary/right column).
+    pub column: u8,
     /// When `true`, render a full-document `<a rel="external">` instead of a
     /// client-side Leptos router `<A>` (for standalone static WASM apps like `/dux/`).
     pub external: bool,
+}
+
+fn route_matches_nav_href(current_path: &str, href: &str) -> bool {
+    let cur = current_path.trim_end_matches('/');
+    let target = href.trim_end_matches('/');
+    if cur == target {
+        return true;
+    }
+    (target == "/clinical/diabetes" && cur == "/diabetes")
+        || (target == "/demo" && cur == "/investors")
 }
 
 /// A desktop navbar dropdown whose open state lives in the navbar's shared
@@ -161,11 +177,104 @@ pub fn NavDropdown(
     width: &'static str,
 ) -> impl IntoView {
     let locale = use_locale();
+    let location = use_location();
     let is_open = move || open.get() == menu;
     let close = move |_| open.set(OpenNavMenu::None);
     let label_text = move || match label_msg {
         Some(msg) => t(locale.get(), msg),
         None => label,
+    };
+    let has_two_columns = links.iter().any(|link| link.column > 0);
+    let is_group_active = move || {
+        let path = location.pathname.get();
+        links
+            .iter()
+            .any(|link| route_matches_nav_href(&path, link.href))
+    };
+
+    let render_column = move |col: u8| {
+        links
+            .iter()
+            .filter(move |link| link.column == col)
+            .enumerate()
+            .map(move |(idx, link)| {
+                let section_header = link.section.map(|sec_msg| {
+                    let cls = if idx == 0 {
+                        "px-3 pt-1 pb-1.5 text-[10px] font-semibold uppercase tracking-widest text-slate-400"
+                    } else {
+                        "mt-2.5 border-t border-white/10 px-3 pt-3 pb-1.5 text-[10px] font-semibold uppercase tracking-widest text-slate-400"
+                    };
+                    view! {
+                        <p role="presentation" class=cls>
+                            {move || t(locale.get(), sec_msg)}
+                        </p>
+                    }
+                });
+                let text = move || match link.msg {
+                    Some(msg) => t(locale.get(), msg),
+                    None => link.label,
+                };
+                let subtitle = link.subtitle;
+                let href = link.href;
+                let item_cls = move || {
+                    if route_matches_nav_href(&location.pathname.get(), href) {
+                        NAV_MENU_ITEM_ACTIVE
+                    } else {
+                        NAV_MENU_ITEM
+                    }
+                };
+                let inner = move || {
+                    let active = route_matches_nav_href(&location.pathname.get(), href);
+                    view! {
+                        <span class="flex items-center justify-between gap-2 text-sm font-medium leading-tight">
+                            <span>{text()}</span>
+                            {active.then(|| view! {
+                                <span
+                                    aria-hidden="true"
+                                    class="h-1.5 w-1.5 shrink-0 rounded-full bg-cyan-400"
+                                />
+                            })}
+                        </span>
+                        {subtitle.map(|sub| view! {
+                            <span class="mt-0.5 block text-[11px] font-normal leading-snug text-slate-400">
+                                {sub}
+                            </span>
+                        })}
+                    }
+                };
+                let item_view = if link.external {
+                    view! {
+                        <a
+                            href=href
+                            rel="external"
+                            class=item_cls
+                            role="menuitem"
+                            on:click=move |_ev| {
+                                #[cfg(any(feature = "csr", feature = "hydrate"))]
+                                if open_site_or_external(href) {
+                                    _ev.prevent_default();
+                                }
+                                open.set(OpenNavMenu::None);
+                            }
+                        >
+                            {inner}
+                        </a>
+                    }
+                    .into_any()
+                } else {
+                    view! {
+                        <A href=href attr:class=item_cls attr:role="menuitem" on:click=close>
+                            {inner}
+                        </A>
+                    }
+                    .into_any()
+                };
+                view! {
+                    {section_header}
+                    {item_view}
+                }
+            })
+            .collect_view()
     };
 
     view! {
@@ -173,7 +282,11 @@ pub fn NavDropdown(
             <button
                 id=menu.trigger_dom_id()
                 type="button"
-                class="flex items-center gap-1 transition hover:text-white"
+                class=move || if is_open() || is_group_active() {
+                    "flex items-center gap-1 font-medium text-white transition hover:text-white"
+                } else {
+                    "flex items-center gap-1 transition hover:text-white"
+                }
                 aria-expanded=move || is_open().to_string()
                 aria-haspopup="menu"
                 aria-controls=menu.dom_id()
@@ -188,65 +301,24 @@ pub fn NavDropdown(
                 <div
                     id=menu.dom_id()
                     class=format!(
-                        "absolute end-0 z-50 mt-2 {width} rounded-xl border border-white/10 bg-slate-900 py-2 text-start shadow-xl",
+                        "absolute end-0 z-50 mt-2.5 {width} rounded-2xl border border-white/15 bg-slate-950/95 p-2.5 text-start shadow-2xl shadow-black/70 backdrop-blur-xl",
                     )
                     role="menu"
                     aria-label=label_text
                 >
-                    {links
-                        .iter()
-                        .enumerate()
-                        .map(|(idx, link)| {
-                            let section_header = link.section.map(|sec_msg| {
-                                let cls = if idx == 0 {
-                                    "px-4 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-widest text-slate-400"
-                                } else {
-                                    "mt-1.5 border-t border-white/10 px-4 pt-2.5 pb-1 text-[10px] font-semibold uppercase tracking-widest text-slate-400"
-                                };
-                                view! {
-                                    <p role="presentation" class=cls>
-                                        {move || t(locale.get(), sec_msg)}
-                                    </p>
-                                }
-                            });
-                            let text = move || match link.msg {
-                                Some(msg) => t(locale.get(), msg),
-                                None => link.label,
-                            };
-                            let href = link.href;
-                            let item_view = if link.external {
-                                view! {
-                                    <a
-                                        href=href
-                                        rel="external"
-                                        class=NAV_MENU_ITEM
-                                        role="menuitem"
-                                        on:click=move |_ev| {
-                                            #[cfg(any(feature = "csr", feature = "hydrate"))]
-                                            if open_site_or_external(href) {
-                                                _ev.prevent_default();
-                                            }
-                                            open.set(OpenNavMenu::None);
-                                        }
-                                    >
-                                        {text}
-                                    </a>
-                                }
-                                .into_any()
-                            } else {
-                                view! {
-                                    <A href=href attr:class=NAV_MENU_ITEM attr:role="menuitem" on:click=close>
-                                        {text}
-                                    </A>
-                                }
-                                .into_any()
-                            };
-                            view! {
-                                {section_header}
-                                {item_view}
-                            }
-                        })
-                        .collect_view()}
+                    {if has_two_columns {
+                        view! {
+                            <div class="grid gap-3 sm:grid-cols-2">
+                                <div class="space-y-0.5">{render_column(0)}</div>
+                                <div class="space-y-0.5 sm:border-s sm:border-white/10 sm:ps-3">
+                                    {render_column(1)}
+                                </div>
+                            </div>
+                        }
+                        .into_any()
+                    } else {
+                        view! { <div class="space-y-0.5">{render_column(0)}</div> }.into_any()
+                    }}
                 </div>
             </Show>
         </div>
@@ -276,9 +348,9 @@ fn MobileNavGroup(
             .map(|(idx, link)| {
                 let section_header = link.section.map(|sec_msg| {
                     let cls = if idx == 0 {
-                        "ps-6 pe-3 pt-1.5 pb-1 text-[10px] font-semibold uppercase tracking-widest text-slate-500"
+                        "ps-5 pe-3 pt-1.5 pb-1 text-[10px] font-semibold uppercase tracking-widest text-slate-400"
                     } else {
-                        "mx-3 mt-2 border-t border-white/10 ps-3 pe-0 pt-2.5 pb-1 text-[10px] font-semibold uppercase tracking-widest text-slate-500"
+                        "mx-3 mt-2 border-t border-white/10 ps-2 pe-0 pt-2.5 pb-1 text-[10px] font-semibold uppercase tracking-widest text-slate-400"
                     };
                     view! {
                         <p class=cls>
@@ -290,7 +362,16 @@ fn MobileNavGroup(
                     Some(msg) => t(locale.get(), msg),
                     None => link.label,
                 };
+                let subtitle = link.subtitle;
                 let href = link.href;
+                let inner = move || view! {
+                    <span class="block font-medium leading-tight">{text()}</span>
+                    {subtitle.map(|sub| view! {
+                        <span class="mt-0.5 block text-[11px] font-normal leading-snug text-slate-400">
+                            {sub}
+                        </span>
+                    })}
+                };
                 let item_view = if link.external {
                     view! {
                         <a
@@ -305,14 +386,14 @@ fn MobileNavGroup(
                                 mobile_open.set(false);
                             }
                         >
-                            {text}
+                            {inner}
                         </a>
                     }
                     .into_any()
                 } else {
                     view! {
                         <A href=href attr:class=MOBILE_NAV_SUBLINK on:click=move |_| mobile_open.set(false)>
-                            {text}
+                            {inner}
                         </A>
                     }
                     .into_any()
@@ -1490,10 +1571,14 @@ mod nav_render_tests {
         });
         drop(owner);
 
-        // No disparate emerald accent text color on any Tools menu link.
+        // No disparate emerald accent text color on any Tools menu link, and modern midnight glass surface.
         assert!(
             !desktop_html.contains("text-emerald-"),
             "desktop Tools dropdown must not use disparate emerald accent classes"
+        );
+        assert!(
+            desktop_html.contains("bg-slate-950/95") && desktop_html.contains("sm:grid-cols-2"),
+            "desktop Tools dropdown must use modern midnight glass 2-column split"
         );
         assert!(
             desktop_html.contains(r#"href="/demo""#),
@@ -1504,8 +1589,12 @@ mod nav_render_tests {
             "desktop Tools dropdown must use plain-English Android label"
         );
         assert!(
-            desktop_html.contains("Clinical &amp; Health")
-                || desktop_html.contains("Clinical & Health")
+            desktop_html.contains("Patient &amp; Personal Health")
+                || desktop_html.contains("Patient & Personal Health")
+        );
+        assert!(
+            desktop_html.contains("Clinicians &amp; Platform")
+                || desktop_html.contains("Clinicians & Platform")
         );
         assert!(
             desktop_html.contains("Utilities &amp; Research")
@@ -1520,7 +1609,7 @@ mod nav_render_tests {
             let open_tag = anchor.split('>').next().unwrap();
             assert!(
                 open_tag.contains("text-slate-200")
-                    && open_tag.contains("hover:bg-white/5")
+                    && open_tag.contains("hover:bg-white/[0.06]")
                     && open_tag.contains("hover:text-white"),
                 "desktop item {} missing uniform styling: {open_tag}",
                 link.href
@@ -1557,7 +1646,7 @@ mod nav_render_tests {
             let open_tag = anchor.split('>').next().unwrap();
             assert!(
                 open_tag.contains("text-slate-200")
-                    && open_tag.contains("hover:bg-white/5")
+                    && open_tag.contains("hover:bg-white/[0.06]")
                     && open_tag.contains("hover:text-white"),
                 "mobile item {} missing uniform styling: {open_tag}",
                 link.href

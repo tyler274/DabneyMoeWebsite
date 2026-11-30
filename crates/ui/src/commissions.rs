@@ -15,21 +15,27 @@ pub const COMMISSIONS_LINKS: &[NavMenuLink] = &[
         href: "/commissions/lapidary",
         label: "Lapidary",
         msg: None,
+        subtitle: Some("Custom faceted gemstones & cabochons"),
         section: None,
+        column: 0,
         external: false,
     },
     NavMenuLink {
         href: "/commissions/artwork",
         label: "Artwork",
         msg: None,
+        subtitle: Some("Commissioned illustration gallery"),
         section: None,
+        column: 0,
         external: false,
     },
     NavMenuLink {
         href: "/commissions/songs",
         label: "Songs",
         msg: None,
+        subtitle: Some("Original music commissions"),
         section: None,
+        column: 0,
         external: false,
     },
 ];
@@ -43,7 +49,7 @@ pub fn CommissionsMenu(open: RwSignal<OpenNavMenu>) -> impl IntoView {
             menu=OpenNavMenu::Commissions
             open=open
             links=COMMISSIONS_LINKS
-            width="min-w-44"
+            width="min-w-60"
         />
     }
 }

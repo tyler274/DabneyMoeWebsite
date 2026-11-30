@@ -35,86 +35,113 @@ fn fmt_usd(amount: f64) -> String {
     format!("{sign}${dollars_str}.{cents:02}")
 }
 
-/// Tool pages, shared by the desktop dropdown and the mobile menu.
+/// Tool pages, shared by the desktop 2-column dropdown and the mobile menu.
 ///
-/// Every item uses uniform cohesive typography with subtle group labels separating
-/// clinical/health workspaces from general utilities & research tools.
+/// Reflects the modern 3-part product split with uniform cohesive styling:
+/// - Column 0: Patient & Personal Health (Curie Mobile, Diabetes Panel, Mental Health, Recovery, Android)
+/// - Column 1: Clinicians & Platform (Curie Clinic Physician, Clinical Workspace, Product Demo)
+///   and Utilities & Research (Dux Ancestry, Investment Calculator, Code Ownership)
 pub const TOOLS_LINKS: &[NavMenuLink] = &[
-    NavMenuLink {
-        href: "/demo",
-        label: "Product Demo & Investors",
-        msg: Some(Msg::ToolProductDemo),
-        section: Some(Msg::ToolGroupClinical),
-        external: false,
-    },
-    NavMenuLink {
-        href: "/clinical",
-        label: "Clinical Workspace",
-        msg: Some(Msg::ToolClinicalSuite),
-        section: None,
-        external: false,
-    },
+    // Column 0 — Patient & Personal Health
     NavMenuLink {
         href: "/clinical/patient",
-        label: "Patient Experience Demo",
-        msg: Some(Msg::ToolPatientDemo),
-        section: None,
-        external: false,
-    },
-    NavMenuLink {
-        href: "/clinical/physician",
-        label: "Physician Workspace Demo",
-        msg: Some(Msg::ToolPhysicianDemo),
-        section: None,
+        label: "Curie Mobile (Patient)",
+        msg: Some(Msg::SuitePatient),
+        subtitle: Some("Health Passport, portals, tasks & AI assistant"),
+        section: Some(Msg::ToolGroupPatient),
+        column: 0,
         external: false,
     },
     NavMenuLink {
         href: "/clinical/diabetes",
-        label: "Diabetes Panel & CGM",
+        label: "Diabetes Panel",
         msg: Some(Msg::SuiteDiabetes),
+        subtitle: Some("Blood sugar sensor (CGM), 3D surface & HbA1c"),
         section: None,
+        column: 0,
         external: false,
     },
     NavMenuLink {
         href: "/mental-health",
-        label: "Mental Health & Self-Diagnostics",
+        label: "Mental Health",
         msg: Some(Msg::SuiteMentalHealth),
+        subtitle: Some("Self-checks, cool-down plan & clinician brief"),
         section: None,
+        column: 0,
         external: false,
     },
     NavMenuLink {
         href: "/tools/recovery",
-        label: "Recovery & Mental Health Finder",
+        label: "Recovery Care Finder",
         msg: Some(Msg::ToolRecoveryFinder),
+        subtitle: Some("Local SAMHSA treatment & support search"),
         section: None,
+        column: 0,
         external: false,
     },
     NavMenuLink {
         href: "/android",
         label: "Android App (Free Download)",
         msg: Some(Msg::ToolAndroidApp),
+        subtitle: Some("On-device APK & offline health companion"),
         section: None,
+        column: 0,
         external: false,
     },
+    // Column 1 — Clinicians & Platform
+    NavMenuLink {
+        href: "/clinical/physician",
+        label: "Curie Clinic (Physician)",
+        msg: Some(Msg::SuitePhysician),
+        subtitle: Some("Patient panel, shift sign-out & Panel AI"),
+        section: Some(Msg::ToolGroupClinician),
+        column: 1,
+        external: false,
+    },
+    NavMenuLink {
+        href: "/clinical",
+        label: "Clinical Workspace",
+        msg: Some(Msg::ToolClinicalSuite),
+        subtitle: Some("Suite overview & zero-PHI architecture"),
+        section: None,
+        column: 1,
+        external: false,
+    },
+    NavMenuLink {
+        href: "/demo",
+        label: "Product Demo & Investors",
+        msg: Some(Msg::ToolProductDemo),
+        subtitle: Some("Guided walkthrough across every track"),
+        section: None,
+        column: 1,
+        external: false,
+    },
+    // Column 1 — Utilities & Research
     NavMenuLink {
         href: "/dux/",
         label: "Dux Ancestry & Genetics",
         msg: Some(Msg::ToolDuxAncestry),
+        subtitle: Some("Browser-local DNA & ancestry explorer"),
         section: Some(Msg::ToolGroupOther),
+        column: 1,
         external: true,
     },
     NavMenuLink {
         href: "/tools/investment-account",
         label: "Investment Account Calculator",
         msg: Some(Msg::ToolPortfolio),
+        subtitle: Some("Portfolio buy, sell & rebalance math"),
         section: None,
+        column: 1,
         external: false,
     },
     NavMenuLink {
         href: "/ownership",
         label: "Code Ownership Report",
         msg: Some(Msg::ToolOwnership),
+        subtitle: Some("Repository attribution & provenance"),
         section: None,
+        column: 1,
         external: false,
     },
 ];
@@ -128,7 +155,7 @@ pub fn ToolsMenu(open: RwSignal<OpenNavMenu>) -> impl IntoView {
             menu=OpenNavMenu::Tools
             open=open
             links=TOOLS_LINKS
-            width="min-w-64"
+            width="w-[min(92vw,37rem)]"
         />
     }
 }
