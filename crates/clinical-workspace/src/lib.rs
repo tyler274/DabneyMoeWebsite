@@ -7,6 +7,7 @@
 use serde::{Deserialize, Serialize};
 
 pub mod ccda;
+pub mod economics;
 pub mod ehr_portal;
 pub mod harness;
 pub mod hl7v2;
@@ -17,6 +18,13 @@ pub mod roi;
 pub mod tasks;
 
 pub use ccda::{ingest_ccda_xml, sandbox_ccda_xml_for_patient};
+pub use economics::{
+    calculate_monthly_economics, compute_per_seat_economics, monthly_llm_token_cost_usd,
+    BaaGatewayTopology, CostCitation, EconomicsScenario, FixedPlatformOverhead, GcpUnitRates,
+    GeminiModelPricing, GeminiRoutingProfile, MonthlyEconomicsReport, PerSeatUnitEconomics,
+    SubscriberUsageProfile, COST_CITATIONS, DEFAULT_PATIENT_PROFILE, DEFAULT_PHYSICIAN_PROFILE,
+    GCP_US_CENTRAL1_RATES, PRICING_SNAPSHOT_DATE,
+};
 pub use ehr_portal::{
     base64_encode_standard, base64url_decode_strict, build_shlink_manifest_request_body,
     build_shlink_uri, build_smart_authorize_url, data_download_uri, default_allergies_for_patient,
