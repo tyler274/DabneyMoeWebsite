@@ -526,6 +526,7 @@ pub fn RecoverySearchSection(
 
     // Query filter signals
     let search_text = RwSignal::new(String::new());
+    let search_mode = RwSignal::new(SearchMode::Hybrid);
     let selected_care = RwSignal::new(Vec::<CareType>::new());
     let selected_settings = RwSignal::new(Vec::<Setting>::new());
     let selected_payments = RwSignal::new(Vec::<Payment>::new());
@@ -642,6 +643,12 @@ pub fn RecoverySearchSection(
         loaded_shards.with(|map| map.get(&code).cloned())
     });
 
+    let search_index = Memo::new(move |_| {
+        active_catalog
+            .get()
+            .map(|cat| StateSearchIndex::build(&cat))
+    });
+
     let active_cache_badge = Memo::new(move |_| {
         let code = selected_state.get();
         cache_badges.with(|map| map.get(&code).copied())
@@ -755,8 +762,10 @@ pub fn RecoverySearchSection(
 
     let search_results = Memo::new(move |_| {
         let cat = active_catalog.get()?;
+        let idx = search_index.get()?;
         let q = RecoveryQuery {
             text: search_text.get(),
+            search_mode: search_mode.get(),
             care: selected_care.get(),
             settings: selected_settings.get(),
             payments: selected_payments.get(),
@@ -786,7 +795,7 @@ pub fn RecoverySearchSection(
             sort: sort_mode.get(),
             page: page.get(),
         };
-        Some(search_catalog(&cat, &q))
+        Some(search_catalog_indexed(&cat, &idx, &q))
     });
 
     let clear_all_filters = move |_| {
@@ -827,7 +836,12 @@ pub fn RecoverySearchSection(
         if raw.trim().is_empty() {
             origin.set(None);
             coords_error.set(None);
-            sort_mode.set(RecoverySort::Name);
+            let fallback_sort = if search_text.get_untracked().trim().is_empty() {
+                RecoverySort::Name
+            } else {
+                RecoverySort::Relevance
+            };
+            sort_mode.set(fallback_sort);
             page.set(0);
             return;
         }
@@ -1025,7 +1039,7 @@ pub fn RecoverySearchSection(
                         for="recovery-keyword-input"
                         class="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-300"
                     >
-                        "Facility Name, City, ZIP, Amenity, or License"
+                        "Search Name, City, ZIP, Policy, or Natural Language"
                     </label>
                     <input
                         id="recovery-keyword-input"
@@ -1033,11 +1047,55 @@ pub fn RecoverySearchSection(
                         placeholder=move || t(locale.get(), Msg::RecoverySearchPlaceholder)
                         prop:value=move || search_text.get()
                         on:input=move |ev| {
-                            search_text.set(event_target_value(&ev));
+                            let next = event_target_value(&ev);
+                            let has_text = !next.trim().is_empty();
+                            search_text.set(next);
+                            if has_text && sort_mode.get_untracked() == RecoverySort::Name {
+                                sort_mode.set(RecoverySort::Relevance);
+                            } else if !has_text
+                                && sort_mode.get_untracked() == RecoverySort::Relevance
+                            {
+                                sort_mode.set(RecoverySort::Name);
+                            }
                             page.set(0);
                         }
                         class="min-h-[42px] w-full rounded-xl border border-white/15 bg-slate-950 px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none"
                     />
+                    <div
+                        class="mt-1.5 flex flex-wrap items-center gap-1.5"
+                        role="group"
+                        aria-label="Search engine mode"
+                    >
+                        <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                            "Search mode:"
+                        </span>
+                        {SearchMode::ALL
+                            .iter()
+                            .copied()
+                            .map(|mode| {
+                                let is_on = move || search_mode.get() == mode;
+                                view! {
+                                    <button
+                                        type="button"
+                                        aria-pressed=move || is_on().to_string()
+                                        on:click=move |_| {
+                                            search_mode.set(mode);
+                                            page.set(0);
+                                        }
+                                        class=move || {
+                                            if is_on() {
+                                                "rounded-full border border-emerald-400/55 bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-100 transition"
+                                            } else {
+                                                "rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-0.5 text-[11px] text-slate-300 transition hover:border-white/25 hover:text-white"
+                                            }
+                                        }
+                                    >
+                                        {mode.label()}
+                                    </button>
+                                }
+                            })
+                            .collect_view()}
+                    </div>
                 </div>
 
                 <div class="md:col-span-3">
@@ -1142,7 +1200,13 @@ pub fn RecoverySearchSection(
                                 origin.set(None);
                                 coords_input.set(String::new());
                                 coords_error.set(None);
-                                sort_mode.set(RecoverySort::Name);
+                                let fallback_sort = if search_text.get_untracked().trim().is_empty()
+                                {
+                                    RecoverySort::Name
+                                } else {
+                                    RecoverySort::Relevance
+                                };
+                                sort_mode.set(fallback_sort);
                                 page.set(0);
                             }
                             class="min-h-[36px] rounded-lg border border-white/10 px-2.5 py-1 text-xs text-slate-400 transition hover:text-white"
@@ -2405,7 +2469,27 @@ pub fn RecoverySearchSection(
                                     String::new()
                                 }}
                             </p>
-                            <div class="flex items-center gap-1.5">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <button
+                                    type="button"
+                                    disabled=move || search_text.get().trim().is_empty()
+                                    aria-pressed=move || (sort_mode.get() == RecoverySort::Relevance).to_string()
+                                    on:click=move |_| {
+                                        sort_mode.set(RecoverySort::Relevance);
+                                        page.set(0);
+                                    }
+                                    class=move || {
+                                        if sort_mode.get() == RecoverySort::Relevance
+                                            && !search_text.get().trim().is_empty()
+                                        {
+                                            "rounded-full border border-violet-400/55 bg-violet-500/20 px-3 py-1 font-semibold text-violet-100"
+                                        } else {
+                                            "rounded-full border border-white/10 px-3 py-1 text-slate-400 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                                        }
+                                    }
+                                >
+                                    "Best match"
+                                </button>
                                 <button
                                     type="button"
                                     aria-pressed=move || (sort_mode.get() == RecoverySort::Name).to_string()
@@ -2614,6 +2698,7 @@ fn render_facility_card(
     let locale = use_locale();
     let f = hit.facility;
     let dist = hit.distance_km.map(format_distance);
+    let match_reasons = hit.match_reasons;
     let addr_line = f.address.display_line();
     let tel = f.tel_href();
     let phone_display = f.phone.clone();
@@ -2703,6 +2788,29 @@ fn render_facility_card(
                         })}
                     </div>
                 </div>
+
+                // Search match reasons (when a free-text/semantic query is active)
+                {(!match_reasons.is_empty()).then(|| {
+                    view! {
+                        <div class="flex flex-wrap gap-1.5" aria-label="Search match reasons">
+                            {match_reasons
+                                .into_iter()
+                                .map(|reason| {
+                                    let cls = if reason.starts_with("Semantic:")
+                                        || reason.starts_with("Vector")
+                                    {
+                                        "rounded-full border border-violet-400/35 bg-violet-500/15 px-2 py-0.5 text-[10px] font-medium text-violet-200"
+                                    } else if reason.starts_with("Close match:") {
+                                        "rounded-full border border-amber-400/35 bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-200"
+                                    } else {
+                                        "rounded-full border border-cyan-400/35 bg-cyan-500/15 px-2 py-0.5 text-[10px] font-medium text-cyan-200"
+                                    };
+                                    view! { <span class=cls>{reason}</span> }
+                                })
+                                .collect_view()}
+                        </div>
+                    }
+                })}
 
                 // Care type & setting badges
                 <div class="flex flex-wrap gap-1.5">
@@ -3443,6 +3551,87 @@ mod tests {
     }
 
     #[test]
+    fn real_colorado_shard_supports_hybrid_typo_and_semantic_vector_search() {
+        let raw = include_str!("../../../public/recovery/CO.json");
+        let catalog: StateCatalog = serde_json::from_str(raw).expect("CO.json parses cleanly");
+        let index = StateSearchIndex::build(&catalog);
+        assert_eq!(index.facility_count(), catalog.facilities.len());
+
+        // 1. Exact full-text BM25
+        let denver = search_catalog_indexed(
+            &catalog,
+            &index,
+            &RecoveryQuery {
+                text: "Denver".to_string(),
+                search_mode: SearchMode::FullText,
+                sort: RecoverySort::Relevance,
+                ..RecoveryQuery::default()
+            },
+        );
+        assert!(denver.total > 0);
+        assert!(denver.hits[0].relevance_score.is_some());
+
+        // 2. 1-edit Damerau-Levenshtein typo tolerance on city & license
+        let typo_denver = search_catalog_indexed(
+            &catalog,
+            &index,
+            &RecoveryQuery {
+                text: "denvr".to_string(),
+                search_mode: SearchMode::FullText,
+                sort: RecoverySort::Relevance,
+                ..RecoveryQuery::default()
+            },
+        );
+        assert!(typo_denver.total > 0);
+        assert!(typo_denver.hits[0]
+            .match_reasons
+            .iter()
+            .any(|r| r.starts_with("Close match:")));
+
+        let typo_psych = search_catalog_indexed(
+            &catalog,
+            &index,
+            &RecoveryQuery {
+                text: "pyschiatrist".to_string(),
+                search_mode: SearchMode::FullText,
+                sort: RecoverySort::Relevance,
+                ..RecoveryQuery::default()
+            },
+        );
+        assert!(typo_psych.total > 0);
+
+        // 3. Natural-language semantic vector search
+        let semantic = search_catalog_indexed(
+            &catalog,
+            &index,
+            &RecoveryQuery {
+                text: "can I keep my laptop for remote work and bring my dog".to_string(),
+                search_mode: SearchMode::Semantic,
+                sort: RecoverySort::Relevance,
+                ..RecoveryQuery::default()
+            },
+        );
+        assert!(semantic.total > 0);
+        assert!(semantic.hits[0]
+            .match_reasons
+            .iter()
+            .any(|r| r.starts_with("Semantic:")));
+
+        // 4. Gibberish zero-hit guard
+        let gibberish = search_catalog_indexed(
+            &catalog,
+            &index,
+            &RecoveryQuery {
+                text: "zxqvbnm plmokn".to_string(),
+                search_mode: SearchMode::Hybrid,
+                sort: RecoverySort::Relevance,
+                ..RecoveryQuery::default()
+            },
+        );
+        assert_eq!(gibberish.total, 0);
+    }
+
+    #[test]
     fn recovery_search_renders_cleanly_on_ssr() {
         let html = view! { <RecoverySearchSection /> }.to_html();
         assert!(html.contains("Find Mental Health &amp; Recovery Care Near You"));
@@ -3451,5 +3640,8 @@ mod tests {
         assert!(html.contains("Amenities, Food, Devices &amp; Policies"));
         assert!(html.contains("Staff Licenses"));
         assert!(html.contains("100% On-Device Search"));
+        assert!(html.contains("Hybrid (Text + Vector)"));
+        assert!(html.contains("Full-Text"));
+        assert!(html.contains("Vector"));
     }
 }
