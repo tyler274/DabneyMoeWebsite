@@ -1,6 +1,7 @@
-//! Pure, deterministic filtering, distance sorting, facet discovery, and pagination
-//! over a [`StateCatalog`].
+//! Pure, deterministic filtering, hybrid full-text + vector relevance ranking, distance sorting,
+//! facet discovery, and pagination over a [`StateCatalog`].
 
+use crate::hybrid_search::{SearchMode, StateSearchIndex};
 use crate::schema::{
     Accreditation, AdmissionPolicy, Amenity, CareType, Coordinates, DietaryOption,
     ElectronicsPolicy, Facility, FoodSituation, MatPolicy, OffsitePassPolicy, OutsideItemsPolicy,
@@ -20,6 +21,7 @@ pub const DEFAULT_RADIUS_KM: u16 = 80; // ~50 miles
 pub enum RecoverySort {
     #[default]
     Name,
+    Relevance,
     Distance,
     HighestRated,
 }
@@ -37,6 +39,7 @@ pub enum StaffMatchMode {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RecoveryQuery {
     pub text: String,
+    pub search_mode: SearchMode,
     pub care: Vec<CareType>,
     pub settings: Vec<Setting>,
     pub payments: Vec<Payment>,
@@ -92,6 +95,8 @@ pub struct RecoveryQuery {
 pub struct RecoveryHit {
     pub facility: Facility,
     pub distance_km: Option<f64>,
+    pub relevance_score: Option<f32>,
+    pub match_reasons: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -252,151 +257,138 @@ pub fn format_distance(km: f64) -> String {
     }
 }
 
-/// Pure, deterministic filter + optional Haversine distance + sort + pagination over one state.
-pub fn search_catalog(catalog: &StateCatalog, query: &RecoveryQuery) -> RecoveryResults {
-    let words: Vec<String> = query
-        .text
-        .split_whitespace()
-        .map(str::to_lowercase)
-        .collect();
+/// Pure, deterministic filter + hybrid full-text/vector ranking + optional Haversine distance +
+/// sort + pagination over one state using a precomputed [`StateSearchIndex`].
+pub fn search_catalog_indexed(
+    catalog: &StateCatalog,
+    index: &StateSearchIndex,
+    query: &RecoveryQuery,
+) -> RecoveryResults {
     let radius = f64::from(query.radius_km.clamp(MIN_RADIUS_KM, MAX_RADIUS_KM));
+    let n = catalog.facilities.len();
+    let mut allowed_mask = vec![false; n];
+    let mut distances = vec![None; n];
 
-    let mut matched: Vec<(&Facility, Option<f64>)> = catalog
-        .facilities
-        .iter()
-        .filter(|f| !query.only_enriched || f.is_enriched())
-        .filter(|f| !query.only_state_licensed || !f.state_licenses.is_empty())
-        .filter(|f| !query.only_with_reviews || f.reviews.as_ref().is_some_and(|r| !r.is_empty()))
-        .filter(|f| matches_words(f, &words))
-        .filter(|f| query.care.is_empty() || query.care.iter().any(|c| f.care.contains(c)))
-        .filter(|f| {
-            query.settings.is_empty() || query.settings.iter().any(|s| f.settings.contains(s))
-        })
-        .filter(|f| {
-            query.payments.is_empty() || query.payments.iter().any(|p| f.payments.contains(p))
-        })
-        .filter(|f| {
-            query
-                .amenities
-                .iter()
-                .all(|a| f.lifestyle.amenities.contains(a))
-        })
-        .filter(|f| {
-            query.food.is_empty()
-                || f.lifestyle
-                    .food
-                    .is_some_and(|food| query.food.contains(&food))
-        })
-        .filter(|f| {
-            query
-                .dietary
-                .iter()
-                .all(|d| f.lifestyle.dietary.contains(d))
-        })
-        .filter(|f| {
-            query.electronics.is_empty()
-                || f.lifestyle
-                    .electronics
-                    .is_some_and(|pol| query.electronics.contains(&pol))
-        })
-        .filter(|f| {
-            query.smoking.is_empty()
-                || f.lifestyle
-                    .smoking
-                    .is_some_and(|pol| query.smoking.contains(&pol))
-        })
-        .filter(|f| {
-            query.vaping.is_empty()
-                || f.lifestyle
-                    .vaping
-                    .is_some_and(|pol| query.vaping.contains(&pol))
-        })
-        .filter(|f| {
-            query.visitation.is_empty()
-                || f.lifestyle
-                    .visitation
-                    .is_some_and(|pol| query.visitation.contains(&pol))
-        })
-        .filter(|f| {
-            query.offsite_passes.is_empty()
-                || f.lifestyle
-                    .offsite_passes
-                    .is_some_and(|pol| query.offsite_passes.contains(&pol))
-        })
-        .filter(|f| {
-            query.mat_policy.is_empty()
-                || f.lifestyle
-                    .mat_policy
-                    .is_some_and(|pol| query.mat_policy.contains(&pol))
-        })
-        .filter(|f| {
-            query.pet_policy.is_empty()
-                || f.lifestyle
-                    .pet_policy
-                    .is_some_and(|pol| query.pet_policy.contains(&pol))
-        })
-        .filter(|f| {
-            query.admission_policy.is_empty()
-                || f.lifestyle
-                    .admission_policy
-                    .is_some_and(|pol| query.admission_policy.contains(&pol))
-        })
-        .filter(|f| {
-            query.outside_items.is_empty()
-                || f.lifestyle
-                    .outside_items
-                    .is_some_and(|pol| query.outside_items.contains(&pol))
-        })
-        .filter(|f| {
-            query
-                .accreditations
-                .iter()
-                .all(|a| f.lifestyle.accreditations.contains(a))
-        })
-        .filter(|f| matches_staff_licenses(f, &query.staff_licenses, query.staff_match_mode))
-        .filter(|f| {
-            !query.only_dedicated_physician
-                || f.staffing_profile
-                    .as_ref()
-                    .is_some_and(|p| p.dedicated_physicians > 0)
-        })
-        .filter(|f| {
-            !query.only_shared_network
-                || f.staffing_profile.as_ref().is_some_and(|p| {
-                    !p.network_provider_ids.is_empty() || p.shared_with_facilities > 0
-                })
-        })
-        .filter(|f| match query.provider_id.as_deref() {
-            None => true,
-            Some(pid) => f
-                .staffing_profile
-                .as_ref()
-                .is_some_and(|p| p.network_provider_ids.iter().any(|id| id == pid)),
-        })
-        .filter_map(|facility| match query.origin {
-            None => Some((facility, None)),
-            Some(origin) => {
-                let d = facility.location?.distance_km(origin);
-                (d <= radius).then_some((facility, Some(d)))
+    for (idx, facility) in catalog.facilities.iter().enumerate() {
+        if !matches_structured_filters(facility, query) {
+            continue;
+        }
+        match query.origin {
+            None => {
+                allowed_mask[idx] = true;
             }
-        })
-        .collect();
+            Some(origin) => {
+                if let Some(loc) = facility.location {
+                    let d = loc.distance_km(origin);
+                    if d <= radius {
+                        allowed_mask[idx] = true;
+                        distances[idx] = Some(d);
+                    }
+                }
+            }
+        }
+    }
 
-    let by_name = |a: &(&Facility, Option<f64>), b: &(&Facility, Option<f64>)| {
-        a.0.name
+    struct MatchedRow<'a> {
+        facility: &'a Facility,
+        distance_km: Option<f64>,
+        relevance_score: Option<f32>,
+        match_reasons: Vec<String>,
+    }
+
+    let trimmed_text = query.text.trim();
+    let mut matched: Vec<MatchedRow<'_>> = if trimmed_text.is_empty() {
+        catalog
+            .facilities
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, facility)| {
+                allowed_mask[idx].then_some(MatchedRow {
+                    facility,
+                    distance_km: distances[idx],
+                    relevance_score: None,
+                    match_reasons: Vec::new(),
+                })
+            })
+            .collect()
+    } else {
+        let fallback_index;
+        let active_index = if index.facility_count() == n {
+            index
+        } else {
+            fallback_index = StateSearchIndex::build(catalog);
+            &fallback_index
+        };
+        active_index
+            .score_filtered(trimmed_text, query.search_mode, &allowed_mask)
+            .into_iter()
+            .map(|scored| MatchedRow {
+                facility: &catalog.facilities[scored.doc_idx],
+                distance_km: distances[scored.doc_idx],
+                relevance_score: Some(scored.score),
+                match_reasons: scored.match_reasons,
+            })
+            .collect()
+    };
+
+    let by_name = |a: &MatchedRow<'_>, b: &MatchedRow<'_>| {
+        a.facility
+            .name
             .to_lowercase()
-            .cmp(&b.0.name.to_lowercase())
+            .cmp(&b.facility.name.to_lowercase())
             .then_with(|| {
-                a.0.site_name
+                a.facility
+                    .site_name
                     .as_deref()
                     .map(str::to_lowercase)
-                    .cmp(&b.0.site_name.as_deref().map(str::to_lowercase))
+                    .cmp(&b.facility.site_name.as_deref().map(str::to_lowercase))
             })
     };
 
+    let by_rating_then_name = |a: &MatchedRow<'_>, b: &MatchedRow<'_>| {
+        let ra = a
+            .facility
+            .reviews
+            .as_ref()
+            .and_then(|r| r.effective_rating());
+        let rb = b
+            .facility
+            .reviews
+            .as_ref()
+            .and_then(|r| r.effective_rating());
+        match (ra, rb) {
+            (Some(x), Some(y)) => y.total_cmp(&x).then_with(|| {
+                let ca = a
+                    .facility
+                    .reviews
+                    .as_ref()
+                    .and_then(|r| r.review_count.or(r.cms_survey_count))
+                    .unwrap_or(0);
+                let cb = b
+                    .facility
+                    .reviews
+                    .as_ref()
+                    .and_then(|r| r.review_count.or(r.cms_survey_count))
+                    .unwrap_or(0);
+                cb.cmp(&ca).then_with(|| by_name(a, b))
+            }),
+            (Some(_), None) => std::cmp::Ordering::Less,
+            (None, Some(_)) => std::cmp::Ordering::Greater,
+            (None, None) => by_name(a, b),
+        }
+    };
+
     match query.sort {
+        RecoverySort::Relevance => {
+            matched.sort_by(|a, b| match (a.relevance_score, b.relevance_score) {
+                (Some(sa), Some(sb)) => sb.total_cmp(&sa).then_with(|| by_rating_then_name(a, b)),
+                (Some(_), None) => std::cmp::Ordering::Less,
+                (None, Some(_)) => std::cmp::Ordering::Greater,
+                (None, None) => by_rating_then_name(a, b),
+            });
+        }
         RecoverySort::Distance if query.origin.is_some() => {
-            matched.sort_by(|a, b| match (a.1, b.1) {
+            matched.sort_by(|a, b| match (a.distance_km, b.distance_km) {
                 (Some(da), Some(db)) => da.total_cmp(&db).then_with(|| by_name(a, b)),
                 (Some(_), None) => std::cmp::Ordering::Less,
                 (None, Some(_)) => std::cmp::Ordering::Greater,
@@ -404,30 +396,9 @@ pub fn search_catalog(catalog: &StateCatalog, query: &RecoveryQuery) -> Recovery
             });
         }
         RecoverySort::HighestRated => {
-            matched.sort_by(|a, b| {
-                let ra = a.0.reviews.as_ref().and_then(|r| r.effective_rating());
-                let rb = b.0.reviews.as_ref().and_then(|r| r.effective_rating());
-                match (ra, rb) {
-                    (Some(x), Some(y)) => y.total_cmp(&x).then_with(|| {
-                        let ca =
-                            a.0.reviews
-                                .as_ref()
-                                .and_then(|r| r.review_count.or(r.cms_survey_count))
-                                .unwrap_or(0);
-                        let cb =
-                            b.0.reviews
-                                .as_ref()
-                                .and_then(|r| r.review_count.or(r.cms_survey_count))
-                                .unwrap_or(0);
-                        cb.cmp(&ca).then_with(|| by_name(a, b))
-                    }),
-                    (Some(_), None) => std::cmp::Ordering::Less,
-                    (None, Some(_)) => std::cmp::Ordering::Greater,
-                    (None, None) => by_name(a, b),
-                }
-            });
+            matched.sort_by(by_rating_then_name);
         }
-        _ => matched.sort_by(by_name),
+        RecoverySort::Name | RecoverySort::Distance => matched.sort_by(by_name),
     }
 
     let total = matched.len();
@@ -442,9 +413,11 @@ pub fn search_catalog(catalog: &StateCatalog, query: &RecoveryQuery) -> Recovery
         .into_iter()
         .skip(start)
         .take(PAGE_SIZE)
-        .map(|(facility, distance_km)| RecoveryHit {
-            facility: facility.clone(),
-            distance_km,
+        .map(|row| RecoveryHit {
+            facility: row.facility.clone(),
+            distance_km: row.distance_km,
+            relevance_score: row.relevance_score,
+            match_reasons: row.match_reasons,
         })
         .collect();
 
@@ -454,6 +427,175 @@ pub fn search_catalog(catalog: &StateCatalog, query: &RecoveryQuery) -> Recovery
         page,
         page_count,
     }
+}
+
+/// Pure, deterministic filter + optional Haversine distance + sort + pagination over one state.
+///
+/// Builds a fresh [`StateSearchIndex`] on demand; interactive UI callers should memoize
+/// [`StateSearchIndex::build`] once per loaded shard and call [`search_catalog_indexed`].
+pub fn search_catalog(catalog: &StateCatalog, query: &RecoveryQuery) -> RecoveryResults {
+    if query.text.trim().is_empty() {
+        // Avoid building the inverted + vector index when no text query is supplied.
+        let empty = StateCatalog {
+            state: catalog.state.clone(),
+            retrieved: catalog.retrieved.clone(),
+            facilities: Vec::new(),
+            staff_network: Vec::new(),
+        };
+        let empty_index = StateSearchIndex::build(&empty);
+        return search_catalog_indexed(catalog, &empty_index, query);
+    }
+    let index = StateSearchIndex::build(catalog);
+    search_catalog_indexed(catalog, &index, query)
+}
+
+fn matches_structured_filters(f: &Facility, query: &RecoveryQuery) -> bool {
+    if query.only_enriched && !f.is_enriched() {
+        return false;
+    }
+    if query.only_state_licensed && f.state_licenses.is_empty() {
+        return false;
+    }
+    if query.only_with_reviews && f.reviews.as_ref().is_none_or(|r| r.is_empty()) {
+        return false;
+    }
+    if !query.care.is_empty() && !query.care.iter().any(|c| f.care.contains(c)) {
+        return false;
+    }
+    if !query.settings.is_empty() && !query.settings.iter().any(|s| f.settings.contains(s)) {
+        return false;
+    }
+    if !query.payments.is_empty() && !query.payments.iter().any(|p| f.payments.contains(p)) {
+        return false;
+    }
+    if !query
+        .amenities
+        .iter()
+        .all(|a| f.lifestyle.amenities.contains(a))
+    {
+        return false;
+    }
+    if !query.food.is_empty()
+        && !f
+            .lifestyle
+            .food
+            .is_some_and(|food| query.food.contains(&food))
+    {
+        return false;
+    }
+    if !query
+        .dietary
+        .iter()
+        .all(|d| f.lifestyle.dietary.contains(d))
+    {
+        return false;
+    }
+    if !query.electronics.is_empty()
+        && !f
+            .lifestyle
+            .electronics
+            .is_some_and(|pol| query.electronics.contains(&pol))
+    {
+        return false;
+    }
+    if !query.smoking.is_empty()
+        && !f
+            .lifestyle
+            .smoking
+            .is_some_and(|pol| query.smoking.contains(&pol))
+    {
+        return false;
+    }
+    if !query.vaping.is_empty()
+        && !f
+            .lifestyle
+            .vaping
+            .is_some_and(|pol| query.vaping.contains(&pol))
+    {
+        return false;
+    }
+    if !query.visitation.is_empty()
+        && !f
+            .lifestyle
+            .visitation
+            .is_some_and(|pol| query.visitation.contains(&pol))
+    {
+        return false;
+    }
+    if !query.offsite_passes.is_empty()
+        && !f
+            .lifestyle
+            .offsite_passes
+            .is_some_and(|pol| query.offsite_passes.contains(&pol))
+    {
+        return false;
+    }
+    if !query.mat_policy.is_empty()
+        && !f
+            .lifestyle
+            .mat_policy
+            .is_some_and(|pol| query.mat_policy.contains(&pol))
+    {
+        return false;
+    }
+    if !query.pet_policy.is_empty()
+        && !f
+            .lifestyle
+            .pet_policy
+            .is_some_and(|pol| query.pet_policy.contains(&pol))
+    {
+        return false;
+    }
+    if !query.admission_policy.is_empty()
+        && !f
+            .lifestyle
+            .admission_policy
+            .is_some_and(|pol| query.admission_policy.contains(&pol))
+    {
+        return false;
+    }
+    if !query.outside_items.is_empty()
+        && !f
+            .lifestyle
+            .outside_items
+            .is_some_and(|pol| query.outside_items.contains(&pol))
+    {
+        return false;
+    }
+    if !query
+        .accreditations
+        .iter()
+        .all(|a| f.lifestyle.accreditations.contains(a))
+    {
+        return false;
+    }
+    if !matches_staff_licenses(f, &query.staff_licenses, query.staff_match_mode) {
+        return false;
+    }
+    if query.only_dedicated_physician
+        && f.staffing_profile
+            .as_ref()
+            .is_none_or(|p| p.dedicated_physicians == 0)
+    {
+        return false;
+    }
+    if query.only_shared_network
+        && f.staffing_profile
+            .as_ref()
+            .is_none_or(|p| p.network_provider_ids.is_empty() && p.shared_with_facilities == 0)
+    {
+        return false;
+    }
+    if let Some(pid) = query.provider_id.as_deref() {
+        if !f
+            .staffing_profile
+            .as_ref()
+            .is_some_and(|p| p.network_provider_ids.iter().any(|id| id == pid))
+        {
+            return false;
+        }
+    }
+    true
 }
 
 fn matches_staff_licenses(
@@ -472,64 +614,4 @@ fn matches_staff_licenses(
             .iter()
             .all(|lic| facility.staff_licenses.contains(lic)),
     }
-}
-
-fn matches_words(facility: &Facility, words: &[String]) -> bool {
-    if words.is_empty() {
-        return true;
-    }
-    let mut fields = vec![
-        facility.name.to_lowercase(),
-        facility
-            .site_name
-            .as_deref()
-            .unwrap_or_default()
-            .to_lowercase(),
-        facility.address.city.to_lowercase(),
-        facility.address.zip.to_lowercase(),
-    ];
-    if let Some(notes) = &facility.lifestyle.notes {
-        fields.push(notes.to_lowercase());
-    }
-    for amenity in &facility.lifestyle.amenities {
-        fields.push(amenity.label().to_lowercase());
-    }
-    if let Some(food) = facility.lifestyle.food {
-        fields.push(food.label().to_lowercase());
-    }
-    if let Some(v) = facility.lifestyle.visitation {
-        fields.push(v.label().to_lowercase());
-    }
-    if let Some(v) = facility.lifestyle.offsite_passes {
-        fields.push(v.label().to_lowercase());
-    }
-    if let Some(v) = facility.lifestyle.mat_policy {
-        fields.push(v.label().to_lowercase());
-    }
-    if let Some(v) = facility.lifestyle.pet_policy {
-        fields.push(v.label().to_lowercase());
-    }
-    if let Some(v) = facility.lifestyle.admission_policy {
-        fields.push(v.label().to_lowercase());
-    }
-    if let Some(v) = facility.lifestyle.outside_items {
-        fields.push(v.label().to_lowercase());
-    }
-    for acc in &facility.lifestyle.accreditations {
-        fields.push(acc.label().to_lowercase());
-    }
-    if let Some(rev) = &facility.reviews {
-        if let Some(summary) = &rev.summary {
-            fields.push(summary.to_lowercase());
-        }
-        for theme in &rev.themes {
-            fields.push(theme.label().to_lowercase());
-        }
-    }
-    for lic in &facility.staff_licenses {
-        fields.push(lic.label().to_lowercase());
-    }
-    words
-        .iter()
-        .all(|word| fields.iter().any(|field| field.contains(word.as_str())))
 }
