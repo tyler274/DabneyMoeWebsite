@@ -2055,7 +2055,7 @@ impl FacilityReviews {
     /// Official Medicare Care Compare hospital profile URL when a CMS CCN is attached.
     pub fn medicare_care_compare_url(&self) -> Option<String> {
         let ccn = self.cms_facility_id.as_deref()?.trim();
-        if ccn.is_empty() {
+        if ccn.is_empty() || !ccn.chars().all(|c| c.is_ascii_alphanumeric()) {
             return None;
         }
         Some(format!(
