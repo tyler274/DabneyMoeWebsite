@@ -897,6 +897,370 @@ impl VapingPolicy {
     }
 }
 
+/// Family and guest visitation policy at a facility.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum VisitationPolicy {
+    #[serde(rename = "open")]
+    Open,
+    #[serde(rename = "scheduled")]
+    Scheduled,
+    #[serde(rename = "after-blackout")]
+    AfterBlackout,
+    #[serde(rename = "family-program-only")]
+    FamilyProgramOnly,
+    #[serde(rename = "restricted")]
+    Restricted,
+}
+
+impl VisitationPolicy {
+    pub const ALL: &'static [Self] = &[
+        Self::Open,
+        Self::Scheduled,
+        Self::AfterBlackout,
+        Self::FamilyProgramOnly,
+        Self::Restricted,
+    ];
+
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Open => "open",
+            Self::Scheduled => "scheduled",
+            Self::AfterBlackout => "after-blackout",
+            Self::FamilyProgramOnly => "family-program-only",
+            Self::Restricted => "restricted",
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Open => "Open / flexible visitation",
+            Self::Scheduled => "Scheduled visiting hours",
+            Self::AfterBlackout => "Visitation after blackout period",
+            Self::FamilyProgramOnly => "Family weekend / program only",
+            Self::Restricted => "No visitors / restricted visitation",
+        }
+    }
+
+    pub const fn short_label(self) -> &'static str {
+        match self {
+            Self::Open => "Visits: Open",
+            Self::Scheduled => "Visits: Scheduled",
+            Self::AfterBlackout => "Visits: After blackout",
+            Self::FamilyProgramOnly => "Visits: Family program",
+            Self::Restricted => "Visits: Restricted",
+        }
+    }
+
+    pub fn from_code(code: &str) -> Option<Self> {
+        let trimmed = code.trim();
+        Self::ALL.iter().copied().find(|v| v.code() == trimmed)
+    }
+}
+
+/// Off-site passes, weekend leave, and campus outings policy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum OffsitePassPolicy {
+    #[serde(rename = "allowed")]
+    Allowed,
+    #[serde(rename = "earned")]
+    Earned,
+    #[serde(rename = "supervised-only")]
+    SupervisedOnly,
+    #[serde(rename = "restricted")]
+    Restricted,
+}
+
+impl OffsitePassPolicy {
+    pub const ALL: &'static [Self] = &[
+        Self::Allowed,
+        Self::Earned,
+        Self::SupervisedOnly,
+        Self::Restricted,
+    ];
+
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Allowed => "allowed",
+            Self::Earned => "earned",
+            Self::SupervisedOnly => "supervised-only",
+            Self::Restricted => "restricted",
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Allowed => "Day / weekend passes allowed",
+            Self::Earned => "Earned passes after initial phase",
+            Self::SupervisedOnly => "Supervised group outings only",
+            Self::Restricted => "Closed campus / no off-site passes",
+        }
+    }
+
+    pub const fn short_label(self) -> &'static str {
+        match self {
+            Self::Allowed => "Passes: Allowed",
+            Self::Earned => "Passes: Earned",
+            Self::SupervisedOnly => "Passes: Supervised outings",
+            Self::Restricted => "Passes: Closed campus",
+        }
+    }
+
+    pub fn from_code(code: &str) -> Option<Self> {
+        let trimmed = code.trim();
+        Self::ALL.iter().copied().find(|v| v.code() == trimmed)
+    }
+}
+
+/// Medication-assisted treatment (MAT) and ongoing medication policy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum MatPolicy {
+    #[serde(rename = "full-mat")]
+    FullMat,
+    #[serde(rename = "partial-mat")]
+    PartialMat,
+    #[serde(rename = "detox-taper-only")]
+    DetoxTaperOnly,
+    #[serde(rename = "abstinence-only")]
+    AbstinenceOnly,
+}
+
+impl MatPolicy {
+    pub const ALL: &'static [Self] = &[
+        Self::FullMat,
+        Self::PartialMat,
+        Self::DetoxTaperOnly,
+        Self::AbstinenceOnly,
+    ];
+
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::FullMat => "full-mat",
+            Self::PartialMat => "partial-mat",
+            Self::DetoxTaperOnly => "detox-taper-only",
+            Self::AbstinenceOnly => "abstinence-only",
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::FullMat => "Full MAT supported (buprenorphine, methadone, naltrexone)",
+            Self::PartialMat => "Select MAT supported (e.g. Suboxone / Vivitrol)",
+            Self::DetoxTaperOnly => "MAT for medical detox / short taper only",
+            Self::AbstinenceOnly => "Abstinence-based / non-MAT program",
+        }
+    }
+
+    pub const fn short_label(self) -> &'static str {
+        match self {
+            Self::FullMat => "MAT: Full support",
+            Self::PartialMat => "MAT: Select meds",
+            Self::DetoxTaperOnly => "MAT: Detox taper only",
+            Self::AbstinenceOnly => "MAT: Abstinence-only",
+        }
+    }
+
+    pub fn from_code(code: &str) -> Option<Self> {
+        let trimmed = code.trim();
+        Self::ALL.iter().copied().find(|v| v.code() == trimmed)
+    }
+}
+
+/// Explicit pet, emotional support animal (ESA), and ADA service animal policy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum PetPolicy {
+    #[serde(rename = "pets-allowed")]
+    PetsAllowed,
+    #[serde(rename = "esa-allowed")]
+    EsaAllowed,
+    #[serde(rename = "service-animals-only")]
+    ServiceAnimalsOnly,
+    #[serde(rename = "not-permitted")]
+    NotPermitted,
+}
+
+impl PetPolicy {
+    pub const ALL: &'static [Self] = &[
+        Self::PetsAllowed,
+        Self::EsaAllowed,
+        Self::ServiceAnimalsOnly,
+        Self::NotPermitted,
+    ];
+
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::PetsAllowed => "pets-allowed",
+            Self::EsaAllowed => "esa-allowed",
+            Self::ServiceAnimalsOnly => "service-animals-only",
+            Self::NotPermitted => "not-permitted",
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::PetsAllowed => "Personal pets allowed",
+            Self::EsaAllowed => "ESA & service animals allowed",
+            Self::ServiceAnimalsOnly => "ADA service animals only",
+            Self::NotPermitted => "Pets not permitted",
+        }
+    }
+
+    pub const fn short_label(self) -> &'static str {
+        match self {
+            Self::PetsAllowed => "Pets: Allowed",
+            Self::EsaAllowed => "Pets: ESA & service",
+            Self::ServiceAnimalsOnly => "Pets: Service animals only",
+            Self::NotPermitted => "Pets: Not permitted",
+        }
+    }
+
+    pub fn from_code(code: &str) -> Option<Self> {
+        let trimmed = code.trim();
+        Self::ALL.iter().copied().find(|v| v.code() == trimmed)
+    }
+}
+
+/// Admission and intake speed / access policy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum AdmissionPolicy {
+    #[serde(rename = "same-day")]
+    WalkInOrSameDay,
+    #[serde(rename = "scheduled")]
+    ScheduledIntake,
+    #[serde(rename = "referral-required")]
+    ReferralRequired,
+}
+
+impl AdmissionPolicy {
+    pub const ALL: &'static [Self] = &[
+        Self::WalkInOrSameDay,
+        Self::ScheduledIntake,
+        Self::ReferralRequired,
+    ];
+
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::WalkInOrSameDay => "same-day",
+            Self::ScheduledIntake => "scheduled",
+            Self::ReferralRequired => "referral-required",
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::WalkInOrSameDay => "Same-day / walk-in admission available",
+            Self::ScheduledIntake => "Scheduled intake assessment",
+            Self::ReferralRequired => "Medical or court referral required",
+        }
+    }
+
+    pub const fn short_label(self) -> &'static str {
+        match self {
+            Self::WalkInOrSameDay => "Intake: Same-day / walk-in",
+            Self::ScheduledIntake => "Intake: Scheduled",
+            Self::ReferralRequired => "Intake: Referral required",
+        }
+    }
+
+    pub fn from_code(code: &str) -> Option<Self> {
+        let trimmed = code.trim();
+        Self::ALL.iter().copied().find(|v| v.code() == trimmed)
+    }
+}
+
+/// Outside food, snacks, and care package policy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum OutsideItemsPolicy {
+    #[serde(rename = "allowed-sealed")]
+    AllowedSealed,
+    #[serde(rename = "restricted")]
+    Restricted,
+}
+
+impl OutsideItemsPolicy {
+    pub const ALL: &'static [Self] = &[Self::AllowedSealed, Self::Restricted];
+
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::AllowedSealed => "allowed-sealed",
+            Self::Restricted => "restricted",
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::AllowedSealed => "Factory-sealed outside food / packages allowed",
+            Self::Restricted => "No outside food or packages",
+        }
+    }
+
+    pub const fn short_label(self) -> &'static str {
+        match self {
+            Self::AllowedSealed => "Outside items: Sealed OK",
+            Self::Restricted => "Outside items: Restricted",
+        }
+    }
+
+    pub fn from_code(code: &str) -> Option<Self> {
+        let trimmed = code.trim();
+        Self::ALL.iter().copied().find(|v| v.code() == trimmed)
+    }
+}
+
+/// External healthcare accreditations and ethical certifications published on facility websites.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Accreditation {
+    #[serde(rename = "joint-commission")]
+    JointCommission,
+    #[serde(rename = "carf")]
+    Carf,
+    #[serde(rename = "legitscript")]
+    LegitScript,
+    #[serde(rename = "naatp")]
+    Naatp,
+    #[serde(rename = "coa")]
+    Coa,
+    #[serde(rename = "achc")]
+    Achc,
+}
+
+impl Accreditation {
+    pub const ALL: &'static [Self] = &[
+        Self::JointCommission,
+        Self::Carf,
+        Self::LegitScript,
+        Self::Naatp,
+        Self::Coa,
+        Self::Achc,
+    ];
+
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::JointCommission => "joint-commission",
+            Self::Carf => "carf",
+            Self::LegitScript => "legitscript",
+            Self::Naatp => "naatp",
+            Self::Coa => "coa",
+            Self::Achc => "achc",
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::JointCommission => "The Joint Commission",
+            Self::Carf => "CARF Accredited",
+            Self::LegitScript => "LegitScript Certified",
+            Self::Naatp => "NAATP Member",
+            Self::Coa => "COA Accredited",
+            Self::Achc => "ACHC Accredited",
+        }
+    }
+
+    pub fn from_code(code: &str) -> Option<Self> {
+        let trimmed = code.trim();
+        Self::ALL.iter().copied().find(|v| v.code() == trimmed)
+    }
+}
+
 /// Clinical licensure tier used to organize staff license filters without conflating credentials.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum StaffLicenseTier {
@@ -1463,6 +1827,10 @@ pub enum DataSource {
     Nppes,
     #[serde(rename = "state-license")]
     StateLicense,
+    #[serde(rename = "cms-care-compare")]
+    CmsCareCompare,
+    #[serde(rename = "public-reviews")]
+    PublicReviews,
     #[serde(rename = "website")]
     Website,
     #[serde(rename = "llm")]
@@ -1477,6 +1845,8 @@ impl DataSource {
             Self::Samhsa => "SAMHSA",
             Self::Nppes => "CMS NPPES",
             Self::StateLicense => "State Licensing Registry",
+            Self::CmsCareCompare => "CMS Care Compare",
+            Self::PublicReviews => "Public Reviews",
             Self::Website => "Facility Website",
             Self::Llm => "LLM Extracted",
             Self::Verified => "Verified",
@@ -1484,7 +1854,250 @@ impl DataSource {
     }
 }
 
-/// Non-care lifestyle, amenities, food, device, and policy details for a facility.
+/// Source of a public review, patient survey, or hospital quality record.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ReviewSourceKind {
+    CmsCareCompare,
+    CmsIpfqr,
+    WebsiteSchema,
+    GoogleMaps,
+    Yelp,
+    PublicDirectory,
+    VerifiedOverride,
+}
+
+impl ReviewSourceKind {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::CmsCareCompare => "CMS Care Compare",
+            Self::CmsIpfqr => "CMS Psych Quality (IPFQR)",
+            Self::WebsiteSchema => "Site Schema Rating",
+            Self::GoogleMaps => "Google Maps",
+            Self::Yelp => "Yelp",
+            Self::PublicDirectory => "Public Directory",
+            Self::VerifiedOverride => "Verified Review Audit",
+        }
+    }
+}
+
+/// Recurring themes surfaced from public reviews, patient surveys, or website testimonials.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ReviewTheme {
+    FoodPraised,
+    FoodConcerns,
+    StaffPraised,
+    StaffConcerns,
+    CleanlinessPraised,
+    CleanlinessConcerns,
+    StrictPhoneEnforcement,
+    StrictVisitation,
+    BillingConcerns,
+    SafetyConcerns,
+    StrongClinicalCare,
+    DischargeSupportPraised,
+}
+
+impl ReviewTheme {
+    pub const ALL: &'static [Self] = &[
+        Self::StrongClinicalCare,
+        Self::StaffPraised,
+        Self::FoodPraised,
+        Self::CleanlinessPraised,
+        Self::DischargeSupportPraised,
+        Self::StrictPhoneEnforcement,
+        Self::StrictVisitation,
+        Self::FoodConcerns,
+        Self::StaffConcerns,
+        Self::CleanlinessConcerns,
+        Self::BillingConcerns,
+        Self::SafetyConcerns,
+    ];
+
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::FoodPraised => "food-praised",
+            Self::FoodConcerns => "food-concerns",
+            Self::StaffPraised => "staff-praised",
+            Self::StaffConcerns => "staff-concerns",
+            Self::CleanlinessPraised => "cleanliness-praised",
+            Self::CleanlinessConcerns => "cleanliness-concerns",
+            Self::StrictPhoneEnforcement => "strict-phone-enforcement",
+            Self::StrictVisitation => "strict-visitation",
+            Self::BillingConcerns => "billing-concerns",
+            Self::SafetyConcerns => "safety-concerns",
+            Self::StrongClinicalCare => "strong-clinical-care",
+            Self::DischargeSupportPraised => "discharge-support-praised",
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::FoodPraised => "Food praised in reviews",
+            Self::FoodConcerns => "Food concerns in reviews",
+            Self::StaffPraised => "Staff praised in reviews",
+            Self::StaffConcerns => "Staffing concerns in reviews",
+            Self::CleanlinessPraised => "Cleanliness praised",
+            Self::CleanlinessConcerns => "Cleanliness concerns",
+            Self::StrictPhoneEnforcement => "Strict phone rules reported",
+            Self::StrictVisitation => "Strict visitation reported",
+            Self::BillingConcerns => "Billing / insurance concerns",
+            Self::SafetyConcerns => "Safety concerns reported",
+            Self::StrongClinicalCare => "Strong clinical care praised",
+            Self::DischargeSupportPraised => "Strong discharge / aftercare",
+        }
+    }
+
+    pub const fn is_caution(self) -> bool {
+        matches!(
+            self,
+            Self::FoodConcerns
+                | Self::StaffConcerns
+                | Self::CleanlinessConcerns
+                | Self::BillingConcerns
+                | Self::SafetyConcerns
+        )
+    }
+
+    pub fn from_code(code: &str) -> Option<Self> {
+        let trimmed = code.trim();
+        Self::ALL.iter().copied().find(|v| v.code() == trimmed)
+    }
+}
+
+/// One provenance-tagged review or quality source attached to a facility.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ReviewSourceRecord {
+    pub kind: ReviewSourceKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rating: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_count: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retrieved_at: Option<String>,
+}
+
+/// Public review ratings, CMS Care Compare / HCAHPS patient surveys, and IPFQR psychiatric quality metrics.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct FacilityReviews {
+    /// Aggregate 5-star rating from public reviews or site schema (`1.0..=5.0`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rating: Option<f32>,
+    /// Total public review count backing `rating`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_count: Option<u32>,
+    /// Official CMS Care Compare overall hospital star rating (`1..=5`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cms_overall_stars: Option<u8>,
+    /// Official CMS HCAHPS patient experience survey star rating (`1..=5`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cms_patient_survey_stars: Option<u8>,
+    /// Number of completed CMS HCAHPS patient surveys.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cms_survey_count: Option<u32>,
+    /// Official 6-character CMS Certification Number (CCN) for Medicare Care Compare verification.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cms_facility_id: Option<String>,
+    /// CMS IPFQR HBIPS-2: hours of physical restraint per 1,000 inpatient psychiatric hours.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ipfqr_restraint_rate: Option<f32>,
+    /// CMS IPFQR HBIPS-3: hours of seclusion per 1,000 inpatient psychiatric hours.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ipfqr_seclusion_rate: Option<f32>,
+    /// CMS IPFQR: percentage of patients receiving 30-day follow-up after psychiatric hospitalization.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ipfqr_followup_30d_pct: Option<u8>,
+    /// Per-source ratings, counts, and clickable verification URLs.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<ReviewSourceRecord>,
+    /// Recurring factual themes observed across public reviews or patient surveys.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub themes: Vec<ReviewTheme>,
+    /// Concise 1-2 sentence factual review/quality note grounded in retrieved data.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retrieved_at: Option<String>,
+}
+
+impl FacilityReviews {
+    pub fn is_empty(&self) -> bool {
+        self.rating.is_none()
+            && self.review_count.is_none()
+            && self.cms_overall_stars.is_none()
+            && self.cms_patient_survey_stars.is_none()
+            && self.cms_survey_count.is_none()
+            && self.cms_facility_id.is_none()
+            && self.ipfqr_restraint_rate.is_none()
+            && self.ipfqr_seclusion_rate.is_none()
+            && self.ipfqr_followup_30d_pct.is_none()
+            && self.sources.is_empty()
+            && self.themes.is_empty()
+            && self
+                .summary
+                .as_deref()
+                .map(str::trim)
+                .is_none_or(str::is_empty)
+    }
+
+    /// Best comparable 5-star score for sorting: prefers public aggregate rating, then CMS patient survey stars,
+    /// then CMS overall stars.
+    pub fn effective_rating(&self) -> Option<f32> {
+        self.rating
+            .filter(|r| r.is_finite() && *r > 0.0 && *r <= 5.0)
+            .or_else(|| self.cms_patient_survey_stars.map(f32::from))
+            .or_else(|| self.cms_overall_stars.map(f32::from))
+    }
+
+    /// Official Medicare Care Compare hospital profile URL when a CMS CCN is attached.
+    pub fn medicare_care_compare_url(&self) -> Option<String> {
+        let ccn = self.cms_facility_id.as_deref()?.trim();
+        if ccn.is_empty() {
+            return None;
+        }
+        Some(format!(
+            "https://www.medicare.gov/care-compare/details/hospital/{ccn}"
+        ))
+    }
+
+    pub fn normalize(&mut self) {
+        self.themes.sort_unstable();
+        self.themes.dedup();
+        if self
+            .summary
+            .as_deref()
+            .map(str::trim)
+            .is_some_and(str::is_empty)
+        {
+            self.summary = None;
+        }
+    }
+
+    pub fn upsert_source(&mut self, incoming: ReviewSourceRecord) {
+        if let Some(existing) = self
+            .sources
+            .iter_mut()
+            .find(|s| s.kind == incoming.kind && s.url == incoming.url)
+        {
+            if incoming.rating.is_some() {
+                existing.rating = incoming.rating;
+            }
+            if incoming.review_count.is_some() {
+                existing.review_count = incoming.review_count;
+            }
+            if incoming.retrieved_at.is_some() {
+                existing.retrieved_at = incoming.retrieved_at;
+            }
+        } else {
+            self.sources.push(incoming);
+        }
+    }
+}
+
+/// Non-care lifestyle, amenities, food, device, accreditation, and policy details for a facility.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FacilityLifestyle {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1499,6 +2112,23 @@ pub struct FacilityLifestyle {
     pub smoking: Option<SmokingPolicy>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vaping: Option<VapingPolicy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visitation: Option<VisitationPolicy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offsite_passes: Option<OffsitePassPolicy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mat_policy: Option<MatPolicy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pet_policy: Option<PetPolicy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub admission_policy: Option<AdmissionPolicy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outside_items: Option<OutsideItemsPolicy>,
+    /// Explicitly stated initial communication/visitation blackout period in days (if published).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blackout_days: Option<u8>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub accreditations: Vec<Accreditation>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub languages: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1513,6 +2143,14 @@ impl FacilityLifestyle {
             && self.electronics.is_none()
             && self.smoking.is_none()
             && self.vaping.is_none()
+            && self.visitation.is_none()
+            && self.offsite_passes.is_none()
+            && self.mat_policy.is_none()
+            && self.pet_policy.is_none()
+            && self.admission_policy.is_none()
+            && self.outside_items.is_none()
+            && self.blackout_days.is_none()
+            && self.accreditations.is_empty()
             && self.languages.is_empty()
             && self
                 .notes
@@ -1526,6 +2164,8 @@ impl FacilityLifestyle {
         self.amenities.dedup();
         self.dietary.sort_unstable();
         self.dietary.dedup();
+        self.accreditations.sort_unstable();
+        self.accreditations.dedup();
         self.languages.sort_unstable();
         self.languages.dedup();
         if self
@@ -1669,6 +2309,9 @@ pub struct Facility {
     /// Official state facility licensing / certification records matched to this facility.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub state_licenses: Vec<StateFacilityLicense>,
+    /// Public reviews, CMS Care Compare / HCAHPS ratings, and IPFQR psychiatric quality data.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reviews: Option<FacilityReviews>,
     /// Provenance & freshness metadata for enriched fields.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enrichment: Option<EnrichmentMeta>,
@@ -1695,6 +2338,7 @@ impl Facility {
         !self.lifestyle.is_empty()
             || !self.staff_licenses.is_empty()
             || !self.state_licenses.is_empty()
+            || self.reviews.as_ref().is_some_and(|r| !r.is_empty())
     }
 
     /// Safe external website URL (strictly `http://` or `https://`).

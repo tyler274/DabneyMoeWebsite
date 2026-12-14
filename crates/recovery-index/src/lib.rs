@@ -51,10 +51,12 @@ mod tests {
                 vaping: Some(VapingPolicy::NotPermitted),
                 languages: vec!["Spanish".to_string()],
                 notes: Some("Heated pool and mountain views".to_string()),
+                ..FacilityLifestyle::default()
             },
             staff_licenses,
             staffing_profile: None,
             state_licenses: Vec::new(),
+            reviews: None,
             enrichment: None,
         }
     }
@@ -549,5 +551,117 @@ mod tests {
             },
         );
         assert_eq!(by_yoga.total, 2);
+    }
+
+    #[cfg(feature = "cli")]
+    #[test]
+    fn website_extractor_parses_expanded_policies_accreditations_and_json_ld_reviews() {
+        use crate::updater::website::{
+            extract_json_ld_reviews, extract_review_themes_from_text, extract_signals_from_text,
+        };
+
+        let policy_text = "\
+            The Joint Commission accredited and LegitScript certified residential center. \
+            Same-day admission is available 24/7. We offer full medication-assisted treatment (MAT) \
+            including methadone, buprenorphine (Suboxone), and Vivitrol. \
+            There is a 7-day communication blackout period; visitation begins after the initial blackout. \
+            Earned weekend passes are available after phase 1. \
+            ADA service animals only, no pets. Factory-sealed snacks are allowed. \
+            Designated outdoor smoking area; vaping is not permitted.";
+        let sig = extract_signals_from_text(policy_text);
+        assert_eq!(sig.visitation, Some(VisitationPolicy::AfterBlackout));
+        assert_eq!(sig.offsite_passes, Some(OffsitePassPolicy::Earned));
+        assert_eq!(sig.mat_policy, Some(MatPolicy::FullMat));
+        assert_eq!(sig.pet_policy, Some(PetPolicy::ServiceAnimalsOnly));
+        assert_eq!(sig.admission_policy, Some(AdmissionPolicy::WalkInOrSameDay));
+        assert_eq!(sig.outside_items, Some(OutsideItemsPolicy::AllowedSealed));
+        assert_eq!(sig.blackout_days, Some(7));
+        assert_eq!(sig.smoking, Some(SmokingPolicy::DesignatedArea));
+        assert_eq!(sig.vaping, Some(VapingPolicy::NotPermitted));
+        assert!(sig.accreditations.contains(&Accreditation::JointCommission));
+        assert!(sig.accreditations.contains(&Accreditation::LegitScript));
+        assert!(!sig.amenities.contains(&Amenity::PetFriendly));
+
+        let html = r#"
+            <html><head>
+            <script type="application/ld+json">
+            {
+              "@context": "https://schema.org",
+              "@type": "MedicalOrganization",
+              "name": "Sierra Recovery",
+              "aggregateRating": {
+                "@type": "AggregateRating",
+                "ratingValue": "4.7",
+                "reviewCount": "128",
+                "bestRating": "5"
+              },
+              "review": [{
+                "@type": "Review",
+                "reviewBody": "Amazing food and caring staff, though they took my phone during the first week."
+              }]
+            }
+            </script>
+            </head><body>Welcome</body></html>
+        "#;
+        let (rating, count, snippets) = extract_json_ld_reviews(html);
+        assert_eq!(rating, Some(4.7));
+        assert_eq!(count, Some(128));
+        assert_eq!(snippets.len(), 1);
+        let themes = extract_review_themes_from_text(&snippets[0]);
+        assert!(themes.contains(&ReviewTheme::FoodPraised));
+        assert!(themes.contains(&ReviewTheme::StaffPraised));
+        assert!(themes.contains(&ReviewTheme::StrictPhoneEnforcement));
+    }
+
+    #[test]
+    fn search_filters_by_expanded_policies_and_sorts_by_highest_rated() {
+        let mut fac_a = sample_facility("Alpha", vec![], None, None, vec![]);
+        fac_a.lifestyle.visitation = Some(VisitationPolicy::AfterBlackout);
+        fac_a.lifestyle.mat_policy = Some(MatPolicy::FullMat);
+        fac_a.lifestyle.accreditations = vec![Accreditation::JointCommission, Accreditation::Carf];
+        fac_a.reviews = Some(FacilityReviews {
+            rating: Some(4.2),
+            review_count: Some(50),
+            ..FacilityReviews::default()
+        });
+
+        let mut fac_b = sample_facility("Beta", vec![], None, None, vec![]);
+        fac_b.lifestyle.visitation = Some(VisitationPolicy::Scheduled);
+        fac_b.lifestyle.mat_policy = Some(MatPolicy::AbstinenceOnly);
+        fac_b.reviews = Some(FacilityReviews {
+            rating: Some(4.8),
+            review_count: Some(80),
+            ..FacilityReviews::default()
+        });
+
+        let catalog = StateCatalog {
+            state: "CA".to_string(),
+            retrieved: "2026-12-14".to_string(),
+            facilities: vec![fac_a, fac_b],
+            staff_network: Vec::new(),
+        };
+
+        let sorted = search_catalog(
+            &catalog,
+            &RecoveryQuery {
+                only_with_reviews: true,
+                sort: RecoverySort::HighestRated,
+                ..RecoveryQuery::default()
+            },
+        );
+        assert_eq!(sorted.total, 2);
+        assert_eq!(sorted.hits[0].facility.name, "Beta");
+        assert_eq!(sorted.hits[1].facility.name, "Alpha");
+
+        let mat_and_jc = search_catalog(
+            &catalog,
+            &RecoveryQuery {
+                mat_policy: vec![MatPolicy::FullMat],
+                accreditations: vec![Accreditation::JointCommission],
+                ..RecoveryQuery::default()
+            },
+        );
+        assert_eq!(mat_and_jc.total, 1);
+        assert_eq!(mat_and_jc.hits[0].facility.name, "Alpha");
     }
 }

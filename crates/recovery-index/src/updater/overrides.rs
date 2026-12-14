@@ -10,8 +10,10 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::schema::{
-    Amenity, DataSource, DietaryOption, ElectronicsPolicy, EnrichmentMeta, Facility, FoodSituation,
-    NetworkProvider, SmokingPolicy, StaffLicense, VapingPolicy,
+    Accreditation, AdmissionPolicy, Amenity, DataSource, DietaryOption, ElectronicsPolicy,
+    EnrichmentMeta, Facility, FacilityReviews, FoodSituation, MatPolicy, NetworkProvider,
+    OffsitePassPolicy, OutsideItemsPolicy, PetPolicy, ReviewSourceKind, ReviewSourceRecord,
+    ReviewTheme, SmokingPolicy, StaffLicense, VapingPolicy, VisitationPolicy,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -42,7 +44,7 @@ pub enum OverrideError {
     },
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct StateOverridesFile {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub facilities: Vec<FacilityOverride>,
@@ -53,7 +55,7 @@ pub struct StateOverridesFile {
 }
 
 /// Curated per-facility override stored in `data/recovery/overrides/<ST>.toml`.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct FacilityOverride {
     /// Matches [`Facility::stable_id`].
     pub id: String,
@@ -76,6 +78,32 @@ pub struct FacilityOverride {
     pub smoking: Option<SmokingPolicy>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vaping: Option<VapingPolicy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visitation: Option<VisitationPolicy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offsite_passes: Option<OffsitePassPolicy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mat_policy: Option<MatPolicy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pet_policy: Option<PetPolicy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub admission_policy: Option<AdmissionPolicy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outside_items: Option<OutsideItemsPolicy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blackout_days: Option<u8>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub accreditations: Vec<Accreditation>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub remove_accreditations: Vec<Accreditation>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_rating: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_count: Option<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub review_themes: Vec<ReviewTheme>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_summary: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub staff_licenses: Vec<StaffLicense>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -123,6 +151,36 @@ impl FacilityOverride {
         if let Some(vaping) = self.vaping {
             facility.lifestyle.vaping = Some(vaping);
         }
+        if let Some(v) = self.visitation {
+            facility.lifestyle.visitation = Some(v);
+        }
+        if let Some(v) = self.offsite_passes {
+            facility.lifestyle.offsite_passes = Some(v);
+        }
+        if let Some(v) = self.mat_policy {
+            facility.lifestyle.mat_policy = Some(v);
+        }
+        if let Some(v) = self.pet_policy {
+            facility.lifestyle.pet_policy = Some(v);
+        }
+        if let Some(v) = self.admission_policy {
+            facility.lifestyle.admission_policy = Some(v);
+        }
+        if let Some(v) = self.outside_items {
+            facility.lifestyle.outside_items = Some(v);
+        }
+        if let Some(days) = self.blackout_days {
+            facility.lifestyle.blackout_days = Some(days);
+        }
+        for &acc in &self.accreditations {
+            if !facility.lifestyle.accreditations.contains(&acc) {
+                facility.lifestyle.accreditations.push(acc);
+            }
+        }
+        facility
+            .lifestyle
+            .accreditations
+            .retain(|acc| !self.remove_accreditations.contains(acc));
         if let Some(notes) = &self.notes {
             let trimmed = notes.trim();
             if !trimmed.is_empty() {
@@ -130,6 +188,47 @@ impl FacilityOverride {
             }
         }
         facility.lifestyle.normalize();
+
+        let has_review = self.review_rating.is_some()
+            || self.review_count.is_some()
+            || !self.review_themes.is_empty()
+            || self
+                .review_summary
+                .as_deref()
+                .map(str::trim)
+                .is_some_and(|s| !s.is_empty());
+        if has_review {
+            let rev = facility
+                .reviews
+                .get_or_insert_with(FacilityReviews::default);
+            if let Some(r) = self.review_rating.filter(|&v| (1.0..=5.0).contains(&v)) {
+                rev.rating = Some((r * 10.0).round() / 10.0);
+            }
+            if let Some(c) = self.review_count.filter(|&c| c > 0) {
+                rev.review_count = Some(c);
+            }
+            for &t in &self.review_themes {
+                if !rev.themes.contains(&t) {
+                    rev.themes.push(t);
+                }
+            }
+            if let Some(s) = self
+                .review_summary
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                rev.summary = Some(s.to_string());
+            }
+            rev.upsert_source(ReviewSourceRecord {
+                kind: ReviewSourceKind::VerifiedOverride,
+                rating: self.review_rating,
+                review_count: self.review_count,
+                url: self.evidence_urls.first().cloned(),
+                retrieved_at: self.verified_at.clone(),
+            });
+            rev.normalize();
+        }
 
         for &lic in &self.staff_licenses {
             if !facility.staff_licenses.contains(&lic) {

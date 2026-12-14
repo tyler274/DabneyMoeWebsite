@@ -9,6 +9,7 @@ pub mod llm;
 pub mod network;
 pub mod nppes;
 pub mod overrides;
+pub mod reviews;
 pub mod samhsa;
 pub mod state_licensing;
 pub mod website;
@@ -22,9 +23,10 @@ use std::time::Duration;
 use futures_util::stream::{self, StreamExt};
 
 use crate::schema::{
-    Amenity, DataSource, DietaryOption, ElectronicsPolicy, Facility, FoodSituation,
-    NetworkProvider, ProviderRole, SmokingPolicy, StaffArrangement, StaffLicense, StateCatalog,
-    StateIndex, StateIndexEntry, VapingPolicy,
+    Accreditation, AdmissionPolicy, Amenity, DataSource, DietaryOption, ElectronicsPolicy,
+    Facility, FoodSituation, MatPolicy, NetworkProvider, OffsitePassPolicy, OutsideItemsPolicy,
+    PetPolicy, ProviderRole, SmokingPolicy, StaffArrangement, StaffLicense, StateCatalog,
+    StateIndex, StateIndexEntry, VapingPolicy, VisitationPolicy,
 };
 use crate::updater::cache::{sha256_hex, today_utc_iso, CacheMode, DiskCache};
 use crate::updater::overrides::{
@@ -42,6 +44,8 @@ pub enum UpdaterError {
     Samhsa(#[from] samhsa::SamhsaError),
     #[error("state licensing sync failed")]
     StateLicense(#[from] state_licensing::StateLicenseError),
+    #[error("CMS Care Compare / reviews sync failed")]
+    Reviews(#[from] reviews::ReviewsError),
     #[error("override error")]
     Override(#[from] overrides::OverrideError),
     #[error("could not read {}", path.display())]
@@ -307,10 +311,40 @@ fn merge_preserved_enrichment(target: &mut Facility, prev: &Facility) {
     if target.lifestyle.vaping.is_none() {
         target.lifestyle.vaping = prev.lifestyle.vaping;
     }
+    if target.lifestyle.visitation.is_none() {
+        target.lifestyle.visitation = prev.lifestyle.visitation;
+    }
+    if target.lifestyle.offsite_passes.is_none() {
+        target.lifestyle.offsite_passes = prev.lifestyle.offsite_passes;
+    }
+    if target.lifestyle.mat_policy.is_none() {
+        target.lifestyle.mat_policy = prev.lifestyle.mat_policy;
+    }
+    if target.lifestyle.pet_policy.is_none() {
+        target.lifestyle.pet_policy = prev.lifestyle.pet_policy;
+    }
+    if target.lifestyle.admission_policy.is_none() {
+        target.lifestyle.admission_policy = prev.lifestyle.admission_policy;
+    }
+    if target.lifestyle.outside_items.is_none() {
+        target.lifestyle.outside_items = prev.lifestyle.outside_items;
+    }
+    if target.lifestyle.blackout_days.is_none() {
+        target.lifestyle.blackout_days = prev.lifestyle.blackout_days;
+    }
+    for &acc in &prev.lifestyle.accreditations {
+        if !target.lifestyle.accreditations.contains(&acc) {
+            target.lifestyle.accreditations.push(acc);
+        }
+    }
     if target.lifestyle.notes.is_none() {
         target.lifestyle.notes.clone_from(&prev.lifestyle.notes);
     }
     target.lifestyle.normalize();
+
+    if target.reviews.is_none() {
+        target.reviews.clone_from(&prev.reviews);
+    }
 
     for &lic in &prev.staff_licenses {
         if !target.staff_licenses.contains(&lic) {
@@ -360,13 +394,15 @@ pub struct EnrichOptions {
     pub residential_first: bool,
     pub skip_nppes: bool,
     pub skip_state_licensing: bool,
+    pub skip_reviews: bool,
     pub skip_web: bool,
     pub llm: Option<llm::LlmConfig>,
     pub cache_mode: CacheMode,
 }
 
-/// Runs Layers 2 (CMS NPPES) + 3 (facility website scraper) + 4 (TOML overrides) over existing
-/// shards, caching every external response on disk.
+/// Runs Layers 2 (CMS NPPES) + 2b (State Licensing) + 2c (CMS Care Compare / IPFQR reviews) +
+/// 3 (facility website scraper + JSON-LD reviews + optional LLM) + 4 (TOML overrides) over
+/// existing shards, caching every external response on disk.
 pub async fn run_enrich(opts: EnrichOptions) -> Result<(), UpdaterError> {
     let client = build_http_client()?;
     let cache = DiskCache::new(opts.paths.cache_dir.clone(), opts.cache_mode);
@@ -387,6 +423,25 @@ pub async fn run_enrich(opts: EnrichOptions) -> Result<(), UpdaterError> {
             "No matching state shards found in output directory.".to_string(),
         ));
     }
+
+    // Load CMS Care Compare (Hospital General + HCAHPS + IPFQR) once for all target states.
+    let cms_quality_by_state = if !opts.skip_reviews {
+        match reviews::load_cms_quality_by_state(&client, &cache).await {
+            Ok((map, hits, fetched)) => {
+                eprintln!(
+                    "recovery-index: CMS Care Compare loaded ({} states, cache {hits} hits / {fetched} fetched)",
+                    map.len()
+                );
+                Some(map)
+            }
+            Err(err) => {
+                eprintln!("recovery-index: CMS Care Compare warning: {err}");
+                None
+            }
+        }
+    } else {
+        None
+    };
 
     for state in &target_states {
         let Some(catalog) = shards.get_mut(state) else {
@@ -603,6 +658,18 @@ pub async fn run_enrich(opts: EnrichOptions) -> Result<(), UpdaterError> {
                 }
             }
         }
+        // Layer 2c: CMS Care Compare (Hospital General + HCAHPS Patient Surveys + IPFQR Psych Quality)
+        let mut reviews_summary = String::new();
+        if let Some(ref cms_map) = cms_quality_by_state {
+            if let Some(cms_rows) = cms_map.get(state) {
+                let today = today_utc_iso();
+                let rsum = reviews::apply_cms_quality_to_catalog(catalog, cms_rows, &today);
+                reviews_summary = format!(
+                    " | CMS Reviews: {} fac ({} HCAHPS, {} IPFQR)",
+                    rsum.facilities_matched, rsum.with_hcahps, rsum.with_ipfqr
+                );
+            }
+        }
         for f in &mut catalog.facilities {
             f.id = Some(f.stable_id());
         }
@@ -621,7 +688,7 @@ pub async fn run_enrich(opts: EnrichOptions) -> Result<(), UpdaterError> {
         };
         println!(
             "recovery-index enrich [{state}]: {} facilities ({enriched_total} enriched) | \
-             NPPES: {nppes_enriched} matched (cache {nppes_hits} hits / {nppes_net} fetched){state_lic_summary} | \
+             NPPES: {nppes_enriched} matched (cache {nppes_hits} hits / {nppes_net} fetched){state_lic_summary}{reviews_summary} | \
              Web: {web_enriched} matched (cache {web_hits} hits / {web_net} fetched){llm_summary} | \
              Network: {} shared/visiting providers | Overrides: {ov_count} | sha256: {}...",
             catalog.facilities.len(),
@@ -686,6 +753,15 @@ pub struct SetOverrideOptions {
     pub electronics: Option<ElectronicsPolicy>,
     pub smoking: Option<SmokingPolicy>,
     pub vaping: Option<VapingPolicy>,
+    pub visitation: Option<VisitationPolicy>,
+    pub offsite_passes: Option<OffsitePassPolicy>,
+    pub mat_policy: Option<MatPolicy>,
+    pub pet_policy: Option<PetPolicy>,
+    pub admission_policy: Option<AdmissionPolicy>,
+    pub outside_items: Option<OutsideItemsPolicy>,
+    pub blackout_days: Option<u8>,
+    pub add_accreditations: Vec<Accreditation>,
+    pub remove_accreditations: Vec<Accreditation>,
     pub add_staff: Vec<StaffLicense>,
     pub remove_staff: Vec<StaffLicense>,
     pub notes: Option<String>,
@@ -764,6 +840,39 @@ pub fn run_set_override(opts: SetOverrideOptions) -> Result<(), UpdaterError> {
     }
     if let Some(v) = opts.vaping {
         entry.vaping = Some(v);
+    }
+    if let Some(v) = opts.visitation {
+        entry.visitation = Some(v);
+    }
+    if let Some(v) = opts.offsite_passes {
+        entry.offsite_passes = Some(v);
+    }
+    if let Some(v) = opts.mat_policy {
+        entry.mat_policy = Some(v);
+    }
+    if let Some(v) = opts.pet_policy {
+        entry.pet_policy = Some(v);
+    }
+    if let Some(v) = opts.admission_policy {
+        entry.admission_policy = Some(v);
+    }
+    if let Some(v) = opts.outside_items {
+        entry.outside_items = Some(v);
+    }
+    if let Some(days) = opts.blackout_days {
+        entry.blackout_days = Some(days);
+    }
+    for acc in opts.add_accreditations {
+        if !entry.accreditations.contains(&acc) {
+            entry.accreditations.push(acc);
+        }
+        entry.remove_accreditations.retain(|x| *x != acc);
+    }
+    for acc in opts.remove_accreditations {
+        if !entry.remove_accreditations.contains(&acc) {
+            entry.remove_accreditations.push(acc);
+        }
+        entry.accreditations.retain(|x| *x != acc);
     }
     for lic in opts.add_staff {
         if !entry.staff_licenses.contains(&lic) {
@@ -879,6 +988,8 @@ pub fn run_stats(paths: &PathsConfig, state_filter: Option<&str>) -> Result<(), 
     let mut total_elec = 0usize;
     let mut total_staff = 0usize;
     let mut total_state_lic = 0usize;
+    let mut total_policies = 0usize;
+    let mut total_reviews = 0usize;
 
     for (code, catalog) in &shards {
         if let Some(wanted) = state_filter {
@@ -907,6 +1018,26 @@ pub fn run_stats(paths: &PathsConfig, state_filter: Option<&str>) -> Result<(), 
             .iter()
             .filter(|f| f.lifestyle.electronics.is_some())
             .count();
+        let policies = catalog
+            .facilities
+            .iter()
+            .filter(|f| {
+                f.lifestyle.electronics.is_some()
+                    || f.lifestyle.visitation.is_some()
+                    || f.lifestyle.offsite_passes.is_some()
+                    || f.lifestyle.mat_policy.is_some()
+                    || f.lifestyle.pet_policy.is_some()
+                    || f.lifestyle.admission_policy.is_some()
+                    || f.lifestyle.outside_items.is_some()
+                    || f.lifestyle.blackout_days.is_some()
+                    || !f.lifestyle.accreditations.is_empty()
+            })
+            .count();
+        let reviews_cnt = catalog
+            .facilities
+            .iter()
+            .filter(|f| f.reviews.as_ref().is_some_and(|r| !r.is_empty()))
+            .count();
         let staff = catalog
             .facilities
             .iter()
@@ -923,20 +1054,101 @@ pub fn run_stats(paths: &PathsConfig, state_filter: Option<&str>) -> Result<(), 
         total_amenities += amenities;
         total_food += food;
         total_elec += elec;
+        total_policies += policies;
+        total_reviews += reviews_cnt;
         total_staff += staff;
         total_state_lic += state_lic;
 
         if enriched > 0 || state_filter.is_some() {
             println!(
-                "{code}: {fac:4} total | {enriched:4} enriched | amenities:{amenities:3} food:{food:3} devices:{elec:3} staff:{staff:3} state-lic:{state_lic:3} | shared-network:{} providers",
+                "{code}: {fac:4} total | {enriched:4} enriched | amenities:{amenities:3} food:{food:3} devices:{elec:3} policies:{policies:3} reviews:{reviews_cnt:3} staff:{staff:3} state-lic:{state_lic:3} | shared-network:{} providers",
                 catalog.staff_network.len()
             );
         }
     }
 
     println!(
-        "TOTAL: {total_fac} facilities | {total_enriched} enriched | amenities:{total_amenities} food:{total_food} devices:{total_elec} staff:{total_staff} state-lic:{total_state_lic}"
+        "TOTAL: {total_fac} facilities | {total_enriched} enriched | amenities:{total_amenities} food:{total_food} devices:{total_elec} policies:{total_policies} reviews:{total_reviews} staff:{total_staff} state-lic:{total_state_lic}"
     );
+    Ok(())
+}
+
+#[derive(Clone, Debug)]
+pub struct ReviewsSyncOptions {
+    pub paths: PathsConfig,
+    pub states: Vec<String>,
+    pub import_file: Option<PathBuf>,
+    pub cache_mode: CacheMode,
+}
+
+/// Syncs official CMS Care Compare (Hospital General Info, HCAHPS Patient Survey Star Ratings,
+/// and IPFQR Inpatient Psychiatric Quality) and/or imports a local review CSV/JSON file onto
+/// state shards, updating `index.json`.
+pub async fn run_reviews_sync(opts: ReviewsSyncOptions) -> Result<(), UpdaterError> {
+    let client = build_http_client()?;
+    let cache = DiskCache::new(opts.paths.cache_dir.clone(), opts.cache_mode);
+    let mut shards = load_existing_shards(&opts.paths.out_dir)?;
+
+    let target_states: Vec<String> = if opts.states.is_empty() {
+        shards.keys().cloned().collect()
+    } else {
+        opts.states
+            .iter()
+            .map(|s| s.to_ascii_uppercase())
+            .filter(|s| shards.contains_key(s))
+            .collect()
+    };
+
+    if target_states.is_empty() {
+        return Err(UpdaterError::Usage(
+            "No matching state shards found for `reviews-sync`.".to_string(),
+        ));
+    }
+
+    let cms_map = if opts.import_file.is_none() {
+        let (map, hits, fetched) = reviews::load_cms_quality_by_state(&client, &cache).await?;
+        eprintln!(
+            "recovery-index reviews-sync: CMS Care Compare loaded ({} states, cache {hits} hits / {fetched} fetched)",
+            map.len()
+        );
+        Some(map)
+    } else {
+        None
+    };
+
+    let today = today_utc_iso();
+    for state in &target_states {
+        let Some(catalog) = shards.get_mut(state) else {
+            continue;
+        };
+        let mut cms_matched = 0usize;
+        let mut hcahps_matched = 0usize;
+        let mut ipfqr_matched = 0usize;
+        let mut imported = 0usize;
+
+        if let Some(ref map) = cms_map {
+            if let Some(rows) = map.get(state) {
+                let s = reviews::apply_cms_quality_to_catalog(catalog, rows, &today);
+                cms_matched = s.facilities_matched;
+                hcahps_matched = s.with_hcahps;
+                ipfqr_matched = s.with_ipfqr;
+            }
+        }
+        if let Some(ref path) = opts.import_file {
+            imported = reviews::import_reviews_file_into_catalog(catalog, path)?;
+        }
+        for f in &mut catalog.facilities {
+            f.id = Some(f.stable_id());
+        }
+        let digest = write_state_shard(&opts.paths.out_dir, catalog)?;
+        rebuild_index_json(&opts.paths.out_dir)?;
+        println!(
+            "recovery-index reviews-sync [{state}]: CMS matched {cms_matched} ({hcahps_matched} HCAHPS, {ipfqr_matched} IPFQR) | imported {imported} | sha256: {}...",
+            &digest[..12]
+        );
+    }
+
+    rebuild_index_json(&opts.paths.out_dir)?;
     Ok(())
 }
 

@@ -2,8 +2,10 @@
 //! over a [`StateCatalog`].
 
 use crate::schema::{
-    Amenity, CareType, Coordinates, DietaryOption, ElectronicsPolicy, Facility, FoodSituation,
-    Payment, Setting, SmokingPolicy, StaffLicense, StateCatalog, VapingPolicy,
+    Accreditation, AdmissionPolicy, Amenity, CareType, Coordinates, DietaryOption,
+    ElectronicsPolicy, Facility, FoodSituation, MatPolicy, OffsitePassPolicy, OutsideItemsPolicy,
+    Payment, PetPolicy, Setting, SmokingPolicy, StaffLicense, StateCatalog, VapingPolicy,
+    VisitationPolicy,
 };
 
 /// Number of facility cards shown per page.
@@ -19,6 +21,7 @@ pub enum RecoverySort {
     #[default]
     Name,
     Distance,
+    HighestRated,
 }
 
 /// How multi-select license filters combine.
@@ -49,6 +52,20 @@ pub struct RecoveryQuery {
     pub smoking: Vec<SmokingPolicy>,
     /// Accepted vaping policies (OR semantics).
     pub vaping: Vec<VapingPolicy>,
+    /// Accepted visitation policies (OR semantics).
+    pub visitation: Vec<VisitationPolicy>,
+    /// Accepted off-site pass / leave policies (OR semantics).
+    pub offsite_passes: Vec<OffsitePassPolicy>,
+    /// Accepted MAT / medication policies (OR semantics).
+    pub mat_policy: Vec<MatPolicy>,
+    /// Accepted pet / service animal policies (OR semantics).
+    pub pet_policy: Vec<PetPolicy>,
+    /// Accepted admission / intake policies (OR semantics).
+    pub admission_policy: Vec<AdmissionPolicy>,
+    /// Accepted outside food / care package policies (OR semantics).
+    pub outside_items: Vec<OutsideItemsPolicy>,
+    /// Required external accreditations (AND semantics).
+    pub accreditations: Vec<Accreditation>,
     /// Desired clinical staff license types (strictly distinct: MD != DO, Psychiatrist != NP).
     pub staff_licenses: Vec<StaffLicense>,
     /// Whether `staff_licenses` requires any match or all matches.
@@ -61,6 +78,8 @@ pub struct RecoveryQuery {
     pub provider_id: Option<String>,
     /// When true, restrict results to facilities matched to an official state licensing record.
     pub only_state_licensed: bool,
+    /// When true, restrict results to facilities with CMS Care Compare ratings or public reviews.
+    pub only_with_reviews: bool,
     /// When true, restrict results to facilities with enriched amenities or staff license data.
     pub only_enriched: bool,
     pub origin: Option<Coordinates>,
@@ -94,12 +113,20 @@ pub struct OfferedFacets {
     pub electronics: Vec<ElectronicsPolicy>,
     pub smoking: Vec<SmokingPolicy>,
     pub vaping: Vec<VapingPolicy>,
+    pub visitation: Vec<VisitationPolicy>,
+    pub offsite_passes: Vec<OffsitePassPolicy>,
+    pub mat_policy: Vec<MatPolicy>,
+    pub pet_policy: Vec<PetPolicy>,
+    pub admission_policy: Vec<AdmissionPolicy>,
+    pub outside_items: Vec<OutsideItemsPolicy>,
+    pub accreditations: Vec<Accreditation>,
     pub staff_licenses: Vec<StaffLicense>,
     pub enriched_count: usize,
     pub dedicated_physician_count: usize,
     pub shared_network_facility_count: usize,
     pub network_provider_count: usize,
     pub state_licensed_count: usize,
+    pub reviews_count: usize,
 }
 
 impl OfferedFacets {
@@ -114,6 +141,9 @@ impl OfferedFacets {
             }
             if !f.state_licenses.is_empty() {
                 out.state_licensed_count += 1;
+            }
+            if f.reviews.as_ref().is_some_and(|r| !r.is_empty()) {
+                out.reviews_count += 1;
             }
             if let Some(profile) = &f.staffing_profile {
                 if profile.dedicated_physicians > 0 {
@@ -146,6 +176,27 @@ impl OfferedFacets {
             }
             if let Some(vaping) = f.lifestyle.vaping {
                 insert_sorted_unique(&mut out.vaping, vaping);
+            }
+            if let Some(v) = f.lifestyle.visitation {
+                insert_sorted_unique(&mut out.visitation, v);
+            }
+            if let Some(v) = f.lifestyle.offsite_passes {
+                insert_sorted_unique(&mut out.offsite_passes, v);
+            }
+            if let Some(v) = f.lifestyle.mat_policy {
+                insert_sorted_unique(&mut out.mat_policy, v);
+            }
+            if let Some(v) = f.lifestyle.pet_policy {
+                insert_sorted_unique(&mut out.pet_policy, v);
+            }
+            if let Some(v) = f.lifestyle.admission_policy {
+                insert_sorted_unique(&mut out.admission_policy, v);
+            }
+            if let Some(v) = f.lifestyle.outside_items {
+                insert_sorted_unique(&mut out.outside_items, v);
+            }
+            for &acc in &f.lifestyle.accreditations {
+                insert_sorted_unique(&mut out.accreditations, acc);
             }
             for &lic in &f.staff_licenses {
                 insert_sorted_unique(&mut out.staff_licenses, lic);
@@ -215,6 +266,7 @@ pub fn search_catalog(catalog: &StateCatalog, query: &RecoveryQuery) -> Recovery
         .iter()
         .filter(|f| !query.only_enriched || f.is_enriched())
         .filter(|f| !query.only_state_licensed || !f.state_licenses.is_empty())
+        .filter(|f| !query.only_with_reviews || f.reviews.as_ref().is_some_and(|r| !r.is_empty()))
         .filter(|f| matches_words(f, &words))
         .filter(|f| query.care.is_empty() || query.care.iter().any(|c| f.care.contains(c)))
         .filter(|f| {
@@ -258,6 +310,48 @@ pub fn search_catalog(catalog: &StateCatalog, query: &RecoveryQuery) -> Recovery
                 || f.lifestyle
                     .vaping
                     .is_some_and(|pol| query.vaping.contains(&pol))
+        })
+        .filter(|f| {
+            query.visitation.is_empty()
+                || f.lifestyle
+                    .visitation
+                    .is_some_and(|pol| query.visitation.contains(&pol))
+        })
+        .filter(|f| {
+            query.offsite_passes.is_empty()
+                || f.lifestyle
+                    .offsite_passes
+                    .is_some_and(|pol| query.offsite_passes.contains(&pol))
+        })
+        .filter(|f| {
+            query.mat_policy.is_empty()
+                || f.lifestyle
+                    .mat_policy
+                    .is_some_and(|pol| query.mat_policy.contains(&pol))
+        })
+        .filter(|f| {
+            query.pet_policy.is_empty()
+                || f.lifestyle
+                    .pet_policy
+                    .is_some_and(|pol| query.pet_policy.contains(&pol))
+        })
+        .filter(|f| {
+            query.admission_policy.is_empty()
+                || f.lifestyle
+                    .admission_policy
+                    .is_some_and(|pol| query.admission_policy.contains(&pol))
+        })
+        .filter(|f| {
+            query.outside_items.is_empty()
+                || f.lifestyle
+                    .outside_items
+                    .is_some_and(|pol| query.outside_items.contains(&pol))
+        })
+        .filter(|f| {
+            query
+                .accreditations
+                .iter()
+                .all(|a| f.lifestyle.accreditations.contains(a))
         })
         .filter(|f| matches_staff_licenses(f, &query.staff_licenses, query.staff_match_mode))
         .filter(|f| {
@@ -307,6 +401,30 @@ pub fn search_catalog(catalog: &StateCatalog, query: &RecoveryQuery) -> Recovery
                 (Some(_), None) => std::cmp::Ordering::Less,
                 (None, Some(_)) => std::cmp::Ordering::Greater,
                 (None, None) => by_name(a, b),
+            });
+        }
+        RecoverySort::HighestRated => {
+            matched.sort_by(|a, b| {
+                let ra = a.0.reviews.as_ref().and_then(|r| r.effective_rating());
+                let rb = b.0.reviews.as_ref().and_then(|r| r.effective_rating());
+                match (ra, rb) {
+                    (Some(x), Some(y)) => y.total_cmp(&x).then_with(|| {
+                        let ca =
+                            a.0.reviews
+                                .as_ref()
+                                .and_then(|r| r.review_count.or(r.cms_survey_count))
+                                .unwrap_or(0);
+                        let cb =
+                            b.0.reviews
+                                .as_ref()
+                                .and_then(|r| r.review_count.or(r.cms_survey_count))
+                                .unwrap_or(0);
+                        cb.cmp(&ca).then_with(|| by_name(a, b))
+                    }),
+                    (Some(_), None) => std::cmp::Ordering::Less,
+                    (None, Some(_)) => std::cmp::Ordering::Greater,
+                    (None, None) => by_name(a, b),
+                }
             });
         }
         _ => matched.sort_by(by_name),
@@ -378,6 +496,35 @@ fn matches_words(facility: &Facility, words: &[String]) -> bool {
     }
     if let Some(food) = facility.lifestyle.food {
         fields.push(food.label().to_lowercase());
+    }
+    if let Some(v) = facility.lifestyle.visitation {
+        fields.push(v.label().to_lowercase());
+    }
+    if let Some(v) = facility.lifestyle.offsite_passes {
+        fields.push(v.label().to_lowercase());
+    }
+    if let Some(v) = facility.lifestyle.mat_policy {
+        fields.push(v.label().to_lowercase());
+    }
+    if let Some(v) = facility.lifestyle.pet_policy {
+        fields.push(v.label().to_lowercase());
+    }
+    if let Some(v) = facility.lifestyle.admission_policy {
+        fields.push(v.label().to_lowercase());
+    }
+    if let Some(v) = facility.lifestyle.outside_items {
+        fields.push(v.label().to_lowercase());
+    }
+    for acc in &facility.lifestyle.accreditations {
+        fields.push(acc.label().to_lowercase());
+    }
+    if let Some(rev) = &facility.reviews {
+        if let Some(summary) = &rev.summary {
+            fields.push(summary.to_lowercase());
+        }
+        for theme in &rev.themes {
+            fields.push(theme.label().to_lowercase());
+        }
     }
     for lic in &facility.staff_licenses {
         fields.push(lic.label().to_lowercase());
