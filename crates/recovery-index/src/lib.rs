@@ -1,12 +1,14 @@
 //! Shared recovery & mental-health facility index schema, deterministic search engine,
 //! and (under the `cli` feature) 4-layer cached in-repo updater tool.
 
+pub mod hybrid_search;
 pub mod schema;
 pub mod search;
 
 #[cfg(feature = "cli")]
 pub mod updater;
 
+pub use hybrid_search::*;
 pub use schema::*;
 pub use search::*;
 
