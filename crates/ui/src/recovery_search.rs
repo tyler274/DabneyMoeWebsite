@@ -465,7 +465,7 @@ pub fn RecoveryToolPage() -> impl IntoView {
                 <div class="rounded-xl border border-white/10 bg-slate-900/50 p-4 text-xs leading-relaxed text-slate-400">
                     <p class="font-semibold text-slate-200">"Data Sources, Caching & Provenance"</p>
                     <p class="mt-1">
-                        "Base directory listings come from SAMHSA FindTreatment.gov. Staff license distinctions (MD vs DO, Psychiatrist vs PMHNP/NP vs PA, PhD vs PsyD, LCSW, LPC, LMFT) are enriched via the CMS NPPES NPI Registry and facility team pages; non-care amenities (pools, hot tubs, food, electronic device policies, rooms, pets) come from facility pages and curated in-repo overrides ("
+                        "Base directory listings come from SAMHSA FindTreatment.gov. Staff license distinctions (MD vs DO, Psychiatrist vs PMHNP/NP vs PA, PhD vs PsyD, LCSW, LPC, LMFT) are enriched via the CMS NPPES NPI Registry, state licensing boards, and facility team pages. Policies (phones/laptops, visitation, off-site passes, MAT, pets, intake, blackout periods, accreditations) and non-care amenities come from facility websites and curated overrides, while quality ratings and psychiatric safety metrics come from CMS Care Compare / HCAHPS / IPFQR and public review profiles ("
                         <code class="rounded bg-white/5 px-1.5 py-0.5 text-slate-200">"cargo run -p recovery-index --features cli"</code>
                         "). State shards are SHA-256 versioned and cached in your browser's Cache Storage for instant repeat loads and offline resilience. Always confirm current policies directly with the facility before admission."
                     </p>
@@ -535,12 +535,20 @@ pub fn RecoverySearchSection(
     let selected_electronics = RwSignal::new(Vec::<ElectronicsPolicy>::new());
     let selected_smoking = RwSignal::new(Vec::<SmokingPolicy>::new());
     let selected_vaping = RwSignal::new(Vec::<VapingPolicy>::new());
+    let selected_visitation = RwSignal::new(Vec::<VisitationPolicy>::new());
+    let selected_offsite_passes = RwSignal::new(Vec::<OffsitePassPolicy>::new());
+    let selected_mat = RwSignal::new(Vec::<MatPolicy>::new());
+    let selected_pets = RwSignal::new(Vec::<PetPolicy>::new());
+    let selected_admission = RwSignal::new(Vec::<AdmissionPolicy>::new());
+    let selected_outside_items = RwSignal::new(Vec::<OutsideItemsPolicy>::new());
+    let selected_accreditations = RwSignal::new(Vec::<Accreditation>::new());
     let selected_staff = RwSignal::new(Vec::<StaffLicense>::new());
     let staff_match_mode = RwSignal::new(StaffMatchMode::Any);
     let only_dedicated_physician = RwSignal::new(false);
     let only_shared_network = RwSignal::new(false);
     let only_state_licensed = RwSignal::new(false);
     let selected_provider_id = RwSignal::new(Option::<String>::None);
+    let only_with_reviews = RwSignal::new(false);
     let only_enriched = RwSignal::new(false);
 
     // Collapsible filter drawers
@@ -703,6 +711,13 @@ pub fn RecoverySearchSection(
             + selected_electronics.with(Vec::len)
             + selected_smoking.with(Vec::len)
             + selected_vaping.with(Vec::len)
+            + selected_visitation.with(Vec::len)
+            + selected_offsite_passes.with(Vec::len)
+            + selected_mat.with(Vec::len)
+            + selected_pets.with(Vec::len)
+            + selected_admission.with(Vec::len)
+            + selected_outside_items.with(Vec::len)
+            + selected_accreditations.with(Vec::len)
     });
 
     let network_by_id = Memo::new(move |_| {
@@ -732,6 +747,7 @@ pub fn RecoverySearchSection(
             + usize::from(only_shared_network.get())
             + usize::from(only_state_licensed.get())
             + usize::from(selected_provider_id.get().is_some())
+            + usize::from(only_with_reviews.get())
             + usize::from(only_enriched.get())
             + usize::from(origin.get().is_some())
             + usize::from(!search_text.get().trim().is_empty())
@@ -750,12 +766,20 @@ pub fn RecoverySearchSection(
             electronics: selected_electronics.get(),
             smoking: selected_smoking.get(),
             vaping: selected_vaping.get(),
+            visitation: selected_visitation.get(),
+            offsite_passes: selected_offsite_passes.get(),
+            mat_policy: selected_mat.get(),
+            pet_policy: selected_pets.get(),
+            admission_policy: selected_admission.get(),
+            outside_items: selected_outside_items.get(),
+            accreditations: selected_accreditations.get(),
             staff_licenses: selected_staff.get(),
             staff_match_mode: staff_match_mode.get(),
             only_dedicated_physician: only_dedicated_physician.get(),
             only_shared_network: only_shared_network.get(),
             provider_id: selected_provider_id.get(),
             only_state_licensed: only_state_licensed.get(),
+            only_with_reviews: only_with_reviews.get(),
             only_enriched: only_enriched.get(),
             origin: origin.get(),
             radius_km: radius_km.get(),
@@ -776,12 +800,20 @@ pub fn RecoverySearchSection(
         selected_electronics.set(Vec::new());
         selected_smoking.set(Vec::new());
         selected_vaping.set(Vec::new());
+        selected_visitation.set(Vec::new());
+        selected_offsite_passes.set(Vec::new());
+        selected_mat.set(Vec::new());
+        selected_pets.set(Vec::new());
+        selected_admission.set(Vec::new());
+        selected_outside_items.set(Vec::new());
+        selected_accreditations.set(Vec::new());
         selected_staff.set(Vec::new());
         staff_match_mode.set(StaffMatchMode::Any);
         only_dedicated_physician.set(false);
         only_shared_network.set(false);
         only_state_licensed.set(false);
         selected_provider_id.set(None);
+        only_with_reviews.set(false);
         only_enriched.set(false);
         origin.set(None);
         coords_input.set(String::new());
@@ -1137,9 +1169,9 @@ pub fn RecoverySearchSection(
                             let count = lifestyle_filter_count.get();
                             let arrow = if show_lifestyle_filters.get() { "▲" } else { "▼" };
                             if count > 0 {
-                                format!("Amenities, Food & Devices ({count}) {arrow}")
+                                format!("Amenities, Food, Devices & Policies ({count}) {arrow}")
                             } else {
-                                format!("Amenities, Food & Devices {arrow}")
+                                format!("Amenities, Food, Devices & Policies {arrow}")
                             }
                         }}
                     </button>
@@ -1213,6 +1245,31 @@ pub fn RecoverySearchSection(
                                 let n = offered_facets.get().network_provider_count;
                                 let arrow = if show_network_explorer.get() { "▲" } else { "▼" };
                                 format!("Shared Staff Network ({n}) {arrow}")
+                            }}
+                        </button>
+                    </Show>
+
+                    <Show when=move || { offered_facets.get().reviews_count > 0 }>
+                        <button
+                            type="button"
+                            aria-pressed=move || only_with_reviews.get().to_string()
+                            on:click=move |_| {
+                                only_with_reviews.update(|v| *v = !*v);
+                                page.set(0);
+                            }
+                            class=move || {
+                                if only_with_reviews.get() {
+                                    "min-h-[38px] rounded-full border border-amber-400/60 bg-amber-500/20 px-3 py-1.5 text-xs font-semibold text-amber-100 transition"
+                                } else {
+                                    "min-h-[38px] rounded-full border border-white/15 bg-white/[0.03] px-3 py-1.5 text-xs text-slate-300 transition hover:border-amber-400/40 hover:text-white"
+                                }
+                            }
+                        >
+                            {move || {
+                                format!(
+                                    "Reviews & CMS quality ({})",
+                                    offered_facets.get().reviews_count
+                                )
                             }}
                         </button>
                     </Show>
@@ -1508,6 +1565,248 @@ pub fn RecoverySearchSection(
                                         .collect_view()}
                                 </div>
                             </div>
+                        </div>
+                    </div>
+
+                    // Expanded Policies: Visitation, Off-site Passes, MAT, Pets, Intake, Outside Items
+                    <div class="grid gap-4 border-t border-white/10 pt-3 md:grid-cols-2">
+                        <div>
+                            <p class="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                                "Family Visitation Policy"
+                            </p>
+                            <div class="flex flex-wrap gap-1.5">
+                                {VisitationPolicy::ALL
+                                    .iter()
+                                    .copied()
+                                    .map(|pol| {
+                                        let is_on = move || selected_visitation.with(|v| v.contains(&pol));
+                                        view! {
+                                            <button
+                                                type="button"
+                                                aria-pressed=move || is_on().to_string()
+                                                on:click=move |_| {
+                                                    toggle_vec(selected_visitation, pol);
+                                                    page.set(0);
+                                                }
+                                                class=move || {
+                                                    if is_on() {
+                                                        "min-h-[32px] rounded-full border border-sky-400/60 bg-sky-500/20 px-2.5 py-1 text-xs font-semibold text-sky-100 transition"
+                                                    } else {
+                                                        "min-h-[32px] rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-xs text-slate-300 transition hover:border-white/25 hover:text-white"
+                                                    }
+                                                }
+                                            >
+                                                {pol.label()}
+                                            </button>
+                                        }
+                                    })
+                                    .collect_view()}
+                            </div>
+                        </div>
+                        <div>
+                            <p class="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                                "Off-Site Passes & Outings"
+                            </p>
+                            <div class="flex flex-wrap gap-1.5">
+                                {OffsitePassPolicy::ALL
+                                    .iter()
+                                    .copied()
+                                    .map(|pol| {
+                                        let is_on = move || selected_offsite_passes.with(|v| v.contains(&pol));
+                                        view! {
+                                            <button
+                                                type="button"
+                                                aria-pressed=move || is_on().to_string()
+                                                on:click=move |_| {
+                                                    toggle_vec(selected_offsite_passes, pol);
+                                                    page.set(0);
+                                                }
+                                                class=move || {
+                                                    if is_on() {
+                                                        "min-h-[32px] rounded-full border border-sky-400/60 bg-sky-500/20 px-2.5 py-1 text-xs font-semibold text-sky-100 transition"
+                                                    } else {
+                                                        "min-h-[32px] rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-xs text-slate-300 transition hover:border-white/25 hover:text-white"
+                                                    }
+                                                }
+                                            >
+                                                {pol.label()}
+                                            </button>
+                                        }
+                                    })
+                                    .collect_view()}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid gap-4 border-t border-white/10 pt-3 md:grid-cols-2">
+                        <div>
+                            <p class="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                                "MAT / Medication-Assisted Treatment Policy"
+                            </p>
+                            <div class="flex flex-wrap gap-1.5">
+                                {MatPolicy::ALL
+                                    .iter()
+                                    .copied()
+                                    .map(|pol| {
+                                        let is_on = move || selected_mat.with(|v| v.contains(&pol));
+                                        view! {
+                                            <button
+                                                type="button"
+                                                aria-pressed=move || is_on().to_string()
+                                                on:click=move |_| {
+                                                    toggle_vec(selected_mat, pol);
+                                                    page.set(0);
+                                                }
+                                                class=move || {
+                                                    if is_on() {
+                                                        "min-h-[32px] rounded-full border border-violet-400/60 bg-violet-500/20 px-2.5 py-1 text-xs font-semibold text-violet-100 transition"
+                                                    } else {
+                                                        "min-h-[32px] rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-xs text-slate-300 transition hover:border-white/25 hover:text-white"
+                                                    }
+                                                }
+                                            >
+                                                {pol.label()}
+                                            </button>
+                                        }
+                                    })
+                                    .collect_view()}
+                            </div>
+                        </div>
+                        <div>
+                            <p class="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                                "Pet & Service Animal Policy"
+                            </p>
+                            <div class="flex flex-wrap gap-1.5">
+                                {PetPolicy::ALL
+                                    .iter()
+                                    .copied()
+                                    .map(|pol| {
+                                        let is_on = move || selected_pets.with(|v| v.contains(&pol));
+                                        view! {
+                                            <button
+                                                type="button"
+                                                aria-pressed=move || is_on().to_string()
+                                                on:click=move |_| {
+                                                    toggle_vec(selected_pets, pol);
+                                                    page.set(0);
+                                                }
+                                                class=move || {
+                                                    if is_on() {
+                                                        "min-h-[32px] rounded-full border border-teal-400/60 bg-teal-500/20 px-2.5 py-1 text-xs font-semibold text-teal-100 transition"
+                                                    } else {
+                                                        "min-h-[32px] rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-xs text-slate-300 transition hover:border-white/25 hover:text-white"
+                                                    }
+                                                }
+                                            >
+                                                {pol.label()}
+                                            </button>
+                                        }
+                                    })
+                                    .collect_view()}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid gap-4 border-t border-white/10 pt-3 md:grid-cols-2">
+                        <div>
+                            <p class="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                                "Admission & Intake Speed"
+                            </p>
+                            <div class="flex flex-wrap gap-1.5">
+                                {AdmissionPolicy::ALL
+                                    .iter()
+                                    .copied()
+                                    .map(|pol| {
+                                        let is_on = move || selected_admission.with(|v| v.contains(&pol));
+                                        view! {
+                                            <button
+                                                type="button"
+                                                aria-pressed=move || is_on().to_string()
+                                                on:click=move |_| {
+                                                    toggle_vec(selected_admission, pol);
+                                                    page.set(0);
+                                                }
+                                                class=move || {
+                                                    if is_on() {
+                                                        "min-h-[32px] rounded-full border border-emerald-400/60 bg-emerald-500/20 px-2.5 py-1 text-xs font-semibold text-emerald-100 transition"
+                                                    } else {
+                                                        "min-h-[32px] rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-xs text-slate-300 transition hover:border-white/25 hover:text-white"
+                                                    }
+                                                }
+                                            >
+                                                {pol.label()}
+                                            </button>
+                                        }
+                                    })
+                                    .collect_view()}
+                            </div>
+                        </div>
+                        <div>
+                            <p class="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                                "Outside Food & Care Packages"
+                            </p>
+                            <div class="flex flex-wrap gap-1.5">
+                                {OutsideItemsPolicy::ALL
+                                    .iter()
+                                    .copied()
+                                    .map(|pol| {
+                                        let is_on = move || selected_outside_items.with(|v| v.contains(&pol));
+                                        view! {
+                                            <button
+                                                type="button"
+                                                aria-pressed=move || is_on().to_string()
+                                                on:click=move |_| {
+                                                    toggle_vec(selected_outside_items, pol);
+                                                    page.set(0);
+                                                }
+                                                class=move || {
+                                                    if is_on() {
+                                                        "min-h-[32px] rounded-full border border-cyan-400/60 bg-cyan-500/20 px-2.5 py-1 text-xs font-semibold text-cyan-100 transition"
+                                                    } else {
+                                                        "min-h-[32px] rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-xs text-slate-300 transition hover:border-white/25 hover:text-white"
+                                                    }
+                                                }
+                                            >
+                                                {pol.label()}
+                                            </button>
+                                        }
+                                    })
+                                    .collect_view()}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="border-t border-white/10 pt-3">
+                        <p class="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                            "Accreditations & Ethical Certifications (matches all selected)"
+                        </p>
+                        <div class="flex flex-wrap gap-1.5">
+                            {Accreditation::ALL
+                                .iter()
+                                .copied()
+                                .map(|acc| {
+                                    let is_on = move || selected_accreditations.with(|v| v.contains(&acc));
+                                    view! {
+                                        <button
+                                            type="button"
+                                            aria-pressed=move || is_on().to_string()
+                                            on:click=move |_| {
+                                                toggle_vec(selected_accreditations, acc);
+                                                page.set(0);
+                                            }
+                                            class=move || {
+                                                if is_on() {
+                                                    "min-h-[32px] rounded-full border border-amber-400/60 bg-amber-500/20 px-2.5 py-1 text-xs font-semibold text-amber-100 transition"
+                                                } else {
+                                                    "min-h-[32px] rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-xs text-slate-300 transition hover:border-white/25 hover:text-white"
+                                                }
+                                            }
+                                        >
+                                            {acc.label()}
+                                        </button>
+                                    }
+                                })
+                                .collect_view()}
                         </div>
                     </div>
                 </div>
@@ -2126,6 +2425,24 @@ pub fn RecoverySearchSection(
                                 </button>
                                 <button
                                     type="button"
+                                    disabled=move || offered_facets.get().reviews_count == 0
+                                    aria-pressed=move || (sort_mode.get() == RecoverySort::HighestRated).to_string()
+                                    on:click=move |_| {
+                                        sort_mode.set(RecoverySort::HighestRated);
+                                        page.set(0);
+                                    }
+                                    class=move || {
+                                        if sort_mode.get() == RecoverySort::HighestRated {
+                                            "rounded-full border border-amber-400/50 bg-amber-500/15 px-3 py-1 font-semibold text-amber-200"
+                                        } else {
+                                            "rounded-full border border-white/10 px-3 py-1 text-slate-400 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                                        }
+                                    }
+                                >
+                                    "Highest rated"
+                                </button>
+                                <button
+                                    type="button"
                                     disabled=move || origin.get().is_none()
                                     aria-pressed=move || (sort_mode.get() == RecoverySort::Distance).to_string()
                                     on:click=move |_| {
@@ -2315,14 +2632,31 @@ fn render_facility_card(
     let electronics = f.lifestyle.electronics;
     let smoking = f.lifestyle.smoking;
     let vaping = f.lifestyle.vaping;
+    let visitation = f.lifestyle.visitation;
+    let offsite_passes = f.lifestyle.offsite_passes;
+    let mat_policy = f.lifestyle.mat_policy;
+    let pet_policy = f.lifestyle.pet_policy;
+    let admission_policy = f.lifestyle.admission_policy;
+    let outside_items = f.lifestyle.outside_items;
+    let blackout_days = f.lifestyle.blackout_days;
+    let accreditations = f.lifestyle.accreditations.clone();
     let lifestyle_notes = f.lifestyle.notes.clone();
+    let reviews = f.reviews.clone().filter(|r| !r.is_empty());
     let enrichment = f.enrichment.clone();
     let has_living_details = !amenities.is_empty()
         || food.is_some()
         || !dietary.is_empty()
         || electronics.is_some()
         || smoking.is_some()
-        || vaping.is_some();
+        || vaping.is_some()
+        || visitation.is_some()
+        || offsite_passes.is_some()
+        || mat_policy.is_some()
+        || pet_policy.is_some()
+        || admission_policy.is_some()
+        || outside_items.is_some()
+        || blackout_days.is_some()
+        || !accreditations.is_empty();
 
     let save_name = match &f.site_name {
         Some(site) if !site.trim().is_empty() => format!("{} ({})", f.name, site),
@@ -2349,6 +2683,8 @@ fn render_facility_card(
                                     let cls = match src {
                                         DataSource::Verified => "rounded-full border border-emerald-400/50 bg-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold text-emerald-200",
                                         DataSource::StateLicense => "rounded-full border border-cyan-400/45 bg-cyan-500/15 px-2 py-0.5 text-[10px] font-medium text-cyan-200",
+                                        DataSource::CmsCareCompare => "rounded-full border border-amber-400/50 bg-amber-500/20 px-2 py-0.5 text-[10px] font-semibold text-amber-100",
+                                        DataSource::PublicReviews => "rounded-full border border-yellow-400/40 bg-yellow-500/15 px-2 py-0.5 text-[10px] font-medium text-yellow-100",
                                         DataSource::Nppes => "rounded-full border border-amber-400/35 bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-200",
                                         DataSource::Website => "rounded-full border border-teal-400/35 bg-teal-500/10 px-2 py-0.5 text-[10px] text-teal-200",
                                         DataSource::Llm => "rounded-full border border-indigo-400/40 bg-indigo-500/15 px-2 py-0.5 text-[10px] text-indigo-200",
@@ -2613,6 +2949,167 @@ fn render_facility_card(
                     }
                 })}
 
+                // Reviews & CMS Care Compare Quality
+                {reviews.map(|rev| {
+                    let rating = rev.rating;
+                    let review_count = rev.review_count;
+                    let cms_overall = rev.cms_overall_stars;
+                    let cms_survey = rev.cms_patient_survey_stars;
+                    let cms_survey_count = rev.cms_survey_count;
+                    let cms_url = rev.medicare_care_compare_url();
+                    let followup = rev.ipfqr_followup_30d_pct;
+                    let restraint = rev.ipfqr_restraint_rate;
+                    let seclusion = rev.ipfqr_seclusion_rate;
+                    let themes = rev.themes.clone();
+                    let summary = rev.summary.clone().filter(|s| !s.trim().is_empty());
+                    let external_links: Vec<(String, String)> = rev
+                        .sources
+                        .iter()
+                        .filter_map(|s| {
+                            let url = s
+                                .url
+                                .as_deref()
+                                .filter(|u| u.starts_with("https://") || u.starts_with("http://"))?;
+                            let label = match (s.rating, s.review_count) {
+                                (Some(r), Some(c)) => format!("{} ({r:.1} ★ · {c})", s.kind.label()),
+                                (Some(r), None) => format!("{} ({r:.1} ★)", s.kind.label()),
+                                _ => s.kind.label().to_string(),
+                            };
+                            Some((label, url.to_string()))
+                        })
+                        .take(4)
+                        .collect();
+
+                    view! {
+                        <div class="space-y-1.5 rounded-lg border border-amber-400/25 bg-amber-950/15 p-2">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <span class="text-[10px] font-semibold uppercase tracking-wider text-amber-200/90">
+                                    "Reviews & Quality"
+                                </span>
+                                {cms_url.map(|url| {
+                                    let click_url = url.clone();
+                                    view! {
+                                        <a
+                                            href=url
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            on:click=move |ev| {
+                                                if open_site_or_external(&click_url) {
+                                                    ev.prevent_default();
+                                                }
+                                            }
+                                            class="text-[10px] font-medium text-amber-200 underline-offset-2 hover:underline"
+                                        >
+                                            "Medicare Care Compare"
+                                        </a>
+                                    }
+                                })}
+                            </div>
+                            <div class="flex flex-wrap gap-1">
+                                {rating.map(|r| {
+                                    let text = match review_count {
+                                        Some(c) if c > 0 => format!("{r:.1} ★ ({c} reviews)"),
+                                        _ => format!("{r:.1} ★ public rating"),
+                                    };
+                                    view! {
+                                        <span class="rounded-full border border-yellow-400/45 bg-yellow-500/20 px-2 py-0.5 text-[10px] font-semibold text-yellow-100">
+                                            {text}
+                                        </span>
+                                    }
+                                })}
+                                {cms_overall.map(|s| {
+                                    view! {
+                                        <span class="rounded-full border border-amber-400/45 bg-amber-500/20 px-2 py-0.5 text-[10px] font-semibold text-amber-100">
+                                            {format!("CMS Overall: {s}/5 ★")}
+                                        </span>
+                                    }
+                                })}
+                                {cms_survey.map(|s| {
+                                    let text = match cms_survey_count {
+                                        Some(c) if c > 0 => format!("CMS HCAHPS Survey: {s}/5 ★ ({c})"),
+                                        _ => format!("CMS HCAHPS Survey: {s}/5 ★"),
+                                    };
+                                    view! {
+                                        <span class="rounded-full border border-amber-300/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-100">
+                                            {text}
+                                        </span>
+                                    }
+                                })}
+                                {followup.map(|pct| {
+                                    view! {
+                                        <span class="rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-100">
+                                            {format!("30-day psych follow-up: {pct}%")}
+                                        </span>
+                                    }
+                                })}
+                                {restraint.map(|r| {
+                                    view! {
+                                        <span class="rounded-full border border-sky-400/35 bg-sky-500/10 px-2 py-0.5 text-[10px] text-sky-100">
+                                            {format!("Restraint: {r:.2}/1k hrs")}
+                                        </span>
+                                    }
+                                })}
+                                {seclusion.map(|s| {
+                                    view! {
+                                        <span class="rounded-full border border-sky-400/35 bg-sky-500/10 px-2 py-0.5 text-[10px] text-sky-100">
+                                            {format!("Seclusion: {s:.2}/1k hrs")}
+                                        </span>
+                                    }
+                                })}
+                            </div>
+                            {(!themes.is_empty()).then(|| {
+                                view! {
+                                    <div class="flex flex-wrap gap-1">
+                                        {themes
+                                            .into_iter()
+                                            .map(|theme| {
+                                                let cls = if theme.is_caution() {
+                                                    "rounded-full border border-rose-400/40 bg-rose-500/15 px-2 py-0.5 text-[10px] font-medium text-rose-100"
+                                                } else {
+                                                    "rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] text-emerald-200"
+                                                };
+                                                view! { <span class=cls>{theme.label()}</span> }
+                                            })
+                                            .collect_view()}
+                                    </div>
+                                }
+                            })}
+                            {(!external_links.is_empty()).then(|| {
+                                view! {
+                                    <div class="flex flex-wrap gap-2 pt-0.5">
+                                        {external_links
+                                            .into_iter()
+                                            .map(|(label, url)| {
+                                                let click_url = url.clone();
+                                                view! {
+                                                    <a
+                                                        href=url
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        on:click=move |ev| {
+                                                            if open_site_or_external(&click_url) {
+                                                                ev.prevent_default();
+                                                            }
+                                                        }
+                                                        class="text-[10px] font-medium text-cyan-300 underline-offset-2 hover:underline"
+                                                    >
+                                                        {label}
+                                                    </a>
+                                                }
+                                            })
+                                            .collect_view()}
+                                    </div>
+                                }
+                            })}
+                            {summary.map(|text| {
+                                view! {
+                                    <p class="text-[11px] leading-relaxed text-slate-300">{text}</p>
+                                }
+                            })}
+                        </div>
+                    }
+                })}
+
                 // Non-care Amenities, Food & Electronic Device Policies
                 {has_living_details.then(|| {
                     view! {
@@ -2621,6 +3118,16 @@ fn render_facility_card(
                                 "Living, Amenities & Policies"
                             </span>
                             <div class="flex flex-wrap gap-1">
+                                {accreditations
+                                    .into_iter()
+                                    .map(|acc| {
+                                        view! {
+                                            <span class="rounded-full border border-amber-400/45 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-100">
+                                                {acc.label()}
+                                            </span>
+                                        }
+                                    })
+                                    .collect_view()}
                                 {food.map(|f_sit| {
                                     view! {
                                         <span class="rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-100">
@@ -2632,6 +3139,55 @@ fn render_facility_card(
                                     view! {
                                         <span class="rounded-full border border-cyan-400/40 bg-cyan-500/15 px-2 py-0.5 text-[10px] font-medium text-cyan-100">
                                             {el.short_label()}
+                                        </span>
+                                    }
+                                })}
+                                {blackout_days.map(|days| {
+                                    view! {
+                                        <span class="rounded-full border border-rose-400/40 bg-rose-500/15 px-2 py-0.5 text-[10px] font-medium text-rose-100">
+                                            {format!("Blackout: {days}d")}
+                                        </span>
+                                    }
+                                })}
+                                {visitation.map(|pol| {
+                                    view! {
+                                        <span class="rounded-full border border-sky-400/40 bg-sky-500/15 px-2 py-0.5 text-[10px] font-medium text-sky-100">
+                                            {pol.short_label()}
+                                        </span>
+                                    }
+                                })}
+                                {offsite_passes.map(|pol| {
+                                    view! {
+                                        <span class="rounded-full border border-sky-300/35 bg-sky-500/10 px-2 py-0.5 text-[10px] text-sky-100">
+                                            {pol.short_label()}
+                                        </span>
+                                    }
+                                })}
+                                {mat_policy.map(|pol| {
+                                    view! {
+                                        <span class="rounded-full border border-violet-400/40 bg-violet-500/15 px-2 py-0.5 text-[10px] font-medium text-violet-100">
+                                            {pol.short_label()}
+                                        </span>
+                                    }
+                                })}
+                                {pet_policy.map(|pol| {
+                                    view! {
+                                        <span class="rounded-full border border-teal-400/40 bg-teal-500/15 px-2 py-0.5 text-[10px] font-medium text-teal-100">
+                                            {pol.short_label()}
+                                        </span>
+                                    }
+                                })}
+                                {admission_policy.map(|pol| {
+                                    view! {
+                                        <span class="rounded-full border border-emerald-400/35 bg-emerald-500/10 px-2 py-0.5 text-[10px] text-emerald-100">
+                                            {pol.short_label()}
+                                        </span>
+                                    }
+                                })}
+                                {outside_items.map(|pol| {
+                                    view! {
+                                        <span class="rounded-full border border-cyan-300/30 bg-cyan-500/10 px-2 py-0.5 text-[10px] text-cyan-100">
+                                            {pol.short_label()}
                                         </span>
                                     }
                                 })}
@@ -2892,7 +3448,7 @@ mod tests {
         assert!(html.contains("Find Mental Health &amp; Recovery Care Near You"));
         assert!(html.contains("Colorado"));
         assert!(html.contains("tel:988"));
-        assert!(html.contains("Amenities, Food &amp; Devices"));
+        assert!(html.contains("Amenities, Food, Devices &amp; Policies"));
         assert!(html.contains("Staff Licenses"));
         assert!(html.contains("100% On-Device Search"));
     }

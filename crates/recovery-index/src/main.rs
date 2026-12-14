@@ -9,16 +9,18 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use recovery_index::schema::{
-    Amenity, DietaryOption, ElectronicsPolicy, FoodSituation, ProviderRole, SmokingPolicy,
-    StaffArrangement, StaffLicense, VapingPolicy, WellnessRole,
+    Accreditation, AdmissionPolicy, Amenity, DietaryOption, ElectronicsPolicy, FoodSituation,
+    MatPolicy, OffsitePassPolicy, OutsideItemsPolicy, PetPolicy, ProviderRole, ReviewTheme,
+    SmokingPolicy, StaffArrangement, StaffLicense, VapingPolicy, VisitationPolicy, WellnessRole,
 };
 use recovery_index::updater::cache::CacheMode;
 use recovery_index::updater::llm::{LlmBackend, LlmConfig};
 use recovery_index::updater::state_licensing::StateSyncRequest;
 use recovery_index::updater::{
-    run_add_provider, run_enrich, run_find, run_import, run_network, run_rebuild, run_set_override,
-    run_state_adapters, run_state_sync, run_stats, AddProviderOptions, EnrichOptions,
-    ImportOptions, PathsConfig, SetOverrideOptions, StateSyncOptions, UpdaterError,
+    run_add_provider, run_enrich, run_find, run_import, run_network, run_rebuild, run_reviews_sync,
+    run_set_override, run_state_adapters, run_state_sync, run_stats, AddProviderOptions,
+    EnrichOptions, ImportOptions, PathsConfig, ReviewsSyncOptions, SetOverrideOptions,
+    StateSyncOptions, UpdaterError,
 };
 
 const USAGE: &str = "\
@@ -33,15 +35,23 @@ COMMANDS:
             [--out DIR] [--overrides DIR] [--cache-dir DIR] [--offline | --refresh]
 
   enrich    Enrich existing state shards via cached CMS NPPES (exact MD/DO/Psychiatrist/NP/PA
-            staff licenses) + cached facility websites (pools, hot tubs, food, devices, rooms)
+            staff licenses) + CMS Care Compare / HCAHPS / IPFQR quality & reviews + cached facility
+            websites (amenities, food, expanded policies, accreditations, JSON-LD reviews)
             + optional cached LLM extraction (codex/claude/openai/ollama) + curated TOML overrides,
             then update index.json SHA-256 hashes.
-            [--states CO,AZ,NY,CA] [--limit N] [--residential-first]
-            [--skip-nppes] [--skip-state-licensing] [--skip-web]
+            [--states CA,CO,TX] [--limit N] [--residential-first]
+            [--skip-nppes] [--skip-state-licensing] [--skip-reviews] [--skip-web]
             [--llm codex|claude|openai|ollama] [--llm-model MODEL]
             [--llm-base-url URL] [--llm-concurrency N]
             [--offline | --refresh]
             [--out DIR] [--overrides DIR] [--cache-dir DIR]
+
+  reviews-sync
+            Sync official CMS Care Compare (Hospital General Info, HCAHPS Patient Survey Star
+            Ratings, and IPFQR Inpatient Psychiatric Facility Quality) and/or import a local
+            public review CSV/JSON file onto state shards, then update index.json.
+            [--states CA,CO,TX] [--import-file FILE]
+            [--offline | --refresh] [--out DIR] [--cache-dir DIR]
 
   state-sync
             Sync official state facility and provider licensing registries (Open Data APIs,
@@ -100,6 +110,7 @@ async fn main() -> ExitCode {
     let result = match args[0].as_str() {
         "import" => cmd_import(&args[1..]).await,
         "enrich" => cmd_enrich(&args[1..]).await,
+        "reviews-sync" => cmd_reviews_sync(&args[1..]).await,
         "state-sync" => cmd_state_sync(&args[1..]).await,
         "state-adapters" => cmd_state_adapters(&args[1..]),
         "rebuild" => cmd_rebuild(&args[1..]),
@@ -188,6 +199,7 @@ async fn cmd_enrich(args: &[String]) -> Result<(), UpdaterError> {
         residential_first: false,
         skip_nppes: false,
         skip_state_licensing: false,
+        skip_reviews: false,
         skip_web: false,
         llm: None,
         cache_mode: CacheMode::Normal,
@@ -213,6 +225,7 @@ async fn cmd_enrich(args: &[String]) -> Result<(), UpdaterError> {
             "--residential-first" => opts.residential_first = true,
             "--skip-nppes" => opts.skip_nppes = true,
             "--skip-state-licensing" => opts.skip_state_licensing = true,
+            "--skip-reviews" => opts.skip_reviews = true,
             "--skip-web" => opts.skip_web = true,
             "--llm" => {
                 let raw = next_val(&mut it, "--llm")?;
@@ -253,6 +266,37 @@ async fn cmd_enrich(args: &[String]) -> Result<(), UpdaterError> {
         opts.llm = Some(cfg);
     }
     run_enrich(opts).await
+}
+
+async fn cmd_reviews_sync(args: &[String]) -> Result<(), UpdaterError> {
+    let mut opts = ReviewsSyncOptions {
+        paths: PathsConfig::default(),
+        states: Vec::new(),
+        import_file: None,
+        cache_mode: CacheMode::Normal,
+    };
+    let mut it = args.iter();
+    while let Some(arg) = it.next() {
+        match arg.as_str() {
+            "--states" => opts
+                .states
+                .extend(parse_csv_states(next_val(&mut it, "--states")?)),
+            "--state" => opts
+                .states
+                .extend(parse_csv_states(next_val(&mut it, "--state")?)),
+            "--import-file" => {
+                opts.import_file = Some(PathBuf::from(next_val(&mut it, "--import-file")?))
+            }
+            "--out" => opts.paths.out_dir = PathBuf::from(next_val(&mut it, "--out")?),
+            "--cache-dir" => {
+                opts.paths.cache_dir = PathBuf::from(next_val(&mut it, "--cache-dir")?)
+            }
+            "--offline" => opts.cache_mode = CacheMode::Offline,
+            "--refresh" => opts.cache_mode = CacheMode::Refresh,
+            other => return Err(UpdaterError::Usage(format!("Unknown flag `{other}`"))),
+        }
+    }
+    run_reviews_sync(opts).await
 }
 
 async fn cmd_state_sync(args: &[String]) -> Result<(), UpdaterError> {
@@ -384,6 +428,70 @@ fn cmd_set(args: &[String]) -> Result<(), UpdaterError> {
                 opts.vaping = Some(VapingPolicy::from_code(code).ok_or_else(|| {
                     UpdaterError::Usage(format!("Unknown vaping policy `{code}`."))
                 })?);
+            }
+            "--visitation" => {
+                let code = next_val(&mut it, "--visitation")?;
+                opts.visitation = Some(VisitationPolicy::from_code(code).ok_or_else(|| {
+                    UpdaterError::Usage(format!("Unknown visitation policy `{code}`."))
+                })?);
+            }
+            "--passes" => {
+                let code = next_val(&mut it, "--passes")?;
+                opts.offsite_passes =
+                    Some(OffsitePassPolicy::from_code(code).ok_or_else(|| {
+                        UpdaterError::Usage(format!("Unknown off-site pass policy `{code}`."))
+                    })?);
+            }
+            "--mat-policy" => {
+                let code = next_val(&mut it, "--mat-policy")?;
+                opts.mat_policy =
+                    Some(MatPolicy::from_code(code).ok_or_else(|| {
+                        UpdaterError::Usage(format!("Unknown MAT policy `{code}`."))
+                    })?);
+            }
+            "--pet-policy" => {
+                let code = next_val(&mut it, "--pet-policy")?;
+                opts.pet_policy =
+                    Some(PetPolicy::from_code(code).ok_or_else(|| {
+                        UpdaterError::Usage(format!("Unknown pet policy `{code}`."))
+                    })?);
+            }
+            "--admission" => {
+                let code = next_val(&mut it, "--admission")?;
+                opts.admission_policy =
+                    Some(AdmissionPolicy::from_code(code).ok_or_else(|| {
+                        UpdaterError::Usage(format!("Unknown admission policy `{code}`."))
+                    })?);
+            }
+            "--outside-items" => {
+                let code = next_val(&mut it, "--outside-items")?;
+                opts.outside_items =
+                    Some(OutsideItemsPolicy::from_code(code).ok_or_else(|| {
+                        UpdaterError::Usage(format!("Unknown outside-items policy `{code}`."))
+                    })?);
+            }
+            "--blackout-days" => {
+                let raw = next_val(&mut it, "--blackout-days")?;
+                let d = raw
+                    .parse::<u8>()
+                    .map_err(|_| UpdaterError::Usage(format!("Invalid --blackout-days `{raw}`")))?;
+                opts.blackout_days = Some(d);
+            }
+            "--add-accreditation" => {
+                for code in next_val(&mut it, "--add-accreditation")?.split(',') {
+                    let v = Accreditation::from_code(code).ok_or_else(|| {
+                        UpdaterError::Usage(format!("Unknown accreditation `{code}`."))
+                    })?;
+                    opts.add_accreditations.push(v);
+                }
+            }
+            "--remove-accreditation" => {
+                for code in next_val(&mut it, "--remove-accreditation")?.split(',') {
+                    let v = Accreditation::from_code(code).ok_or_else(|| {
+                        UpdaterError::Usage(format!("Unknown accreditation `{code}`."))
+                    })?;
+                    opts.remove_accreditations.push(v);
+                }
             }
             "--add-staff" => {
                 for code in next_val(&mut it, "--add-staff")?.split(',') {
@@ -601,6 +709,38 @@ fn print_codes() {
     println!("\nVaping policy (--vaping):");
     for v in VapingPolicy::ALL {
         println!("  {:22} {}", v.code(), v.label());
+    }
+    println!("\nVisitation policy (--visitation):");
+    for v in VisitationPolicy::ALL {
+        println!("  {:22} {}", v.code(), v.label());
+    }
+    println!("\nOff-site pass policy (--passes):");
+    for v in OffsitePassPolicy::ALL {
+        println!("  {:22} {}", v.code(), v.label());
+    }
+    println!("\nMAT / medication policy (--mat-policy):");
+    for v in MatPolicy::ALL {
+        println!("  {:22} {}", v.code(), v.label());
+    }
+    println!("\nPet / service animal policy (--pet-policy):");
+    for v in PetPolicy::ALL {
+        println!("  {:22} {}", v.code(), v.label());
+    }
+    println!("\nAdmission policy (--admission):");
+    for v in AdmissionPolicy::ALL {
+        println!("  {:22} {}", v.code(), v.label());
+    }
+    println!("\nOutside food & packages policy (--outside-items):");
+    for v in OutsideItemsPolicy::ALL {
+        println!("  {:22} {}", v.code(), v.label());
+    }
+    println!("\nAccreditations (--add-accreditation):");
+    for v in Accreditation::ALL {
+        println!("  {:22} {}", v.code(), v.label());
+    }
+    println!("\nReview themes:");
+    for v in ReviewTheme::ALL {
+        println!("  {:26} {}", v.code(), v.label());
     }
     println!(
         "\nStaff license types (--add-staff / --clinical, strictly distinct, never conflated):"

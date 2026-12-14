@@ -1779,7 +1779,7 @@ mod tests {
         for expected in [
             "Recovery &amp; Mental Health Facility Finder",
             "https://dabney.moe/tools/recovery",
-            "Amenities, Food &amp; Devices",
+            "Amenities, Food, Devices &amp; Policies",
             "Staff Licenses",
             "tel:988",
             "Colorado",

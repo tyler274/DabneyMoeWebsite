@@ -355,6 +355,7 @@ fn map_row(row: RawRow, state: &str) -> Option<Facility> {
         staff_licenses: Vec::new(),
         staffing_profile: None,
         state_licenses: Vec::new(),
+        reviews: None,
         enrichment: (!enrichment.is_empty()).then_some(enrichment),
     };
     facility.id = Some(facility.stable_id());

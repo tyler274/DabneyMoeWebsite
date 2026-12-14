@@ -19,16 +19,18 @@ use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 
 use crate::schema::{
-    Amenity, DataSource, DietaryOption, ElectronicsPolicy, EnrichmentMeta, Facility, FoodSituation,
-    ProviderRole, SmokingPolicy, StaffArrangement, StaffLicense, VapingPolicy, WellnessRole,
+    Accreditation, AdmissionPolicy, Amenity, DataSource, DietaryOption, ElectronicsPolicy,
+    EnrichmentMeta, Facility, FacilityReviews, FoodSituation, MatPolicy, OffsitePassPolicy,
+    OutsideItemsPolicy, PetPolicy, ProviderRole, ReviewTheme, SmokingPolicy, StaffArrangement,
+    StaffLicense, VapingPolicy, VisitationPolicy, WellnessRole,
 };
 use crate::updater::cache::{sha256_hex, today_utc_iso, CacheMode, DiskCache};
 use crate::updater::network::{provider_slug_id, ProviderObservation};
 use crate::updater::website::CachedWebPage;
 
-const PROMPT_VERSION: &str = "v2";
+const PROMPT_VERSION: &str = "v3";
 const LLM_CACHE_TTL: Duration = Duration::from_secs(90 * 24 * 60 * 60);
-const MAX_PROMPT_CHARS: usize = 14_000;
+const MAX_PROMPT_CHARS: usize = 16_000;
 const CLI_TIMEOUT: Duration = Duration::from_secs(90);
 
 /// Which LLM backend to use for structured website extraction.
@@ -127,6 +129,24 @@ pub struct LlmExtraction {
     #[serde(default)]
     pub vaping: Option<VapingPolicy>,
     #[serde(default)]
+    pub visitation: Option<VisitationPolicy>,
+    #[serde(default)]
+    pub offsite_passes: Option<OffsitePassPolicy>,
+    #[serde(default)]
+    pub mat_policy: Option<MatPolicy>,
+    #[serde(default)]
+    pub pet_policy: Option<PetPolicy>,
+    #[serde(default)]
+    pub admission_policy: Option<AdmissionPolicy>,
+    #[serde(default)]
+    pub outside_items: Option<OutsideItemsPolicy>,
+    #[serde(default)]
+    pub blackout_days: Option<u8>,
+    #[serde(default)]
+    pub accreditations: Vec<Accreditation>,
+    #[serde(default)]
+    pub review_themes: Vec<ReviewTheme>,
+    #[serde(default)]
     pub staff_licenses: Vec<StaffLicense>,
     #[serde(default)]
     pub named_staff: Vec<ExtractedStaff>,
@@ -144,6 +164,15 @@ impl LlmExtraction {
             && self.electronics.is_none()
             && self.smoking.is_none()
             && self.vaping.is_none()
+            && self.visitation.is_none()
+            && self.offsite_passes.is_none()
+            && self.mat_policy.is_none()
+            && self.pet_policy.is_none()
+            && self.admission_policy.is_none()
+            && self.outside_items.is_none()
+            && self.blackout_days.is_none()
+            && self.accreditations.is_empty()
+            && self.review_themes.is_empty()
             && self.staff_licenses.is_empty()
             && self.named_staff.is_empty()
             && self
@@ -170,15 +199,23 @@ struct RawNamedStaff {
     notes: Option<String>,
 }
 
+fn deserialize_null_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    T: Default + Deserialize<'de>,
+    D: serde::Deserializer<'de>,
+{
+    Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
+}
+
 /// Raw JSON shape parsed from the model before filtering through exact domain enums, so an
 /// unexpected string from a smaller/local model never crashes the whole batch.
 #[derive(Debug, Deserialize)]
 struct RawLlmPayload {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     amenities: Vec<String>,
     #[serde(default)]
     food: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     dietary: Vec<String>,
     #[serde(default)]
     electronics: Option<String>,
@@ -187,8 +224,26 @@ struct RawLlmPayload {
     #[serde(default)]
     vaping: Option<String>,
     #[serde(default)]
-    staff_licenses: Vec<String>,
+    visitation: Option<String>,
     #[serde(default)]
+    offsite_passes: Option<String>,
+    #[serde(default)]
+    mat_policy: Option<String>,
+    #[serde(default)]
+    pet_policy: Option<String>,
+    #[serde(default)]
+    admission_policy: Option<String>,
+    #[serde(default)]
+    outside_items: Option<String>,
+    #[serde(default)]
+    blackout_days: Option<u8>,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    accreditations: Vec<String>,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    review_themes: Vec<String>,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    staff_licenses: Vec<String>,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     named_staff: Vec<RawNamedStaff>,
     #[serde(default)]
     notes: Option<String>,
@@ -312,6 +367,46 @@ pub fn apply_llm_extraction(facility: &mut Facility, ext: &LlmExtraction) -> boo
             facility.lifestyle.vaping = Some(vaping);
         }
     }
+    if let Some(v) = ext.visitation {
+        if facility.lifestyle.visitation.is_none() {
+            facility.lifestyle.visitation = Some(v);
+        }
+    }
+    if let Some(v) = ext.offsite_passes {
+        if facility.lifestyle.offsite_passes.is_none() {
+            facility.lifestyle.offsite_passes = Some(v);
+        }
+    }
+    if let Some(v) = ext.mat_policy {
+        if facility.lifestyle.mat_policy.is_none() {
+            facility.lifestyle.mat_policy = Some(v);
+        }
+    }
+    if let Some(v) = ext.pet_policy {
+        if facility.lifestyle.pet_policy.is_none() {
+            facility.lifestyle.pet_policy = Some(v);
+        }
+    }
+    if let Some(v) = ext.admission_policy {
+        if facility.lifestyle.admission_policy.is_none() {
+            facility.lifestyle.admission_policy = Some(v);
+        }
+    }
+    if let Some(v) = ext.outside_items {
+        if facility.lifestyle.outside_items.is_none() {
+            facility.lifestyle.outside_items = Some(v);
+        }
+    }
+    if let Some(days) = ext.blackout_days.filter(|&d| (1..=60).contains(&d)) {
+        if facility.lifestyle.blackout_days.is_none() {
+            facility.lifestyle.blackout_days = Some(days);
+        }
+    }
+    for &acc in &ext.accreditations {
+        if !facility.lifestyle.accreditations.contains(&acc) {
+            facility.lifestyle.accreditations.push(acc);
+        }
+    }
     if let Some(notes) = &ext.notes {
         let trimmed = notes.trim();
         if !trimmed.is_empty() && facility.lifestyle.notes.is_none() {
@@ -319,6 +414,18 @@ pub fn apply_llm_extraction(facility: &mut Facility, ext: &LlmExtraction) -> boo
         }
     }
     facility.lifestyle.normalize();
+
+    if !ext.review_themes.is_empty() {
+        let rev = facility
+            .reviews
+            .get_or_insert_with(FacilityReviews::default);
+        for &theme in &ext.review_themes {
+            if !rev.themes.contains(&theme) {
+                rev.themes.push(theme);
+            }
+        }
+        rev.normalize();
+    }
 
     for &lic in &ext.staff_licenses {
         if !facility.staff_licenses.contains(&lic) {
@@ -388,6 +495,18 @@ pub fn build_site_excerpt(pages: &[CachedWebPage]) -> Option<(String, Vec<String
         }
         out.push_str(&header);
         urls.push(page.url.clone());
+        if !page.review_snippets.is_empty() {
+            out.push_str("[PUBLIC REVIEW SNIPPETS]\n");
+            for snip in &page.review_snippets {
+                if out.len() + snip.len() + 4 >= MAX_PROMPT_CHARS {
+                    break;
+                }
+                out.push_str("- ");
+                out.push_str(snip);
+                out.push('\n');
+            }
+            out.push_str("[PAGE TEXT]\n");
+        }
         let budget = MAX_PROMPT_CHARS.saturating_sub(out.len());
         let chunk = truncate_utf8(&page.text, budget);
         out.push_str(chunk);
@@ -433,6 +552,14 @@ pub fn extraction_json_schema() -> serde_json::Value {
     let electronics_codes: Vec<&str> = ElectronicsPolicy::ALL.iter().map(|v| v.code()).collect();
     let smoking_codes: Vec<&str> = SmokingPolicy::ALL.iter().map(|v| v.code()).collect();
     let vaping_codes: Vec<&str> = VapingPolicy::ALL.iter().map(|v| v.code()).collect();
+    let visitation_codes: Vec<&str> = VisitationPolicy::ALL.iter().map(|v| v.code()).collect();
+    let pass_codes: Vec<&str> = OffsitePassPolicy::ALL.iter().map(|v| v.code()).collect();
+    let mat_codes: Vec<&str> = MatPolicy::ALL.iter().map(|v| v.code()).collect();
+    let pet_codes: Vec<&str> = PetPolicy::ALL.iter().map(|v| v.code()).collect();
+    let admission_codes: Vec<&str> = AdmissionPolicy::ALL.iter().map(|v| v.code()).collect();
+    let outside_codes: Vec<&str> = OutsideItemsPolicy::ALL.iter().map(|v| v.code()).collect();
+    let accreditation_codes: Vec<&str> = Accreditation::ALL.iter().map(|v| v.code()).collect();
+    let review_theme_codes: Vec<&str> = ReviewTheme::ALL.iter().map(|v| v.code()).collect();
     let staff_codes: Vec<&str> = StaffLicense::ALL.iter().map(|v| v.code()).collect();
     let wellness_codes: Vec<&str> = WellnessRole::ALL.iter().map(|v| v.code()).collect();
     let staff_codes_nullable: Vec<Option<&str>> = staff_codes
@@ -448,6 +575,14 @@ pub fn extraction_json_schema() -> serde_json::Value {
         .chain(std::iter::once(None))
         .collect();
 
+    let nullable_enum = |codes: Vec<&'static str>| -> Vec<Option<&'static str>> {
+        codes
+            .into_iter()
+            .map(Some)
+            .chain(std::iter::once(None))
+            .collect()
+    };
+
     serde_json::json!({
         "type": "object",
         "additionalProperties": false,
@@ -458,6 +593,15 @@ pub fn extraction_json_schema() -> serde_json::Value {
             "electronics",
             "smoking",
             "vaping",
+            "visitation",
+            "offsite_passes",
+            "mat_policy",
+            "pet_policy",
+            "admission_policy",
+            "outside_items",
+            "blackout_days",
+            "accreditations",
+            "review_themes",
             "staff_licenses",
             "named_staff",
             "notes"
@@ -469,7 +613,7 @@ pub fn extraction_json_schema() -> serde_json::Value {
             },
             "food": {
                 "type": ["string", "null"],
-                "enum": food_codes.into_iter().map(Some).chain(std::iter::once(None)).collect::<Vec<_>>()
+                "enum": nullable_enum(food_codes)
             },
             "dietary": {
                 "type": "array",
@@ -477,15 +621,52 @@ pub fn extraction_json_schema() -> serde_json::Value {
             },
             "electronics": {
                 "type": ["string", "null"],
-                "enum": electronics_codes.into_iter().map(Some).chain(std::iter::once(None)).collect::<Vec<_>>()
+                "enum": nullable_enum(electronics_codes)
             },
             "smoking": {
                 "type": ["string", "null"],
-                "enum": smoking_codes.into_iter().map(Some).chain(std::iter::once(None)).collect::<Vec<_>>()
+                "enum": nullable_enum(smoking_codes)
             },
             "vaping": {
                 "type": ["string", "null"],
-                "enum": vaping_codes.into_iter().map(Some).chain(std::iter::once(None)).collect::<Vec<_>>()
+                "enum": nullable_enum(vaping_codes)
+            },
+            "visitation": {
+                "type": ["string", "null"],
+                "enum": nullable_enum(visitation_codes)
+            },
+            "offsite_passes": {
+                "type": ["string", "null"],
+                "enum": nullable_enum(pass_codes)
+            },
+            "mat_policy": {
+                "type": ["string", "null"],
+                "enum": nullable_enum(mat_codes)
+            },
+            "pet_policy": {
+                "type": ["string", "null"],
+                "enum": nullable_enum(pet_codes)
+            },
+            "admission_policy": {
+                "type": ["string", "null"],
+                "enum": nullable_enum(admission_codes)
+            },
+            "outside_items": {
+                "type": ["string", "null"],
+                "enum": nullable_enum(outside_codes)
+            },
+            "blackout_days": {
+                "type": ["integer", "null"],
+                "minimum": 1,
+                "maximum": 60
+            },
+            "accreditations": {
+                "type": "array",
+                "items": { "type": "string", "enum": accreditation_codes }
+            },
+            "review_themes": {
+                "type": "array",
+                "items": { "type": "string", "enum": review_theme_codes }
             },
             "staff_licenses": {
                 "type": "array",
@@ -510,7 +691,7 @@ pub fn extraction_json_schema() -> serde_json::Value {
             },
             "notes": {
                 "type": ["string", "null"],
-                "description": "Concise 1-2 sentence factual note on amenities, food, or phone/laptop rules explicitly stated on the website (or null if none)."
+                "description": "Concise 1-2 sentence factual note on amenities, food, visitation, MAT, or phone/laptop rules explicitly stated on the website (or null if none)."
             }
         }
     })
@@ -537,6 +718,46 @@ pub fn build_extraction_prompt(site_excerpt: &str) -> String {
         .map(|v| format!("`{}` ({})", v.code(), v.label()))
         .collect::<Vec<_>>()
         .join(", ");
+    let visitation_list = VisitationPolicy::ALL
+        .iter()
+        .map(|v| format!("`{}` ({})", v.code(), v.label()))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let pass_list = OffsitePassPolicy::ALL
+        .iter()
+        .map(|v| format!("`{}` ({})", v.code(), v.label()))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let mat_list = MatPolicy::ALL
+        .iter()
+        .map(|v| format!("`{}` ({})", v.code(), v.label()))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let pet_list = PetPolicy::ALL
+        .iter()
+        .map(|v| format!("`{}` ({})", v.code(), v.label()))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let admission_list = AdmissionPolicy::ALL
+        .iter()
+        .map(|v| format!("`{}` ({})", v.code(), v.label()))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let outside_list = OutsideItemsPolicy::ALL
+        .iter()
+        .map(|v| format!("`{}` ({})", v.code(), v.label()))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let accreditation_list = Accreditation::ALL
+        .iter()
+        .map(|v| format!("`{}` ({})", v.code(), v.label()))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let theme_list = ReviewTheme::ALL
+        .iter()
+        .map(|v| format!("`{}` ({})", v.code(), v.label()))
+        .collect::<Vec<_>>()
+        .join(", ");
     let staff_list = StaffLicense::ALL
         .iter()
         .map(|v| format!("`{}` ({})", v.code(), v.label()))
@@ -549,21 +770,22 @@ pub fn build_extraction_prompt(site_excerpt: &str) -> String {
         .join(", ");
 
     format!(
-        "You are extracting factual, non-care facility amenities, exact clinical staff license \
+        "You are extracting factual facility policies, non-care amenities, accreditations, \
+         review themes (ONLY from `[PUBLIC REVIEW SNIPPETS]`), exact clinical staff license \
          types, and named clinicians or visiting/contracted specialists from public text scraped \
          from a treatment facility's website.\n\n\
          STRICT RULES:\n\
          1. Extract ONLY facts explicitly stated in the provided text. NEVER guess, infer, or assume.\n\
          2. If a field is not explicitly mentioned, return `null` or `[]`.\n\
-         3. Pay strict attention to negations (e.g. 'no pets', 'cell phones are not allowed').\n\
-         4. NEVER conflate clinical staff credentials:\n\
+         3. Pay strict attention to negations (e.g. 'no pets', 'service animals only', 'cell phones are not allowed', 'no outside food').\n\
+         4. Only populate `review_themes` from explicit `[PUBLIC REVIEW SNIPPETS]` blocks, never from marketing copy.\n\
+         5. NEVER conflate clinical staff credentials:\n\
             - A DO is NOT an MD (`do-psychiatrist` != `md-psychiatrist`). Only emit MD or DO when that exact degree appears.\n\
             - A Nurse Practitioner (`pmhnp` / `np`) or Physician Assistant (`pa`) is NOT a Psychiatrist.\n\
             - Distinguish `phd-psychologist` vs `psyd-psychologist`, and `lcsw` vs `lpc-lmhc` vs `lmft`.\n\
-         5. For `named_staff`, list explicitly named clinicians or contracted/visiting specialists \
-            (e.g. a visiting psychiatrist, traveling PMHNP, or contracted yoga/equine/culinary studio), \
+         6. For `named_staff`, list explicitly named clinicians or contracted/visiting specialists \
             setting EITHER `clinical_license` OR `wellness_role` (and `null` for the other).\n\
-         6. Return ONLY a single JSON object matching the required schema (no markdown fences, no commentary).\n\n\
+         7. Return ONLY a single JSON object matching the required schema (no markdown fences, no commentary).\n\n\
          ALLOWED ENUM CODES:\n\
          - amenities: {amenity_list}\n\
          - food: {food_list} (or null)\n\
@@ -571,10 +793,19 @@ pub fn build_extraction_prompt(site_excerpt: &str) -> String {
          - electronics: {electronics_list} (or null)\n\
          - smoking: `not-permitted`, `designated-area`, `permitted` (or null)\n\
          - vaping: `not-permitted`, `designated-area`, `permitted` (or null)\n\
+         - visitation: {visitation_list} (or null)\n\
+         - offsite_passes: {pass_list} (or null)\n\
+         - mat_policy: {mat_list} (or null)\n\
+         - pet_policy: {pet_list} (or null)\n\
+         - admission_policy: {admission_list} (or null)\n\
+         - outside_items: {outside_list} (or null)\n\
+         - blackout_days: integer 1..60 only if an explicit blackout period in days is stated (else null)\n\
+         - accreditations: {accreditation_list}\n\
+         - review_themes: {theme_list}\n\
          - staff_licenses: {staff_list}\n\
          - wellness_role (for named_staff): {wellness_list}\n\
          - arrangement (for named_staff): `dedicated`, `shared`, `visiting`\n\
-         - notes: 1-2 short factual sentences summarizing explicit amenities/food/device rules (max 240 chars), or null.\n\n\
+         - notes: 1-2 short factual sentences summarizing explicit policies/amenities/food/device rules (max 240 chars), or null.\n\n\
          WEBSITE EXCERPTS:\n{site_excerpt}\n"
     )
 }
@@ -636,6 +867,7 @@ pub fn parse_llm_json(raw: &str) -> Result<LlmExtraction, LlmError> {
 
     let notes = raw_payload
         .notes
+        .map(|s| s.replace('\u{2014}', " - ").replace('\u{2013}', "-"))
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .map(|s| truncate_utf8(&s, 280).to_string());
@@ -680,6 +912,22 @@ pub fn parse_llm_json(raw: &str) -> Result<LlmExtraction, LlmError> {
         })
         .collect();
 
+    let mut accreditations: Vec<Accreditation> = raw_payload
+        .accreditations
+        .iter()
+        .filter_map(|c| Accreditation::from_code(c))
+        .collect();
+    accreditations.sort_unstable();
+    accreditations.dedup();
+
+    let mut review_themes: Vec<ReviewTheme> = raw_payload
+        .review_themes
+        .iter()
+        .filter_map(|c| ReviewTheme::from_code(c))
+        .collect();
+    review_themes.sort_unstable();
+    review_themes.dedup();
+
     Ok(LlmExtraction {
         amenities,
         food: raw_payload
@@ -699,6 +947,33 @@ pub fn parse_llm_json(raw: &str) -> Result<LlmExtraction, LlmError> {
             .vaping
             .as_deref()
             .and_then(VapingPolicy::from_code),
+        visitation: raw_payload
+            .visitation
+            .as_deref()
+            .and_then(VisitationPolicy::from_code),
+        offsite_passes: raw_payload
+            .offsite_passes
+            .as_deref()
+            .and_then(OffsitePassPolicy::from_code),
+        mat_policy: raw_payload
+            .mat_policy
+            .as_deref()
+            .and_then(MatPolicy::from_code),
+        pet_policy: raw_payload
+            .pet_policy
+            .as_deref()
+            .and_then(PetPolicy::from_code),
+        admission_policy: raw_payload
+            .admission_policy
+            .as_deref()
+            .and_then(AdmissionPolicy::from_code),
+        outside_items: raw_payload
+            .outside_items
+            .as_deref()
+            .and_then(OutsideItemsPolicy::from_code),
+        blackout_days: raw_payload.blackout_days.filter(|&d| (1..=60).contains(&d)),
+        accreditations,
+        review_themes,
         staff_licenses,
         named_staff,
         notes,
@@ -844,6 +1119,7 @@ async fn invoke_openai_compat(
     let body = serde_json::json!({
         "model": model,
         "temperature": 0.0,
+        "max_tokens": 2048,
         "response_format": { "type": "json_object" },
         "messages": [
             {

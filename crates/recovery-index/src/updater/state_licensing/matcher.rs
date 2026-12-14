@@ -928,6 +928,7 @@ mod tests {
             staff_licenses: Vec::new(),
             staffing_profile: None,
             state_licenses: Vec::new(),
+            reviews: None,
             enrichment: None,
         }
     }
