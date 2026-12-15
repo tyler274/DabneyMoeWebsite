@@ -1,0 +1,128 @@
+{
+  "entries": [
+    {
+      "facility_id": "ca-90004-invigorate-behavioral-health-d6f429",
+      "state": "CA",
+      "facility_name": "Invigorate Behavioral Health",
+      "recipient_email": "info@invigoratebh.com",
+      "subject": "Quick policy verification for Invigorate Behavioral Health on dabney.moe [Ref: ca-90004-invigorate-behavioral-health-d6f429]",
+      "status": "sent",
+      "updated_at": "2026-12-14",
+      "missing_topics": [
+        "electronics",
+        "visitation",
+        "offsite-passes",
+        "mat-policy",
+        "pet-policy",
+        "admission-policy",
+        "outside-items",
+        "food"
+      ],
+      "draft_id": "r5362505968606119095",
+      "message_id": "1a277a88f4a4179f"
+    },
+    {
+      "facility_id": "ca-90006-alcoholism-center-for-women-miracle-house-048295",
+      "state": "CA",
+      "facility_name": "Alcoholism Center for Women",
+      "recipient_email": "info@acwla.org",
+      "subject": "Quick policy verification for Alcoholism Center for Women on dabney.moe [Ref: ca-90006-alcoholism-center-for-women-miracle-house-048295]",
+      "status": "sent",
+      "updated_at": "2026-12-14",
+      "missing_topics": [
+        "electronics",
+        "visitation",
+        "offsite-passes",
+        "mat-policy",
+        "pet-policy",
+        "admission-policy",
+        "outside-items",
+        "food"
+      ],
+      "draft_id": "r1154446159343650805",
+      "message_id": "1a277a8923647cce"
+    },
+    {
+      "facility_id": "co-80444-serenity-for-life-02be8b",
+      "state": "CO",
+      "facility_name": "Serenity for Life",
+      "recipient_email": "info@serenityforlife.org",
+      "subject": "Quick policy verification for Serenity for Life on dabney.moe [Ref: co-80444-serenity-for-life-02be8b]",
+      "status": "sent",
+      "updated_at": "2026-12-14",
+      "missing_topics": [
+        "electronics",
+        "visitation",
+        "offsite-passes",
+        "mat-policy",
+        "pet-policy",
+        "admission-policy",
+        "outside-items"
+      ],
+      "draft_id": "r-2040570313522241837",
+      "message_id": "1a277a88730b7eae"
+    },
+    {
+      "facility_id": "co-80634-embark-behavioral-health-42bec4",
+      "state": "CO",
+      "facility_name": "Embark Behavioral Health",
+      "recipient_email": "admissions@embarkbh.com",
+      "subject": "Quick policy verification for Embark Behavioral Health on dabney.moe [Ref: co-80634-embark-behavioral-health-42bec4]",
+      "status": "sent",
+      "updated_at": "2026-12-14",
+      "missing_topics": [
+        "electronics",
+        "visitation",
+        "offsite-passes",
+        "mat-policy",
+        "pet-policy",
+        "admission-policy",
+        "outside-items",
+        "food"
+      ],
+      "draft_id": "r-7444472523732890355",
+      "message_id": "1a277a87f4110f8d"
+    },
+    {
+      "facility_id": "co-81212-southern-peaks-rtc-fd3a45",
+      "state": "CO",
+      "facility_name": "Southern Peaks RTC",
+      "recipient_email": "admissions@southernpeaksrtc.org",
+      "subject": "Quick policy verification for Southern Peaks RTC on dabney.moe [Ref: co-81212-southern-peaks-rtc-fd3a45]",
+      "status": "sent",
+      "updated_at": "2026-12-14",
+      "missing_topics": [
+        "electronics",
+        "visitation",
+        "offsite-passes",
+        "mat-policy",
+        "pet-policy",
+        "admission-policy",
+        "outside-items",
+        "food"
+      ],
+      "draft_id": "r-7147952434662821914",
+      "message_id": "1a277a8826a9cd72"
+    },
+    {
+      "facility_id": "co-81501-medical-withdrawal-management-health-solutions-w-8e9321",
+      "state": "CO",
+      "facility_name": "Medical Withdrawal Management",
+      "recipient_email": "gjwrc_referrals@healthsolutionswest.org",
+      "subject": "Quick policy verification for Medical Withdrawal Management on dabney.moe [Ref: co-81501-medical-withdrawal-management-health-solutions-w-8e9321]",
+      "status": "sent",
+      "updated_at": "2026-12-14",
+      "missing_topics": [
+        "electronics",
+        "visitation",
+        "offsite-passes",
+        "pet-policy",
+        "admission-policy",
+        "outside-items",
+        "food"
+      ],
+      "draft_id": "r-4675530591416992911",
+      "message_id": "1a277a88a0bfe348"
+    }
+  ]
+}

@@ -22,6 +22,8 @@ with pkgs;
   # Build glue.
   pkg-config
   gcc
+  # Fast ELF linker for local Linux dev, test binaries, and CI.
+  mold
   # General scripting (CI helpers, ad-hoc tooling).
   python3
   # Nix formatter (matches the flake `formatter`); also gated in CI.

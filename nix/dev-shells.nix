@@ -33,7 +33,6 @@
     ++ [
       pkgs.skopeo
       pkgs.opentofu
-      pkgs.mold
       pkgs.google-cloud-sdk
       pkgs.doppler
       pkgs.flarectl
@@ -58,10 +57,11 @@
       echo "  gcloud $(gcloud --version 2>/dev/null | awk 'NR==1{print $NF}')"
       echo "  doppler $(doppler --version 2>/dev/null)"
       echo ""
-      echo "  web (SSR):   cargo leptos watch"
-      echo "  app (Tauri): cargo tauri dev"
-      echo "  CI gate:     nix run .#ci"
-      echo "  Android:     nix develop .#android"
+      echo "  web (SSR):      cargo leptos watch"
+      echo "  web (fast dev): ./scripts/dev-web.sh   (erase_components + mold)"
+      echo "  app (Tauri):    cargo tauri dev"
+      echo "  CI gate:        nix run .#ci"
+      echo "  Android:        nix develop .#android"
     '';
   };
 

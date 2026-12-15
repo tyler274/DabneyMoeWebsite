@@ -81,26 +81,23 @@ opt-level = "z"
 lto = "thin"
 panic = "abort"
 
-# Faster incremental dependency builds during development.
+# Fast incremental development builds:
+# - Workspace crates compile unoptimized (`opt-level = 0`) with incremental
+#   enabled so single-file edits rebuild in seconds instead of minutes.
+# - Third-party deps and proc-macros (`leptos_macro`, `serde_derive`) stay
+#   optimized (`opt-level = 2`) for snappy dev runtime and fast macro expansion.
 [profile.dev]
-opt-level = 1
-# Line tables only: the SSR link pulls in a huge static closure (Leptos → gloo →
-# js-sys/web-sys) whose combined `.debug_info` exceeds rust-lld's 32-bit relocation
-# range on 1.96+. Full DWARF is still the default for `--release` builds.
+opt-level = 0
+# Line tables only: the SSR link pulls in a large static closure whose combined
+# `.debug_info` exceeds 32-bit relocation limits on 1.96+. Full DWARF remains
+# the default for `--release` builds.
 debug = 1
-# Keep DWARF in sidecar `.dwo` files so dev binaries stay small and the linker
-# never has to pack a multi-gigabyte `.debug_info` section into the executable.
+# Keep DWARF in sidecar `.dwo` files so dev binaries stay small and link fast.
 split-debuginfo = "unpacked"
-# `opt-level > 0` enables thin-local LTO unless explicitly disabled. With
-# cargo-leptos rebuilding SSR + WASM targets, incremental reuse can leave stale
-# internalized symbols and break the native link (undefined hidden hashbrown /
-# ub_checks symbols under rust-lld on 1.96+).
 lto = "off"
+
+[profile.dev.build-override]
+opt-level = 2
 
 [profile.dev.package."*"]
 opt-level = 2
-
-# Shared between SSR and hydrate feature sets; disable incremental to avoid
-# cross-build artifact reuse in target/debug/deps.
-[profile.dev.package.ui]
-incremental = false

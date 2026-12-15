@@ -279,6 +279,7 @@ jobs:
       # debug info only makes the cached target/ larger.
       CARGO_INCREMENTAL: '0'
       CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: '--cfg=erase_components -C link-arg=-fuse-ld=mold'
     container:
       image: ${{ needs.build-ci-image.outputs.image }}
       credentials:
@@ -461,6 +462,7 @@ jobs:
       CARGO_INCREMENTAL: '0'
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_PROFILE_DEV_OPT_LEVEL: '0'
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: '--cfg=erase_components -C link-arg=-fuse-ld=mold'
     container:
       image: ${{ needs.build-ci-image.outputs.image }}
       credentials:
