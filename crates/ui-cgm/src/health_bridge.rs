@@ -93,7 +93,6 @@ impl HealthBridgeStatusUi {
 }
 
 /// Outcome returned by `health_connect_request_permission`.
-#[cfg(any(feature = "hydrate", feature = "csr", test))]
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct HealthBridgePermissionUi {
     pub granted: bool,
@@ -102,7 +101,6 @@ pub struct HealthBridgePermissionUi {
 }
 
 /// Canonical `dabney.health_bridge.v1` payload returned by `health_connect_read_glucose`.
-#[cfg(any(feature = "hydrate", feature = "csr", test))]
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct HealthBridgeReadUi {
     pub bridge_json: String,

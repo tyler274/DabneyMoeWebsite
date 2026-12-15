@@ -5,6 +5,8 @@
 //! and care tasks stay strictly in the user's browser — never transmitted to
 //! any Dabney.moe server.
 
+#![recursion_limit = "1024"]
+
 use std::collections::{HashMap, HashSet};
 
 #[cfg(any(feature = "csr", feature = "hydrate"))]
@@ -23,14 +25,14 @@ use serde::{Deserialize, Serialize};
 #[cfg(any(feature = "csr", feature = "hydrate"))]
 use serde_json::{json, Value};
 
-use crate::health_bridge::AppAlertStatusUi;
+use ui_cgm::health_bridge::AppAlertStatusUi;
 #[cfg(any(feature = "csr", feature = "hydrate"))]
-use crate::health_bridge::{
+use ui_cgm::health_bridge::{
     probe_app_alerts, request_app_alert_permission, send_app_alert_notification,
     AppAlertNotificationUi,
 };
-use crate::info_tip::InfoTip;
-use crate::sections::open_site_or_external;
+use ui_core::info_tip::InfoTip;
+use ui_core::open_site_or_external;
 
 /// Browser `localStorage` key for persisting non-secret BYOK provider settings
 /// (and optional secret only when `remember_secret_locally == true`).

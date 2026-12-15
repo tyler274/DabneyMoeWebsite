@@ -6,36 +6,25 @@
 //! - `hydrate` : browser hydration of the server-rendered HTML.
 //! - `csr`     : pure client-side rendering for the Tauri (Trunk) build.
 
-pub mod agent_chat;
-pub mod analytics;
+pub use ui_byok_llm as byok_llm;
+pub use ui_cgm::{
+    health_bridge, local_ai_chat, mental_health_3d, mental_health_cgm, mental_health_cgm_alerts,
+    mental_health_cgm_alerts_view, mental_health_cgm_analytics, mental_health_cgm_views,
+    mental_health_diagnostics, mental_health_episodes, mental_health_exports, mental_health_lingo,
+    mental_health_support,
+};
+pub use ui_core::{
+    agent_chat, analytics, chart_citations, commissions_data, consent, dashboard_layout, data,
+    i18n, info_tip, AppShellMode,
+};
+
 pub mod android_download;
-pub mod byok_llm;
-pub mod chart_citations;
 pub mod clinical;
 pub mod commissions;
-pub mod commissions_data;
 pub mod community_policy;
-pub mod consent;
-pub mod dashboard_layout;
-pub mod data;
 pub mod diabetes_panel;
-pub mod health_bridge;
-pub mod i18n;
-pub mod info_tip;
 pub mod investor_demo;
-pub mod local_ai_chat;
 pub mod mental_health;
-pub mod mental_health_3d;
-pub mod mental_health_cgm;
-pub mod mental_health_cgm_alerts;
-pub mod mental_health_cgm_alerts_view;
-pub mod mental_health_cgm_analytics;
-pub mod mental_health_cgm_views;
-pub mod mental_health_diagnostics;
-pub mod mental_health_episodes;
-pub mod mental_health_exports;
-pub mod mental_health_lingo;
-pub mod mental_health_support;
 pub mod ownership;
 pub mod patient_demo;
 pub mod patient_ehr;
@@ -63,18 +52,6 @@ use sections::{
     About, Contact, CrestSize, DabneyCrestBadge, Experience, Expertise, Footer, Hero, NavBar,
     Projects, Services, Skills,
 };
-
-/// Presentation mode shared between the full dabney.moe website and the
-/// standalone zero-PHI mobile/desktop clinical demo app.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AppShellMode {
-    /// Full dabney.moe web experience (résumé homepage at `/`, optional web consent/analytics).
-    Website,
-    /// Standalone Dabney.moe Clinical & Patient Demo app: lands directly on the
-    /// synthetic zero-PHI Patient Demo, uses mobile-first clinical suite chrome,
-    /// and disables cookies/analytics/telemetry completely.
-    ClinicalDemoApp,
-}
 
 /// Server-rendered HTML document shell. Used only by the SSR build; the Tauri
 /// CSR build supplies its own `index.html`.

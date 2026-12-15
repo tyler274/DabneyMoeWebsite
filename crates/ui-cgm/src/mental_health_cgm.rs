@@ -909,13 +909,13 @@ struct IndexedGlucoseRow {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct ParsedTimestamp {
+pub struct ParsedTimestamp {
     /// Exact monotonic UTC epoch minutes (computed with Gregorian calendar dates).
-    pub(crate) utc_minutes: f64,
+    pub utc_minutes: f64,
     /// Local calendar date (`YYYY-MM-DD`) in the reading's own timezone offset.
-    pub(crate) local_date: NaiveDate,
+    pub local_date: NaiveDate,
     /// Local wall-clock hour (`0..24`) for 24-hour AGP & circadian binning.
-    pub(crate) local_hour: u8,
+    pub local_hour: u8,
 }
 
 enum CellParseOutcome {
@@ -2550,10 +2550,7 @@ fn normalize_timestamp_with_zone_offset(ts: &str, zone_offset: Option<&str>) -> 
 /// - Apple Health `export.xml` (`2026-11-25 10:00:00 -0700`)
 /// - Local ISO (`2026-11-21 06:00`, `2026-11-21 06:00:00`)
 /// - US / EU slash & dash dates (`MM/DD/YYYY HH:MM[:SS] [AM|PM]`, `DD-MM-YYYY HH:MM`)
-pub(crate) fn parse_timestamp(
-    ts: &str,
-    extra_zone_offset: Option<&str>,
-) -> Option<ParsedTimestamp> {
+pub fn parse_timestamp(ts: &str, extra_zone_offset: Option<&str>) -> Option<ParsedTimestamp> {
     let cleaned = ts.trim().replace('T', " ");
     let mut parts = cleaned.split_whitespace();
     let date_part = parts.next()?;

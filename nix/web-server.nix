@@ -157,7 +157,7 @@ let
               profile="$(dirname "$deps")"
               find "$profile" -maxdepth 1 -type f -delete
               rm -rf "$profile/incremental"
-              for pkg in web ui clinical_workspace clinical-workspace recovery_index recovery-index; do
+              for pkg in web ui ui_core ui-core ui_cgm ui-cgm ui_byok_llm ui-byok-llm ui_recovery ui-recovery clinical_workspace clinical-workspace recovery_index recovery-index; do
                 rm -rf "$deps/$pkg"* "$deps/lib$pkg"* "$profile/.fingerprint/$pkg-"*
               done
             done
