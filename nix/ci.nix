@@ -31,8 +31,8 @@ pkgs.writeShellApplication {
     echo "==> clippy: recovery-index (cli + wasm32)"
     cargo clippy -p recovery-index --features cli -- -D warnings
     cargo clippy -p recovery-index --target wasm32-unknown-unknown -- -D warnings
-    echo "==> clippy: ui (ssr)"
-    cargo clippy -p ui --features ssr -- -D warnings
+    echo "==> clippy: ui-core, ui-cgm, ui-byok-llm, ui-recovery, ui (ssr)"
+    cargo clippy -p ui-core -p ui-cgm -p ui-byok-llm -p ui-recovery -p ui --features ssr -- -D warnings
     echo "==> clippy: web (ssr)"
     cargo clippy -p web --features ssr -- -D warnings
     echo "==> clippy: tauri-ui (csr, wasm32)"
@@ -50,8 +50,8 @@ pkgs.writeShellApplication {
     cargo test -p clinical-workspace --features ssr
     echo "==> test: recovery-index (cli)"
     cargo test -p recovery-index --features cli
-    echo "==> test: ui (data + ssr render)"
-    cargo test -p ui --features ssr
+    echo "==> test: ui-core, ui-cgm, ui-byok-llm, ui-recovery, ui (data + ssr render)"
+    cargo test -p ui-core -p ui-cgm -p ui-byok-llm -p ui-recovery -p ui --features ssr
     echo "==> test: web (ssr route list)"
     cargo test -p web --features ssr
     echo "==> test: dabney-app (tauri context)"

@@ -311,7 +311,7 @@ jobs:
             cargo clippy -p recovery-index --features cli -- -D warnings
             cargo clippy -p recovery-index --target wasm32-unknown-unknown -- -D warnings
             cargo clippy -p clinical-workspace --features ssr -- -D warnings
-            cargo clippy -p ui --features ssr -- -D warnings
+            cargo clippy -p ui-core -p ui-cgm -p ui-byok-llm -p ui-recovery -p ui --features ssr -- -D warnings
             cargo clippy -p web --features ssr -- -D warnings
             cargo clippy -p tauri-ui --target wasm32-unknown-unknown -- -D warnings
             cargo clippy -p dabney-app -- -D warnings
@@ -493,7 +493,7 @@ jobs:
           nix develop -c bash -euo pipefail -c '
             cargo test -p recovery-index --features cli
             cargo test -p clinical-workspace --features ssr
-            cargo test -p ui --features ssr
+            cargo test -p ui-core -p ui-cgm -p ui-byok-llm -p ui-recovery -p ui --features ssr
             cargo test -p web --features ssr
             cargo test -p dabney-app
             cargo test -p dabney-app --features health-connect

@@ -7539,8 +7539,6 @@ dependencies = [
  "chrono",
  "clinical-workspace",
  "csv",
- "glam",
- "glow",
  "js-sys",
  "leptos",
  "leptos_meta",
@@ -7549,6 +7547,78 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "ui-byok-llm",
+ "ui-cgm",
+ "ui-core",
+ "ui-recovery",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
+name = "ui-byok-llm"
+version = "0.1.0"
+dependencies = [
+ "clinical-workspace",
+ "js-sys",
+ "leptos",
+ "serde",
+ "serde_json",
+ "ui-cgm",
+ "ui-core",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
+name = "ui-cgm"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "clinical-workspace",
+ "csv",
+ "glam",
+ "glow",
+ "js-sys",
+ "leptos",
+ "leptos_router",
+ "serde",
+ "serde_json",
+ "ui-core",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
+name = "ui-core"
+version = "0.1.0"
+dependencies = [
+ "clinical-workspace",
+ "js-sys",
+ "leptos",
+ "leptos_meta",
+ "leptos_router",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
+name = "ui-recovery"
+version = "0.1.0"
+dependencies = [
+ "js-sys",
+ "leptos",
+ "recovery-index",
+ "serde",
+ "serde_json",
+ "ui-cgm",
+ "ui-core",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",

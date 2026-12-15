@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/clinical-workspace", "crates/recovery-index", "crates/ui", "crates/web", "crates/tauri-ui", "crates/icon-gen", "crates/forge", "crates/forge-linear-sync", "src-tauri"]
+members = ["crates/clinical-workspace", "crates/recovery-index", "crates/ui-core", "crates/ui-cgm", "crates/ui-byok-llm", "crates/ui-recovery", "crates/ui", "crates/web", "crates/tauri-ui", "crates/icon-gen", "crates/forge", "crates/forge-linear-sync", "src-tauri"]
 
 [workspace.package]
 version = "0.1.0"
@@ -9,6 +9,10 @@ license = "MIT"
 repository = "https://github.com/tyler274"
 
 [workspace.dependencies]
+ui-core = { path = "crates/ui-core" }
+ui-cgm = { path = "crates/ui-cgm" }
+ui-byok-llm = { path = "crates/ui-byok-llm" }
+ui-recovery = { path = "crates/ui-recovery" }
 ui = { path = "crates/ui" }
 
 leptos = { version = "0.8" }
