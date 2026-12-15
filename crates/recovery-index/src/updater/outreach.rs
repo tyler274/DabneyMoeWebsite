@@ -262,7 +262,7 @@ pub fn extract_public_contact_emails(raw: &str, facility_host: Option<&str>) -> 
         let local = cap[1].to_ascii_lowercase();
         let domain = cap[2].trim_end_matches('.').to_ascii_lowercase();
         let email = format!("{local}@{domain}");
-        if !is_acceptable_outreach_email(&local, &domain) {
+        if !is_acceptable_outreach_email(&local, &domain, normalized_host.as_deref()) {
             continue;
         }
         if !seen.insert(email.clone()) {
@@ -287,8 +287,24 @@ fn registrable_domain(host: &str) -> String {
     }
 }
 
-fn is_acceptable_outreach_email(local: &str, domain: &str) -> bool {
+fn is_acceptable_outreach_email(
+    local: &str,
+    domain: &str,
+    facility_reg_domain: Option<&str>,
+) -> bool {
     if local.is_empty() || domain.is_empty() || local.starts_with('.') || local.ends_with('.') {
+        return false;
+    }
+    // Require exact registrable-domain match with the facility's own website when known
+    // so third-party web-agency credits (e.g. designer@agency.com) are never contacted.
+    if let Some(target) = facility_reg_domain {
+        if registrable_domain(domain) != target {
+            return false;
+        }
+    }
+    // Require a public organizational role inbox (admissions/intake/info/contact/etc.),
+    // never individual personal staff email addresses.
+    if !is_org_role_local(local) {
         return false;
     }
     const BLOCKED_LOCALS: &[&str] = &[
@@ -381,6 +397,46 @@ fn is_acceptable_outreach_email(local: &str, domain: &str) -> bool {
     }
 
     true
+}
+
+fn is_org_role_local(local: &str) -> bool {
+    const ALLOWED_ROLE_TOKENS: &[&str] = &[
+        "admissions",
+        "admission",
+        "intake",
+        "referrals",
+        "referral",
+        "inquiries",
+        "inquiry",
+        "info",
+        "information",
+        "contact",
+        "contactus",
+        "help",
+        "hello",
+        "welcome",
+        "care",
+        "office",
+        "recovery",
+        "connect",
+        "questions",
+        "general",
+        "administration",
+        "treatment",
+        "programs",
+        "services",
+        "clientservices",
+        "patientservices",
+    ];
+    ALLOWED_ROLE_TOKENS.iter().any(|role| {
+        local == *role
+            || local.starts_with(&format!("{role}-"))
+            || local.starts_with(&format!("{role}_"))
+            || local.starts_with(&format!("{role}."))
+            || local.ends_with(&format!("-{role}"))
+            || local.ends_with(&format!("_{role}"))
+            || local.ends_with(&format!(".{role}"))
+    })
 }
 
 fn score_outreach_email(local: &str, domain: &str, facility_reg_domain: Option<&str>) -> i32 {
@@ -1004,10 +1060,12 @@ mod tests {
         let html = r#"
             <a href="mailto:noreply@mountainhope.org">No Reply</a>
             <a href="mailto:privacy@mountainhope.org">Privacy</a>
+            <a href="mailto:jane.doe@mountainhope.org">Personal Staff</a>
+            <a href="mailto:tim@webdesignagency.com">Web Designer</a>
             <img src="logo@2x.png" />
             <a href="mailto:info@mountainhope.org">Info</a>
             <a href="mailto:admissions@mountainhope.org?subject=Intake">Admissions</a>
-            <a href="mailto:help@gmail.com">Personal</a>
+            <a href="mailto:help@gmail.com">Off-Domain</a>
             <a href="mailto:error@sentry.io">Sentry</a>
         "#;
         let emails = extract_public_contact_emails(html, Some("www.mountainhope.org"));
@@ -1016,7 +1074,6 @@ mod tests {
             vec![
                 "admissions@mountainhope.org".to_string(),
                 "info@mountainhope.org".to_string(),
-                "help@gmail.com".to_string(),
             ]
         );
     }
