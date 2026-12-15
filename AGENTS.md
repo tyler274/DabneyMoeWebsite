@@ -49,3 +49,4 @@ Use the relevant in-repo skill when executing its workflow:
 
 - `concise-pr-with-proof`: scoping concise single-concern PRs and writing commit-pinned Proof of Functionality sections.
 - `recovery-indexing`: operating `recovery-index`, enriching facility policies/CMS metrics/state licenses, and verifying shard integrity.
+- `facility-policy-outreach`: drafting operator-approved policy clarification emails from `tp@dabney.moe` and ingesting replies into verified overrides.

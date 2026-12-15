@@ -1,6 +1,6 @@
 ---
 name: recovery-indexing
-description: Run and verify the /tools/recovery indexing pipeline via recovery-index (import, enrich, reviews-sync, state-license-sync/state-sync, set, stats), CMS quality metrics, website crawling, cached LLM extraction, strict credential separation, and shard integrity checks.
+description: Run and verify the /tools/recovery indexing pipeline via recovery-index (import, enrich, reviews-sync, state-sync, outreach-plan, outreach-ingest, set, stats), CMS quality metrics, website crawling, cached LLM extraction, strict credential separation, and shard integrity checks.
 ---
 
 # Recovery Directory Indexing
@@ -34,9 +34,11 @@ Check `--help` on the active branch for exact flag spellings:
   - Key flags: `--states CA,CO,TX`, `--limit N`, `--residential-first`, `--skip-nppes`, `--skip-state-licensing`, `--skip-web`, `--offline | --refresh`.
 - `reviews-sync`: syncs official CMS Care Compare hospital/facility quality data (HCAHPS patient-experience star ratings and IPFQR inpatient psychiatric facility quality metrics) and review metadata onto matching shards.
   - Keep official CMS quality metrics cleanly separated from consumer/user reviews; reject missing, NaN, out-of-range (`< 1.0` or `> 5.0`), or zero-count ratings.
-- `state-license-sync` / `state-sync` (plus `state-adapters` to inspect all 55 jurisdictions): syncs official state facility and provider licensing registries (ArcGIS, Socrata, CKAN, Open Data JSON/CSV, or `--import-file` bulk exports) onto shards and `staff_network`.
+- `state-sync` (plus `state-adapters` to inspect all 55 jurisdictions): syncs official state facility and provider licensing registries (ArcGIS, Socrata, CKAN, Open Data JSON/CSV, or `--import-file` bulk exports) onto shards and `staff_network`.
   - **Behavioral-health precision**: never use unfiltered `where_clause: "1=1"` on general multi-type healthcare layers that mix dialysis, hospice, mammography, ambulatory surgery, or nursing homes with behavioral health. Always filter explicitly to behavioral health, substance use, psychiatric, residential/PRTF, crisis, hospital, and FQHC types.
   - **Ethical access**: never bypass CAPTCHAs, Cloudflare Turnstile, login walls, or anti-bot challenges. Leave blocked jurisdictions as `PortalLookupOnly` / `BulkDownloadOnly`.
+- **Nationwide pacing**: when running parallel regional waves across 50+ states, isolate `--out` and `--cache-dir` per wave and run CMS NPPES single-stream if the NPPES API returns `403` rate-limit responses; always run `rebuild` and `python3 scripts/check_recovery_shards.py` afterward.
+- `outreach-plan` / `outreach-ingest`: identify high-priority facilities with missing policies and public admissions emails, generate operator-reviewed outreach batches, and ingest verified replies into `data/recovery/overrides/<ST>.toml`.
 - `set` (and `add-provider`, `rebuild`, `find`, `network`, `codes`): write verified facility overrides to `data/recovery/overrides/<ST>.toml` with `--evidence-url` and `--verify`, then rebuild the state shard and `index.json`.
 - `stats`: print per-state and national enrichment coverage counts (`[--state ST]`).
 
@@ -54,7 +56,7 @@ Never merge or approximate credentials in parsers, LLM schemas, state-license ma
 
 Before committing any `recovery-index` code or `public/recovery/*.json` shard changes, verify every invariant below and include exact counts in `## Proof of Functionality`:
 
-1. **Shard integrity checks** across all modified shards (and `public/recovery/index.json`):
+1. **Shard integrity checks** across all modified shards (run `python3 scripts/check_recovery_shards.py`):
    - `bad_ratings=0`: every rating is finite within `[1.0, 5.0]` with positive review/survey count where applicable.
    - `bad_urls=0`: every website, evidence, and verification URL is a valid `http://` or `https://` URL with zero `{placeholder}` templates.
    - `em_dashes=0`: zero Unicode em dashes (`U+2014`) in any shard JSON, TOML override, or Rust file.
