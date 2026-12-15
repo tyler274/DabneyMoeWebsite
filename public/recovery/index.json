@@ -2,31 +2,31 @@
   "states": [
     {
       "state": "AK",
-      "facilities": 116,
-      "retrieved": "2026-11-25",
-      "sha256": "9ab8a3ade6f948f5dae67f74951adbb4b990038f0b1a699fade1e808d08176b8",
-      "enriched_facilities": 17
+      "facilities": 120,
+      "retrieved": "2026-12-15",
+      "sha256": "57bf828a2d0a95bfb1242c83dadc419c22dc22d874bb6302d2bce1a7d7ce498a",
+      "enriched_facilities": 120
     },
     {
       "state": "AL",
-      "facilities": 205,
-      "retrieved": "2026-11-25",
-      "sha256": "3a0e7580c663cbd9f80eec0394384ba9146aee3236fbcad8705313d5580eff87",
-      "enriched_facilities": 24
+      "facilities": 204,
+      "retrieved": "2026-12-15",
+      "sha256": "19a8d194459bab1a3c5e97c4e3d6157da5882415ec9ccd252cf22711f28616b7",
+      "enriched_facilities": 204
     },
     {
       "state": "AR",
-      "facilities": 231,
-      "retrieved": "2026-11-25",
-      "sha256": "9ea14bd5916dfbeade4ae91e7dcec3550566b40bbf95d85c81f58cf61e1f15e0",
-      "enriched_facilities": 27
+      "facilities": 235,
+      "retrieved": "2026-12-15",
+      "sha256": "24250e0f61b7cc2c28976cbd3cf3ab2adf970c156e38f76c423a830c19483079",
+      "enriched_facilities": 235
     },
     {
       "state": "AZ",
-      "facilities": 569,
-      "retrieved": "2026-11-27",
-      "sha256": "7254d7ad99e718002c0a830d271d8723a8f51547e821313532f26f56d4056ca6",
-      "enriched_facilities": 569
+      "facilities": 585,
+      "retrieved": "2026-12-15",
+      "sha256": "4157a8f44a280de1ca295dbb0044303666f1ab88f7faff900a4cb2efae21b215",
+      "enriched_facilities": 585
     },
     {
       "state": "CA",
@@ -44,280 +44,283 @@
     },
     {
       "state": "CT",
-      "facilities": 251,
-      "retrieved": "2026-11-25",
-      "sha256": "b2d1f106e43672b480324a58ec7e17f534f2da8ef767cc12342a8ec036182007",
-      "enriched_facilities": 183
+      "facilities": 253,
+      "retrieved": "2026-12-15",
+      "sha256": "2582dfe07b59c6642dfa91d7b90e84676916907cdea775c7a2cabecbe86ed0c6",
+      "enriched_facilities": 253
     },
     {
       "state": "DC",
       "facilities": 39,
-      "retrieved": "2026-11-25",
-      "sha256": "c72b98a59226f239b23fb3eeb678352a4b488fe8a9a33cab76afb68bd5ea12ee",
-      "enriched_facilities": 23
+      "retrieved": "2026-12-15",
+      "sha256": "3fb86b5770e6dd70bbedba323aaadba5b6f2daa94170644187cf70fe324b22ab",
+      "enriched_facilities": 39
     },
     {
       "state": "DE",
-      "facilities": 63,
-      "retrieved": "2026-11-25",
-      "sha256": "040a18f15680bdafc8e8b5bdfd187a60a0af81b067c9e1d3bcf711046b7bb55d",
-      "enriched_facilities": 4
+      "facilities": 64,
+      "retrieved": "2026-12-15",
+      "sha256": "9eb13f2f62eefcf02dc624a951246e8d35aef0b90f2117f0254818e1f8b9e4d1",
+      "enriched_facilities": 64
     },
     {
       "state": "FL",
-      "facilities": 803,
-      "retrieved": "2026-11-25",
-      "sha256": "43e10b3b415c37e10d002f51b12f6ea96aa04dc615fb27ca25e75d5a2975c319",
-      "enriched_facilities": 35
+      "facilities": 821,
+      "retrieved": "2026-12-15",
+      "sha256": "189ba1dacbdb3d7bcc436360f353da66b95b541d134d3817ef28dadfe2cb566c",
+      "enriched_facilities": 821
     },
     {
       "state": "GA",
-      "facilities": 362,
-      "retrieved": "2026-11-25",
-      "sha256": "823811c13d9d1dff8094088c7fa89855c6afc583c1bda1f510152bafe34d02e8",
-      "enriched_facilities": 29
+      "facilities": 368,
+      "retrieved": "2026-12-15",
+      "sha256": "0f195c55a8f69b46481ae8e63b38a99cd856421caa50c63199f9270efe21dc1a",
+      "enriched_facilities": 368
     },
     {
       "state": "GU",
       "facilities": 3,
-      "retrieved": "2026-11-25",
-      "sha256": "c541686a3fc30105ba89cb8cab42fe580b9f7ad115016a56b4429540677fd6ae"
+      "retrieved": "2026-12-15",
+      "sha256": "2fac0954e385cfe46d0fd5d945757f94d8b758067d4c019611c56249987e324b",
+      "enriched_facilities": 3
     },
     {
       "state": "HI",
-      "facilities": 95,
-      "retrieved": "2026-11-25",
-      "sha256": "226cf4505ac34d79574a1f0d6160e212158c83c85c21a8c9d80944680f1d5760",
-      "enriched_facilities": 7
+      "facilities": 94,
+      "retrieved": "2026-12-15",
+      "sha256": "3f384562674b43dbee8685255ad9165c3b697991166089abd6065a257731e260",
+      "enriched_facilities": 94
     },
     {
       "state": "IA",
-      "facilities": 279,
-      "retrieved": "2026-11-25",
-      "sha256": "dc7b125426db3ab72caa2b3466fe805cae7914b0b0c432600748157ce60a6c81",
-      "enriched_facilities": 46
-    },
-    {
-      "state": "ID",
-      "facilities": 250,
-      "retrieved": "2026-11-25",
-      "sha256": "22de5ac25772983a41bc75ad8811998022856ccd0cbe1e3c6113848ce98f8b5d",
-      "enriched_facilities": 9
-    },
-    {
-      "state": "IL",
-      "facilities": 766,
-      "retrieved": "2026-11-25",
-      "sha256": "43474039d480b32cf7844da3cae02af3d9f05aaae39a32f3c676ce5848b6c7c5",
-      "enriched_facilities": 30
-    },
-    {
-      "state": "IN",
-      "facilities": 501,
-      "retrieved": "2026-11-25",
-      "sha256": "0a0ea1ab303d01e528a1f881dd16f583ad6bf9669179df8db48e4bd9714ffa06",
-      "enriched_facilities": 35
-    },
-    {
-      "state": "KS",
-      "facilities": 188,
-      "retrieved": "2026-11-25",
-      "sha256": "a645a9e35560198d6c00c0ea21c7695a9c0b371639261e6fcbe3c03ebdd13270",
-      "enriched_facilities": 10
-    },
-    {
-      "state": "KY",
-      "facilities": 557,
-      "retrieved": "2026-11-25",
-      "sha256": "067e5e11db01351990a7366b1cda47e0edf71904fbd7d9fc11a79760bf052a86",
-      "enriched_facilities": 21
-    },
-    {
-      "state": "LA",
-      "facilities": 223,
-      "retrieved": "2026-11-25",
-      "sha256": "9b1e508742fce7621b2588697f2b37a4700102eb0d62ea23c81cd188fdbfc659",
-      "enriched_facilities": 59
-    },
-    {
-      "state": "MA",
-      "facilities": 447,
-      "retrieved": "2026-11-25",
-      "sha256": "7c7b22d52569a60677c6551202ef20ecfef8ec72ac4bc1e63ad7f2f79edc7509",
-      "enriched_facilities": 26
-    },
-    {
-      "state": "MD",
-      "facilities": 640,
-      "retrieved": "2026-11-25",
-      "sha256": "81580ef8509f3afc165a6585be32eafa63dc5296d0f64202eaeef7451219f1b2",
-      "enriched_facilities": 2
-    },
-    {
-      "state": "ME",
-      "facilities": 169,
-      "retrieved": "2026-11-25",
-      "sha256": "925488954a7fee3c5d911e3c1bbeed640a7f2af5d8e737cac239eca24bba508d",
-      "enriched_facilities": 24
-    },
-    {
-      "state": "MI",
-      "facilities": 530,
-      "retrieved": "2026-11-25",
-      "sha256": "6b950c8fcf5ba7a77775b8706b9d20a65d7b9f3dc61c527cc2906f88ccbde176",
+      "facilities": 281,
+      "retrieved": "2026-12-15",
+      "sha256": "674dc76de024593691e3efc24bb51e33e23b104e98a9c56530a14f44a219bcc2",
       "enriched_facilities": 281
     },
     {
-      "state": "MN",
+      "state": "ID",
+      "facilities": 253,
+      "retrieved": "2026-12-15",
+      "sha256": "1c5910ea905de5f071a5d6431a4859457a3d8fd597527d631fb6bd97c5b7c930",
+      "enriched_facilities": 252
+    },
+    {
+      "state": "IL",
+      "facilities": 769,
+      "retrieved": "2026-12-15",
+      "sha256": "a2f89d9cc39e91590f954a84ce87aaa564c4e86630a0e67fdef3bcbac800ba2a",
+      "enriched_facilities": 769
+    },
+    {
+      "state": "IN",
+      "facilities": 522,
+      "retrieved": "2026-12-15",
+      "sha256": "918feeaf13f2773cf9acf2e2c5df5749632353270fa4c0a4f55845376b71143c",
+      "enriched_facilities": 522
+    },
+    {
+      "state": "KS",
+      "facilities": 190,
+      "retrieved": "2026-12-15",
+      "sha256": "091af6c19aeec690b8bce09f909c67a2e522816e4b32f6356faa5faaaa525126",
+      "enriched_facilities": 190
+    },
+    {
+      "state": "KY",
+      "facilities": 565,
+      "retrieved": "2026-12-15",
+      "sha256": "2f9c82d4c3dcd791107b3b388a5d5dd1a4db6b19533a964bd66cc408910f9fd7",
+      "enriched_facilities": 565
+    },
+    {
+      "state": "LA",
+      "facilities": 239,
+      "retrieved": "2026-12-15",
+      "sha256": "58f1180e9b470ad0fd1871046b3a699014c655de5fa7d2d0ebdf41285dd68265",
+      "enriched_facilities": 239
+    },
+    {
+      "state": "MA",
+      "facilities": 450,
+      "retrieved": "2026-12-15",
+      "sha256": "f1eb9189966b8560b8843524cb06141dfee4b0815b0293a4b6d2b1e64f397b23",
+      "enriched_facilities": 450
+    },
+    {
+      "state": "MD",
+      "facilities": 651,
+      "retrieved": "2026-12-15",
+      "sha256": "d3047a038f7bb14e15cf1695e07b6c1b8db737301aba4e37b22a17173a773e88",
+      "enriched_facilities": 651
+    },
+    {
+      "state": "ME",
+      "facilities": 171,
+      "retrieved": "2026-12-15",
+      "sha256": "11052c941bc8869bfe313350cb4f232f7a9ed18fd5b0b5dc95e7b06d2637b332",
+      "enriched_facilities": 171
+    },
+    {
+      "state": "MI",
       "facilities": 539,
-      "retrieved": "2026-11-25",
-      "sha256": "f4369ee54f4027563649a90649cd15f9b3ced428f8118bb1cd3194d2efddcea0",
-      "enriched_facilities": 22
+      "retrieved": "2026-12-15",
+      "sha256": "7f110798756612b3422de5f0ec86e18eb0d4643af8c9f389daf58ab88e4e2577",
+      "enriched_facilities": 539
+    },
+    {
+      "state": "MN",
+      "facilities": 543,
+      "retrieved": "2026-12-15",
+      "sha256": "46fbb41427d3e75cf89dba712e900e518340e7ef416c76624daa71589e9a9d4d",
+      "enriched_facilities": 543
     },
     {
       "state": "MO",
-      "facilities": 385,
-      "retrieved": "2026-11-25",
-      "sha256": "0f8957ea8adf9043843ec616f110e8f71ce181d4628bd34a4678ef3aded5935d",
-      "enriched_facilities": 22
+      "facilities": 397,
+      "retrieved": "2026-12-15",
+      "sha256": "3558dd695b69046a98c5ca2fe05231efd751c1c257d588afd99e9814340020b8",
+      "enriched_facilities": 397
     },
     {
       "state": "MP",
       "facilities": 1,
-      "retrieved": "2026-11-25",
-      "sha256": "69d32e8847912535bb647ebcbd6677917af55392de28d91c302d02d3779aeb3b"
+      "retrieved": "2026-12-15",
+      "sha256": "1c9c6205fb663ef0e53ccdc24c555c6720e60109155c13f2080204f975d69d6d",
+      "enriched_facilities": 1
     },
     {
       "state": "MS",
       "facilities": 152,
-      "retrieved": "2026-11-25",
-      "sha256": "71b992fe9cc7793882aaa2a3231e3b49cdc6e694a325d2de08f99d03a182d480",
-      "enriched_facilities": 7
+      "retrieved": "2026-12-15",
+      "sha256": "5b7ee85cac12898305118e8b5dcac25e6b48f108863d57158832c1c37610d5b4",
+      "enriched_facilities": 152
     },
     {
       "state": "MT",
       "facilities": 95,
-      "retrieved": "2026-11-25",
-      "sha256": "e70793423a74508bfdec7eed24af22375f228c6d89913b37a1c4f6211b192c17",
-      "enriched_facilities": 1
+      "retrieved": "2026-12-15",
+      "sha256": "e0c8220d6491bac5ff7141005916ccd100d0174a770193bd14ed9aa75b0a40a9",
+      "enriched_facilities": 95
     },
     {
       "state": "NC",
-      "facilities": 553,
-      "retrieved": "2026-11-25",
-      "sha256": "2b337bb8f1b854d4aaacd1fd6104e6cf9791cf2fee19e39c619fd53b03e55ca7",
-      "enriched_facilities": 19
+      "facilities": 560,
+      "retrieved": "2026-12-15",
+      "sha256": "ccf589d197db6a8f575256abff68db911f69474fac9b0f0475ddfdbd70edfefd",
+      "enriched_facilities": 560
     },
     {
       "state": "ND",
-      "facilities": 83,
-      "retrieved": "2026-11-25",
-      "sha256": "c6e44ced9251f9a2e7f63a8d7727b8e6cc58f91519c2f841333306890583fd94",
-      "enriched_facilities": 3
+      "facilities": 84,
+      "retrieved": "2026-12-15",
+      "sha256": "b413006053a075fdf484440484db4e316fe6533ab168fec11825eb4b88c182b8",
+      "enriched_facilities": 84
     },
     {
       "state": "NE",
-      "facilities": 161,
-      "retrieved": "2026-11-25",
-      "sha256": "f47b8c01411e84bf41038743dab03db033624fd7a111375a2fe1427da9124259",
-      "enriched_facilities": 8
+      "facilities": 164,
+      "retrieved": "2026-12-15",
+      "sha256": "7c8d36588c5ba2f395f78e4e95a36c13b792d8bb0bd03744efa9807bba11f6d2",
+      "enriched_facilities": 164
     },
     {
       "state": "NH",
       "facilities": 109,
-      "retrieved": "2026-11-25",
-      "sha256": "411c3343dbef9e4ea34d6776e1f0c7a8d30e9a0acb9ae3744d0e7cc0b11e8ccb",
-      "enriched_facilities": 7
+      "retrieved": "2026-12-15",
+      "sha256": "ec2e3d5b9add6aceb9565b162db6068c6485aa4acb930221baef88edd74f85d9",
+      "enriched_facilities": 109
     },
     {
       "state": "NJ",
-      "facilities": 520,
-      "retrieved": "2026-11-25",
-      "sha256": "a0579c1da556e30ca7703a7caa43610ae3f39c5ecde4f312f9c1614223d0bcc6",
-      "enriched_facilities": 34
+      "facilities": 523,
+      "retrieved": "2026-12-15",
+      "sha256": "0cf4bb563b88d420097fc3301a4914f4938ac03a1f2224722b4dec9d7a2f187e",
+      "enriched_facilities": 523
     },
     {
       "state": "NM",
-      "facilities": 147,
-      "retrieved": "2026-11-25",
-      "sha256": "d932700856c6a4f068d97a2d33edd78fcbfffe25c08db727c9b46381a2940de0",
-      "enriched_facilities": 70
+      "facilities": 152,
+      "retrieved": "2026-12-15",
+      "sha256": "08725a4c5e81af9edd9feba66c0f96cfb8cf6faf9bf803b2226adba83458cc75",
+      "enriched_facilities": 152
     },
     {
       "state": "NV",
-      "facilities": 172,
-      "retrieved": "2026-11-25",
-      "sha256": "3a4b755f52e7031d54aad4d5c694810cfc7809b03c482b3bd7a89439c5127570",
-      "enriched_facilities": 39
+      "facilities": 177,
+      "retrieved": "2026-12-15",
+      "sha256": "7ffd4fa753aa578f077b8a625e8a4fec658b4d6dc7c001ebbfd6fed402063297",
+      "enriched_facilities": 177
     },
     {
       "state": "NY",
-      "facilities": 1278,
-      "retrieved": "2026-11-27",
-      "sha256": "7012576010d56f0b913829eef0c9c97fcfb38d54cfb6d89b8d53de569a52cf9b",
-      "enriched_facilities": 1278
+      "facilities": 1280,
+      "retrieved": "2026-12-15",
+      "sha256": "e758188a805f428f6593b6d93b01c3f9fa5da58be21893130b1cbc76cd384c3b",
+      "enriched_facilities": 1280
     },
     {
       "state": "OH",
-      "facilities": 903,
-      "retrieved": "2026-11-25",
-      "sha256": "d9121e82b629fa6e846f30a206348fb25acb9da9f4b7d7d01ff933525798e578",
-      "enriched_facilities": 36
+      "facilities": 910,
+      "retrieved": "2026-12-15",
+      "sha256": "7c1f0b765278084beaf46b69a57a4b12fac6060ff30813e1dafdb5c270375f0d",
+      "enriched_facilities": 910
     },
     {
       "state": "OK",
-      "facilities": 180,
-      "retrieved": "2026-11-25",
-      "sha256": "86185944d8301344c50ed3dc7662dd6d8af99cc4e2e0d21dc1c649b3d376b414",
-      "enriched_facilities": 15
+      "facilities": 182,
+      "retrieved": "2026-12-15",
+      "sha256": "ea9e7e6b8e375977b0e34e0f65d63d16a0417e11ab3d6370bb5744477715b8ad",
+      "enriched_facilities": 182
     },
     {
       "state": "OR",
-      "facilities": 266,
-      "retrieved": "2026-11-25",
-      "sha256": "01e53d88010b33d06eb57d4259960b78d854820bafca6baa830609444b9f2b69",
-      "enriched_facilities": 11
+      "facilities": 272,
+      "retrieved": "2026-12-15",
+      "sha256": "4ffec1c64b6a2edecd4464695449b27eba04864120a204ac799a371225347138",
+      "enriched_facilities": 272
     },
     {
       "state": "PA",
-      "facilities": 787,
-      "retrieved": "2026-11-25",
-      "sha256": "6057ecc1d9e929ea3a3f1c348e64bfb2ccfe08ccd16f78edfbf4ccb600218af0",
-      "enriched_facilities": 281
+      "facilities": 800,
+      "retrieved": "2026-12-15",
+      "sha256": "1ab38c1ccb50e130393271b2e4854b5ecb4d5e7daadc6384df16619845f93a8c",
+      "enriched_facilities": 800
     },
     {
       "state": "PR",
       "facilities": 92,
-      "retrieved": "2026-11-25",
-      "sha256": "81e50bc87862165b5366ceab2ee4c5901dc7dc0985d14e9cda1fa3076c6c2890",
-      "enriched_facilities": 10
+      "retrieved": "2026-12-15",
+      "sha256": "f91c74233183366aeee91dccaa021487d3f425da968e784da1dad7dbdfe214dc",
+      "enriched_facilities": 92
     },
     {
       "state": "RI",
       "facilities": 68,
-      "retrieved": "2026-11-25",
-      "sha256": "387c50006309b38e0e03a8a5ba4a2f90e159611b7eb49e828911234cc0ef68c8",
-      "enriched_facilities": 4
+      "retrieved": "2026-12-15",
+      "sha256": "7cf8cc27aba54abc679456a9dd1c29a23f741e94ab55ccd8e49663d01d51d24e",
+      "enriched_facilities": 68
     },
     {
       "state": "SC",
-      "facilities": 178,
-      "retrieved": "2026-11-25",
-      "sha256": "40cccf532e0acf062052df3e62f65700487ebcf94335bd31cc4d7c5ec7ec0853",
-      "enriched_facilities": 81
+      "facilities": 177,
+      "retrieved": "2026-12-15",
+      "sha256": "697237692d669889565433161db49f1c9943416b7259fc0497ddbba09bdc0740",
+      "enriched_facilities": 177
     },
     {
       "state": "SD",
-      "facilities": 67,
-      "retrieved": "2026-11-25",
-      "sha256": "21fd4e05dcbb10f3de247642f3eb04bbd007564b971d5e3ebd2cfaf889f75cce"
+      "facilities": 66,
+      "retrieved": "2026-12-15",
+      "sha256": "e3e0abb899d53bd0f4ca1da30af151d1db8f89ca1d193d0b7054e275a66b6240",
+      "enriched_facilities": 66
     },
     {
       "state": "TN",
       "facilities": 440,
-      "retrieved": "2026-11-25",
-      "sha256": "714a174713c3300abcc268dd3da126df7a1a44b9b514d59c5467e6c138c520eb",
-      "enriched_facilities": 8
+      "retrieved": "2026-12-15",
+      "sha256": "5ab013d1e2f900e7fb724521d4f382bb9a836d2ceea7626687acb834e57030c0",
+      "enriched_facilities": 440
     },
     {
       "state": "TX",
@@ -328,58 +331,59 @@
     },
     {
       "state": "UT",
-      "facilities": 422,
-      "retrieved": "2026-11-25",
-      "sha256": "19d0843197ed3f57020c4dc0a3f2c6e2d982e9b5c5f1e9349cafdd165073a596",
-      "enriched_facilities": 12
+      "facilities": 429,
+      "retrieved": "2026-12-15",
+      "sha256": "15063af4528c31fb556fb51ca96d5c9f770743c6429af97fe05c53a22a27a1bc",
+      "enriched_facilities": 428
     },
     {
       "state": "VA",
-      "facilities": 407,
-      "retrieved": "2026-11-25",
-      "sha256": "4943dd71905c41e904b58dc2542cdd661b944c7abb42b6ff8fe93deb78c05e76",
-      "enriched_facilities": 18
+      "facilities": 410,
+      "retrieved": "2026-12-15",
+      "sha256": "8d5c81f5d28fa4f6be53a2eb3e25c1cdf523639998ed68e9c11ec69e8c2f82b3",
+      "enriched_facilities": 410
     },
     {
       "state": "VI",
       "facilities": 3,
-      "retrieved": "2026-11-25",
-      "sha256": "16c197e782469339534b505f2398b7c479a5b28f84081914d212ee49d14f65b1"
+      "retrieved": "2026-12-15",
+      "sha256": "a55e1e0192f5c74094a3c34a86cf22e3ec322db517dbe6056da229dc7d735f68",
+      "enriched_facilities": 3
     },
     {
       "state": "VT",
-      "facilities": 83,
-      "retrieved": "2026-11-25",
-      "sha256": "a3e8f8eb601ea836f118bb3cd38c8135e23f4a2e2fcedc936db7b43c7152a785",
-      "enriched_facilities": 7
+      "facilities": 84,
+      "retrieved": "2026-12-15",
+      "sha256": "89bbc70692c9bb3015a8543456a1fa7825e8f205097c66631078e9cc6188a810",
+      "enriched_facilities": 84
     },
     {
       "state": "WA",
-      "facilities": 446,
-      "retrieved": "2026-11-25",
-      "sha256": "dfcc27cdd653e7123364f5b76a13adb61c8b5701edd16602dcb5719e32b4240f",
-      "enriched_facilities": 365
+      "facilities": 459,
+      "retrieved": "2026-12-15",
+      "sha256": "290bb5ae9ea12b802c27578b3581bfc0c885b0f05ebcd388e669ecebabb74802",
+      "enriched_facilities": 459
     },
     {
       "state": "WI",
-      "facilities": 372,
-      "retrieved": "2026-11-25",
-      "sha256": "b6c1ef5fce3fe64de72c32bd1f34f680785383c2b1bccc2a756c569252c3c717",
-      "enriched_facilities": 6
+      "facilities": 367,
+      "retrieved": "2026-12-15",
+      "sha256": "01f9432c771ad270dd277b7cf9c7b990ed8afa1046dad14fcb2f162e89fc93b8",
+      "enriched_facilities": 367
     },
     {
       "state": "WV",
-      "facilities": 159,
-      "retrieved": "2026-11-25",
-      "sha256": "072287ce0f16196a53464b482a2d2a3717a715d43bb8c73fcea41a0ea5455832",
-      "enriched_facilities": 8
+      "facilities": 161,
+      "retrieved": "2026-12-15",
+      "sha256": "07eb7492cd28ed7ca934c440dcb0415a5147b411b719b08d62a2648269174d3e",
+      "enriched_facilities": 161
     },
     {
       "state": "WY",
       "facilities": 54,
-      "retrieved": "2026-11-25",
-      "sha256": "115a8c3b2a282eb43d17265d2e9d1140a30d6a300728e29024f2d004d3fab774",
-      "enriched_facilities": 35
+      "retrieved": "2026-12-15",
+      "sha256": "d7e38999a8bd41dda52e2d21c8d853a699e98b8edf1e1306111a04addb243ab3",
+      "enriched_facilities": 54
     }
   ]
 }
