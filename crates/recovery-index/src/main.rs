@@ -15,6 +15,9 @@ use recovery_index::schema::{
 };
 use recovery_index::updater::cache::CacheMode;
 use recovery_index::updater::llm::{LlmBackend, LlmConfig};
+use recovery_index::updater::outreach::{
+    run_outreach_ingest, run_outreach_plan, OutreachIngestOptions, OutreachPlanOptions,
+};
 use recovery_index::updater::state_licensing::StateSyncRequest;
 use recovery_index::updater::{
     run_add_provider, run_enrich, run_find, run_import, run_network, run_rebuild, run_reviews_sync,
@@ -97,6 +100,20 @@ COMMANDS:
 
   codes     Print all valid enum codes for amenities, food, dietary, electronics, smoking,
             vaping, and staff licenses.
+
+  outreach-plan
+            Select residential/inpatient facilities with missing policies, discover publicly listed
+            admissions/intake/info emails from cached facility websites, and emit draft email plans
+            tagged with [Ref: <stable_id>] (never sends email automatically).
+            [--states CO,CA,TX] [--limit N] [--min-missing N] [--include-outpatient]
+            [--out-json FILE] [--log-file FILE] [--out DIR] [--cache-dir DIR]
+            [--offline | --refresh]
+
+  outreach-ingest
+            Parse exported Gmail replies matching [Ref: <stable_id>], extract confirmed policies
+            strictly from unquoted reply text, write verified overrides to
+            data/recovery/overrides/<ST>.toml, and rebuild affected shards + index.json.
+            --input FILE [--log-file FILE] [--dry-run] [--out DIR] [--overrides DIR]
 ";
 
 #[tokio::main]
@@ -123,6 +140,8 @@ async fn main() -> ExitCode {
             print_codes();
             Ok(())
         }
+        "outreach-plan" => cmd_outreach_plan(&args[1..]).await,
+        "outreach-ingest" => cmd_outreach_ingest(&args[1..]),
         other => Err(UpdaterError::Usage(format!(
             "Unknown command `{other}`.\n\n{USAGE}"
         ))),
@@ -362,6 +381,70 @@ fn cmd_rebuild(args: &[String]) -> Result<(), UpdaterError> {
         }
     }
     run_rebuild(&paths, &states)
+}
+
+async fn cmd_outreach_plan(args: &[String]) -> Result<(), UpdaterError> {
+    let mut opts = OutreachPlanOptions::default();
+    let mut it = args.iter();
+    while let Some(arg) = it.next() {
+        match arg.as_str() {
+            "--states" => opts
+                .states
+                .extend(parse_csv_states(next_val(&mut it, "--states")?)),
+            "--state" => opts
+                .states
+                .extend(parse_csv_states(next_val(&mut it, "--state")?)),
+            "--limit" => {
+                let raw = next_val(&mut it, "--limit")?;
+                opts.limit = raw
+                    .parse::<usize>()
+                    .map_err(|_| UpdaterError::Usage(format!("Invalid --limit `{raw}`")))?
+                    .max(1);
+            }
+            "--min-missing" => {
+                let raw = next_val(&mut it, "--min-missing")?;
+                opts.min_missing = raw
+                    .parse::<usize>()
+                    .map_err(|_| UpdaterError::Usage(format!("Invalid --min-missing `{raw}`")))?;
+            }
+            "--include-outpatient" => opts.residential_only = false,
+            "--out-json" => opts.out_json = Some(PathBuf::from(next_val(&mut it, "--out-json")?)),
+            "--log-file" => opts.log_file = PathBuf::from(next_val(&mut it, "--log-file")?),
+            "--out" => opts.paths.out_dir = PathBuf::from(next_val(&mut it, "--out")?),
+            "--cache-dir" => {
+                opts.paths.cache_dir = PathBuf::from(next_val(&mut it, "--cache-dir")?)
+            }
+            "--offline" => opts.cache_mode = CacheMode::Offline,
+            "--refresh" => opts.cache_mode = CacheMode::Refresh,
+            other => return Err(UpdaterError::Usage(format!("Unknown flag `{other}`"))),
+        }
+    }
+    let _ = run_outreach_plan(opts).await?;
+    Ok(())
+}
+
+fn cmd_outreach_ingest(args: &[String]) -> Result<(), UpdaterError> {
+    let mut opts = OutreachIngestOptions::default();
+    let mut it = args.iter();
+    while let Some(arg) = it.next() {
+        match arg.as_str() {
+            "--input" => opts.input_file = PathBuf::from(next_val(&mut it, "--input")?),
+            "--log-file" => opts.log_file = PathBuf::from(next_val(&mut it, "--log-file")?),
+            "--dry-run" => opts.dry_run = true,
+            "--out" => opts.paths.out_dir = PathBuf::from(next_val(&mut it, "--out")?),
+            "--overrides" => {
+                opts.paths.overrides_dir = PathBuf::from(next_val(&mut it, "--overrides")?)
+            }
+            other => return Err(UpdaterError::Usage(format!("Unknown flag `{other}`"))),
+        }
+    }
+    if opts.input_file.as_os_str().is_empty() {
+        return Err(UpdaterError::Usage(
+            "outreach-ingest requires --input FILE".to_string(),
+        ));
+    }
+    let _ = run_outreach_ingest(opts)?;
+    Ok(())
 }
 
 fn cmd_set(args: &[String]) -> Result<(), UpdaterError> {

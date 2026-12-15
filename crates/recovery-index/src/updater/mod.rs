@@ -8,6 +8,7 @@ pub mod cache;
 pub mod llm;
 pub mod network;
 pub mod nppes;
+pub mod outreach;
 pub mod overrides;
 pub mod reviews;
 pub mod samhsa;

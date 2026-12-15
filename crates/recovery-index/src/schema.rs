@@ -2135,7 +2135,128 @@ pub struct FacilityLifestyle {
     pub notes: Option<String>,
 }
 
+/// High-impact operational policy topics tracked for transparency and direct facility verification.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PolicyTopic {
+    Electronics,
+    Visitation,
+    OffsitePasses,
+    MatPolicy,
+    PetPolicy,
+    AdmissionPolicy,
+    OutsideItems,
+    Food,
+}
+
+impl PolicyTopic {
+    pub const ALL: &'static [Self] = &[
+        Self::Electronics,
+        Self::Visitation,
+        Self::OffsitePasses,
+        Self::MatPolicy,
+        Self::PetPolicy,
+        Self::AdmissionPolicy,
+        Self::OutsideItems,
+        Self::Food,
+    ];
+
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Electronics => "electronics",
+            Self::Visitation => "visitation",
+            Self::OffsitePasses => "offsite-passes",
+            Self::MatPolicy => "mat-policy",
+            Self::PetPolicy => "pet-policy",
+            Self::AdmissionPolicy => "admission-policy",
+            Self::OutsideItems => "outside-items",
+            Self::Food => "food",
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Electronics => "Phones & laptops",
+            Self::Visitation => "Family visitation",
+            Self::OffsitePasses => "Off-site passes",
+            Self::MatPolicy => "MAT (Suboxone / Methadone / Vivitrol)",
+            Self::PetPolicy => "Pets & service animals",
+            Self::AdmissionPolicy => "Admission timeline",
+            Self::OutsideItems => "Outside food & packages",
+            Self::Food => "Meals & dining",
+        }
+    }
+
+    /// Concise, plain-text verification question used in facility policy outreach emails.
+    pub const fn outreach_question(self) -> &'static str {
+        match self {
+            Self::Electronics => {
+                "Phones & laptops: Are cell phones or laptops allowed during residential/inpatient stays (anytime, scheduled hours, after a blackout period, or restricted)? If there is an initial communication blackout, how many days is it?"
+            }
+            Self::Visitation => {
+                "Family visitation: Are family visits allowed (scheduled hours, weekend visits, virtual only, or restricted)?"
+            }
+            Self::OffsitePasses => {
+                "Off-site passes: Are therapeutic day or weekend passes available during treatment?"
+            }
+            Self::MatPolicy => {
+                "MAT policy: Do you support Medication-Assisted Treatment (Suboxone/buprenorphine, methadone, Vivitrol/naltrexone), or is the program abstinence-only?"
+            }
+            Self::PetPolicy => {
+                "Pets & service animals: Are personal pets allowed, or ADA service animals only?"
+            }
+            Self::AdmissionPolicy => {
+                "Admission timeline: Do you offer same-day or walk-in admissions, or by scheduled intake only?"
+            }
+            Self::OutsideItems => {
+                "Outside items: Are sealed snacks, outside food, or family care packages permitted?"
+            }
+            Self::Food => {
+                "Food & dining: Are meals chef-prepared on-site, dietitian-planned/catered, cafeteria style, or self-catered (and do you support vegetarian/vegan/kosher/halal/gluten-free diets)?"
+            }
+        }
+    }
+}
+
 impl FacilityLifestyle {
+    pub const POLICY_TRANSPARENCY_TOTAL: u8 = 8;
+
+    /// Returns `(disclosed, total)` across the 8 high-impact patient operational policy topics.
+    pub fn policy_transparency(&self) -> (u8, u8) {
+        let disclosed = Self::POLICY_TRANSPARENCY_TOTAL - self.missing_policy_topics().len() as u8;
+        (disclosed, Self::POLICY_TRANSPARENCY_TOTAL)
+    }
+
+    /// Returns the ordered list of high-impact policy topics still unstated for this facility.
+    pub fn missing_policy_topics(&self) -> Vec<PolicyTopic> {
+        let mut missing = Vec::new();
+        if self.electronics.is_none() {
+            missing.push(PolicyTopic::Electronics);
+        }
+        if self.visitation.is_none() {
+            missing.push(PolicyTopic::Visitation);
+        }
+        if self.offsite_passes.is_none() {
+            missing.push(PolicyTopic::OffsitePasses);
+        }
+        if self.mat_policy.is_none() {
+            missing.push(PolicyTopic::MatPolicy);
+        }
+        if self.pet_policy.is_none() {
+            missing.push(PolicyTopic::PetPolicy);
+        }
+        if self.admission_policy.is_none() {
+            missing.push(PolicyTopic::AdmissionPolicy);
+        }
+        if self.outside_items.is_none() {
+            missing.push(PolicyTopic::OutsideItems);
+        }
+        if self.food.is_none() {
+            missing.push(PolicyTopic::Food);
+        }
+        missing
+    }
+
     pub fn is_empty(&self) -> bool {
         self.amenities.is_empty()
             && self.food.is_none()

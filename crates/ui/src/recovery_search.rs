@@ -34,6 +34,9 @@ const RECOVERY_INDEX_JSON: &str = include_str!("../../../public/recovery/index.j
 #[cfg(any(feature = "hydrate", feature = "csr"))]
 const SHARD_CACHE_NAME: &str = "dabney-recovery-shards-v1";
 
+/// Maximum facilities selectable at once for side-by-side comparison.
+const MAX_COMPARE_FACILITIES: usize = 4;
+
 /// Parses the embedded 56-state/territory directory index.
 pub fn recovery_index() -> StateIndex {
     serde_json::from_str(RECOVERY_INDEX_JSON).unwrap_or(StateIndex { states: Vec::new() })
@@ -571,6 +574,10 @@ pub fn RecoverySearchSection(
     // Feedback for 1-click "Save to Care Team"
     let saved_facility_name = RwSignal::new(Option::<String>::None);
 
+    // Side-by-side comparison drawer (up to 4 facilities in the active state)
+    let compare_ids = RwSignal::new(Vec::<String>::new());
+    let show_compare_drawer = RwSignal::new(false);
+
     // Load selected state shard through in-memory cache -> Cache Storage -> versioned fetch
     #[cfg(any(feature = "hydrate", feature = "csr"))]
     {
@@ -641,6 +648,19 @@ pub fn RecoverySearchSection(
     let active_catalog = Memo::new(move |_| {
         let code = selected_state.get();
         loaded_shards.with(|map| map.get(&code).cloned())
+    });
+
+    let compared_facilities = Memo::new(move |_| {
+        let ids = compare_ids.get();
+        if ids.is_empty() {
+            return Vec::new();
+        }
+        let Some(cat) = active_catalog.get() else {
+            return Vec::new();
+        };
+        ids.into_iter()
+            .filter_map(|id| cat.facilities.iter().find(|f| f.stable_id() == id).cloned())
+            .collect::<Vec<_>>()
     });
 
     let search_index = Memo::new(move |_| {
@@ -898,6 +918,9 @@ pub fn RecoverySearchSection(
                         <span class="rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-emerald-300">
                             {move || t(locale.get(), Msg::RecoveryEyebrow)}
                         </span>
+                        <span class="rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-200">
+                            "Direct Facility Lines · Zero Lead Brokers"
+                        </span>
                         <span class="rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-0.5 text-[11px] text-slate-300">
                             {format!("{total_facilities} listings · {total_states} states & territories")}
                         </span>
@@ -1003,6 +1026,8 @@ pub fn RecoverySearchSection(
                             selected_settings.set(Vec::new());
                             selected_payments.set(Vec::new());
                             selected_provider_id.set(None);
+                            compare_ids.set(Vec::new());
+                            show_compare_drawer.set(false);
                             page.set(0);
                         }
                         prop:value=move || selected_state.get()
@@ -2546,6 +2571,82 @@ pub fn RecoverySearchSection(
                             </div>
                         </div>
 
+                        // Side-by-side comparison tray & expandable matrix (up to 4 facilities)
+                        {move || {
+                            let selected = compared_facilities.get();
+                            if selected.is_empty() {
+                                return view! { <div></div> }.into_any();
+                            }
+                            let count = selected.len();
+                            let drawer_open = show_compare_drawer.get();
+                            let chips: Vec<(String, String)> = selected
+                                .iter()
+                                .map(|f| (f.stable_id(), f.name.clone()))
+                                .collect();
+                            view! {
+                                <div class="space-y-3 rounded-xl border border-cyan-400/35 bg-cyan-950/25 p-3.5">
+                                    <div class="flex flex-wrap items-center justify-between gap-2">
+                                        <div class="flex flex-wrap items-center gap-1.5">
+                                            <span class="text-xs font-semibold text-cyan-100">
+                                                {format!("Compare ({count}/{MAX_COMPARE_FACILITIES}):")}
+                                            </span>
+                                            {chips
+                                                .into_iter()
+                                                .map(|(cid, cname)| {
+                                                    view! {
+                                                        <span class="inline-flex items-center gap-1 rounded-full border border-cyan-400/35 bg-slate-950/80 px-2.5 py-0.5 text-[11px] text-cyan-100">
+                                                            <span class="max-w-[160px] truncate">{cname}</span>
+                                                            <button
+                                                                type="button"
+                                                                aria-label="Remove from comparison"
+                                                                on:click=move |_| {
+                                                                    compare_ids.update(|list| {
+                                                                        list.retain(|x| x != &cid);
+                                                                        if list.is_empty() {
+                                                                            show_compare_drawer.set(false);
+                                                                        }
+                                                                    });
+                                                                }
+                                                                class="text-cyan-300 hover:text-white"
+                                                            >
+                                                                "×"
+                                                            </button>
+                                                        </span>
+                                                    }
+                                                })
+                                                .collect_view()}
+                                        </div>
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <button
+                                                type="button"
+                                                aria-expanded=drawer_open.to_string()
+                                                on:click=move |_| show_compare_drawer.update(|v| *v = !*v)
+                                                class="min-h-[34px] rounded-full border border-cyan-400/50 bg-cyan-500/20 px-3.5 py-1 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-500/30"
+                                            >
+                                                {if drawer_open {
+                                                    "Hide comparison"
+                                                } else {
+                                                    "Compare side-by-side"
+                                                }}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                on:click=move |_| {
+                                                    compare_ids.set(Vec::new());
+                                                    show_compare_drawer.set(false);
+                                                }
+                                                class="text-xs text-slate-300 underline-offset-2 hover:text-white hover:underline"
+                                            >
+                                                "Clear"
+                                            </button>
+                                        </div>
+                                    </div>
+                                    {drawer_open.then(|| render_comparison_table(selected))}
+                                </div>
+                            }
+                            .into_any()
+                        }}
+
                         {if results.hits.is_empty() {
                             view! {
                                 <div class="rounded-xl border border-white/10 bg-slate-950/60 p-6 text-center text-sm text-slate-300">
@@ -2586,10 +2687,14 @@ pub fn RecoverySearchSection(
                                             render_facility_card(
                                                 hit,
                                                 shared_providers,
-                                                selected_provider_id,
-                                                page,
-                                                on_save_care_team,
-                                                saved_facility_name,
+                                                CardActions {
+                                                    selected_provider_id,
+                                                    compare_ids,
+                                                    show_compare_drawer,
+                                                    page,
+                                                    on_save_care_team,
+                                                    saved_facility_name,
+                                                },
                                             )
                                         })
                                         .collect_view()}
@@ -2687,16 +2792,378 @@ fn staff_badge_class(lic: StaffLicense) -> &'static str {
     }
 }
 
-fn render_facility_card(
-    hit: RecoveryHit,
-    shared_providers: Vec<NetworkProvider>,
+fn render_comparison_table(facilities: Vec<Facility>) -> impl IntoView {
+    let col_headers: Vec<(String, String, String)> = facilities
+        .iter()
+        .map(|f| {
+            (
+                f.name.clone(),
+                format!("{}, {}", f.address.city, f.address.state),
+                f.stable_id(),
+            )
+        })
+        .collect();
+
+    let rows: Vec<(&'static str, Vec<String>)> = vec![
+        (
+            "Care & Settings",
+            facilities
+                .iter()
+                .map(|f| {
+                    let care: Vec<&str> = f.care.iter().map(|c| c.label()).collect();
+                    let sets: Vec<&str> = f.settings.iter().take(3).map(|s| s.label()).collect();
+                    let mut parts = Vec::new();
+                    if !care.is_empty() {
+                        parts.push(care.join(", "));
+                    }
+                    if !sets.is_empty() {
+                        parts.push(sets.join(" · "));
+                    }
+                    if parts.is_empty() {
+                        "Unstated".to_string()
+                    } else {
+                        parts.join(" | ")
+                    }
+                })
+                .collect(),
+        ),
+        (
+            "Reviews & CMS Quality",
+            facilities
+                .iter()
+                .map(|f| {
+                    let Some(rev) = f.reviews.as_ref().filter(|r| !r.is_empty()) else {
+                        return "No reviews indexed".to_string();
+                    };
+                    let mut parts = Vec::new();
+                    if let Some(r) = rev.rating {
+                        if let Some(c) = rev.review_count {
+                            parts.push(format!("{r:.1} ★ ({c})"));
+                        } else {
+                            parts.push(format!("{r:.1} ★"));
+                        }
+                    }
+                    if let Some(s) = rev.cms_overall_stars {
+                        parts.push(format!("CMS {s}/5 ★"));
+                    }
+                    if let Some(s) = rev.cms_patient_survey_stars {
+                        parts.push(format!("HCAHPS {s}/5 ★"));
+                    }
+                    if let Some(pct) = rev.ipfqr_followup_30d_pct {
+                        parts.push(format!("30d follow-up {pct}%"));
+                    }
+                    if parts.is_empty() {
+                        "Public review record".to_string()
+                    } else {
+                        parts.join(" · ")
+                    }
+                })
+                .collect(),
+        ),
+        (
+            "Policy Transparency",
+            facilities
+                .iter()
+                .map(|f| {
+                    let (disclosed, total) = f.lifestyle.policy_transparency();
+                    format!("{disclosed}/{total} policies disclosed")
+                })
+                .collect(),
+        ),
+        (
+            "Phones & Laptops",
+            facilities
+                .iter()
+                .map(|f| {
+                    f.lifestyle
+                        .electronics
+                        .map(|p| p.label().to_string())
+                        .unwrap_or_else(|| "Unstated".to_string())
+                })
+                .collect(),
+        ),
+        (
+            "Initial Blackout",
+            facilities
+                .iter()
+                .map(|f| match f.lifestyle.blackout_days {
+                    Some(0) => "None (0 days)".to_string(),
+                    Some(d) => format!("{d} days"),
+                    None => "Unstated".to_string(),
+                })
+                .collect(),
+        ),
+        (
+            "Family Visitation",
+            facilities
+                .iter()
+                .map(|f| {
+                    f.lifestyle
+                        .visitation
+                        .map(|p| p.label().to_string())
+                        .unwrap_or_else(|| "Unstated".to_string())
+                })
+                .collect(),
+        ),
+        (
+            "Off-Site Passes",
+            facilities
+                .iter()
+                .map(|f| {
+                    f.lifestyle
+                        .offsite_passes
+                        .map(|p| p.label().to_string())
+                        .unwrap_or_else(|| "Unstated".to_string())
+                })
+                .collect(),
+        ),
+        (
+            "MAT Support",
+            facilities
+                .iter()
+                .map(|f| {
+                    f.lifestyle
+                        .mat_policy
+                        .map(|p| p.label().to_string())
+                        .unwrap_or_else(|| "Unstated".to_string())
+                })
+                .collect(),
+        ),
+        (
+            "Pets & Service Animals",
+            facilities
+                .iter()
+                .map(|f| {
+                    f.lifestyle
+                        .pet_policy
+                        .map(|p| p.label().to_string())
+                        .unwrap_or_else(|| "Unstated".to_string())
+                })
+                .collect(),
+        ),
+        (
+            "Food & Dining",
+            facilities
+                .iter()
+                .map(|f| {
+                    let mut parts = Vec::new();
+                    if let Some(food) = f.lifestyle.food {
+                        parts.push(food.short_label().to_string());
+                    }
+                    if !f.lifestyle.dietary.is_empty() {
+                        let d: Vec<&str> = f.lifestyle.dietary.iter().map(|x| x.label()).collect();
+                        parts.push(d.join(", "));
+                    }
+                    if parts.is_empty() {
+                        "Unstated".to_string()
+                    } else {
+                        parts.join(" · ")
+                    }
+                })
+                .collect(),
+        ),
+        (
+            "Accreditations",
+            facilities
+                .iter()
+                .map(|f| {
+                    if f.lifestyle.accreditations.is_empty() {
+                        "None listed".to_string()
+                    } else {
+                        f.lifestyle
+                            .accreditations
+                            .iter()
+                            .map(|a| a.label())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    }
+                })
+                .collect(),
+        ),
+        (
+            "Staffing & Licenses",
+            facilities
+                .iter()
+                .map(|f| {
+                    let mut parts = Vec::new();
+                    if let Some(p) = &f.staffing_profile {
+                        if p.dedicated_physicians > 0 {
+                            parts.push(format!("{} dedicated MD/DO", p.dedicated_physicians));
+                        }
+                        if p.shared_prescribers > 0 {
+                            parts.push(format!("{} shared prescribers", p.shared_prescribers));
+                        }
+                        if p.visiting_specialists > 0 {
+                            parts.push(format!("{} visiting specialists", p.visiting_specialists));
+                        }
+                    }
+                    if !f.staff_licenses.is_empty() {
+                        let lics: Vec<&str> = f
+                            .staff_licenses
+                            .iter()
+                            .take(5)
+                            .map(|l| l.short_label())
+                            .collect();
+                        parts.push(lics.join(", "));
+                    }
+                    if parts.is_empty() {
+                        "No NPPES match".to_string()
+                    } else {
+                        parts.join(" | ")
+                    }
+                })
+                .collect(),
+        ),
+        (
+            "State Licensing",
+            facilities
+                .iter()
+                .map(|f| {
+                    if f.state_licenses.is_empty() {
+                        "Not matched".to_string()
+                    } else {
+                        f.state_licenses
+                            .iter()
+                            .take(2)
+                            .map(|l| {
+                                let beds = l
+                                    .licensed_beds
+                                    .filter(|&b| b > 0)
+                                    .map(|b| format!(" ({b} beds)"))
+                                    .unwrap_or_default();
+                                format!(
+                                    "{} {} {}{}",
+                                    l.agency,
+                                    l.status.label(),
+                                    l.license_type,
+                                    beds
+                                )
+                            })
+                            .collect::<Vec<_>>()
+                            .join("; ")
+                    }
+                })
+                .collect(),
+        ),
+        (
+            "Direct Phone (No Brokers)",
+            facilities
+                .iter()
+                .map(|f| {
+                    f.phone
+                        .clone()
+                        .filter(|p| !p.trim().is_empty())
+                        .unwrap_or_else(|| "Not listed".to_string())
+                })
+                .collect(),
+        ),
+    ];
+
+    view! {
+        <div class="overflow-x-auto rounded-lg border border-white/10 bg-slate-950/85">
+            <table
+                aria-label="Side-by-side facility comparison"
+                class="min-w-full divide-y divide-white/10 text-left text-xs text-slate-200"
+            >
+                <thead class="bg-white/[0.03] text-[11px] text-slate-300">
+                    <tr>
+                        <th scope="col" class="w-40 px-3 py-2 font-semibold text-slate-400">
+                            "Category"
+                        </th>
+                        {col_headers
+                            .into_iter()
+                            .map(|(name, city_state, _id)| {
+                                view! {
+                                    <th scope="col" class="min-w-[180px] px-3 py-2">
+                                        <div class="font-semibold text-white">{name}</div>
+                                        <div class="text-[10px] font-normal text-slate-400">
+                                            {city_state}
+                                        </div>
+                                    </th>
+                                }
+                            })
+                            .collect_view()}
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-white/5">
+                    {rows
+                        .into_iter()
+                        .map(|(label, cells)| {
+                            view! {
+                                <tr class="align-top hover:bg-white/[0.02]">
+                                    <th
+                                        scope="row"
+                                        class="px-3 py-2 text-[11px] font-semibold text-slate-300"
+                                    >
+                                        {label}
+                                    </th>
+                                    {cells
+                                        .into_iter()
+                                        .map(|cell| {
+                                            let muted = cell == "Unstated"
+                                                || cell == "None listed"
+                                                || cell == "Not matched"
+                                                || cell == "No NPPES match"
+                                                || cell == "No reviews indexed";
+                                            let cls = if muted {
+                                                "px-3 py-2 text-slate-500"
+                                            } else {
+                                                "px-3 py-2 text-slate-200"
+                                            };
+                                            view! { <td class=cls>{cell}</td> }
+                                        })
+                                        .collect_view()}
+                                </tr>
+                            }
+                        })
+                        .collect_view()}
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+#[derive(Clone, Copy)]
+struct CardActions {
     selected_provider_id: RwSignal<Option<String>>,
+    compare_ids: RwSignal<Vec<String>>,
+    show_compare_drawer: RwSignal<bool>,
     page: RwSignal<usize>,
     on_save_care_team: Option<Callback<SavedCareTeamFacility>>,
     saved_facility_name: RwSignal<Option<String>>,
+}
+
+fn render_facility_card(
+    hit: RecoveryHit,
+    shared_providers: Vec<NetworkProvider>,
+    actions: CardActions,
 ) -> impl IntoView {
+    let CardActions {
+        selected_provider_id,
+        compare_ids,
+        show_compare_drawer,
+        page,
+        on_save_care_team,
+        saved_facility_name,
+    } = actions;
     let locale = use_locale();
     let f = hit.facility;
+    let facility_id = f.stable_id();
+    let is_residential_or_inpatient = f
+        .settings
+        .iter()
+        .copied()
+        .any(Setting::is_residential_or_inpatient);
+    let (disclosed_policies, total_policies) = f.lifestyle.policy_transparency();
+    let missing_policy_summary = {
+        let missing = f.lifestyle.missing_policy_topics();
+        if missing.is_empty() {
+            "All 8 tracked operational policies disclosed".to_string()
+        } else {
+            let names: Vec<&str> = missing.into_iter().map(PolicyTopic::label).collect();
+            format!("Unstated policies: {}", names.join(", "))
+        }
+    };
     let dist = hit.distance_km.map(format_distance);
     let match_reasons = hit.match_reasons;
     let addr_line = f.address.display_line();
@@ -2777,6 +3244,20 @@ fn render_facility_card(
                                     };
                                     view! { <span class=cls>{src.label()}</span> }
                                 }).collect_view()}
+                            }
+                        })}
+                        {(disclosed_policies > 0 || is_residential_or_inpatient).then(|| {
+                            let pill_cls = if disclosed_policies >= 5 {
+                                "rounded-full border border-emerald-400/45 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-200"
+                            } else if disclosed_policies >= 2 {
+                                "rounded-full border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-200"
+                            } else {
+                                "rounded-full border border-white/15 bg-white/[0.04] px-2 py-0.5 text-[10px] text-slate-300"
+                            };
+                            view! {
+                                <span class=pill_cls title=missing_policy_summary>
+                                    {format!("Policies: {disclosed_policies}/{total_policies}")}
+                                </span>
                             }
                         })}
                         {dist.map(|d| {
@@ -3436,6 +3917,58 @@ fn render_facility_card(
                         </a>
                     }
                 })}
+                {
+                    let cmp_id_click = facility_id.clone();
+                    let cmp_id_pressed = facility_id.clone();
+                    let cmp_id_disabled = facility_id.clone();
+                    let cmp_id_cls = facility_id.clone();
+                    let cmp_id_label = facility_id;
+                    view! {
+                        <button
+                            type="button"
+                            aria-pressed=move || {
+                                compare_ids
+                                    .with(|list| list.contains(&cmp_id_pressed))
+                                    .to_string()
+                            }
+                            disabled=move || {
+                                compare_ids.with(|list| {
+                                    !list.contains(&cmp_id_disabled)
+                                        && list.len() >= MAX_COMPARE_FACILITIES
+                                })
+                            }
+                            on:click=move |_| {
+                                compare_ids.update(|list| {
+                                    if let Some(pos) = list.iter().position(|x| x == &cmp_id_click)
+                                    {
+                                        list.remove(pos);
+                                        if list.is_empty() {
+                                            show_compare_drawer.set(false);
+                                        }
+                                    } else if list.len() < MAX_COMPARE_FACILITIES {
+                                        list.push(cmp_id_click.clone());
+                                    }
+                                });
+                            }
+                            class=move || {
+                                let selected = compare_ids.with(|list| list.contains(&cmp_id_cls));
+                                if selected {
+                                    "inline-flex min-h-[38px] items-center rounded-lg border border-cyan-400/55 bg-cyan-500/20 px-3 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-500/30"
+                                } else {
+                                    "inline-flex min-h-[38px] items-center rounded-lg border border-white/15 bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-cyan-400/40 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                                }
+                            }
+                        >
+                            {move || {
+                                if compare_ids.with(|list| list.contains(&cmp_id_label)) {
+                                    "Comparing ✓"
+                                } else {
+                                    "+ Compare"
+                                }
+                            }}
+                        </button>
+                    }
+                }
                 {on_save_care_team.map(|cb| {
                     let saved_payload = SavedCareTeamFacility {
                         name: save_name.clone(),
@@ -3640,8 +4173,25 @@ mod tests {
         assert!(html.contains("Amenities, Food, Devices &amp; Policies"));
         assert!(html.contains("Staff Licenses"));
         assert!(html.contains("100% On-Device Search"));
+        assert!(html.contains("Direct Facility Lines"));
+        assert!(html.contains("Zero Lead Brokers"));
         assert!(html.contains("Hybrid (Text + Vector)"));
         assert!(html.contains("Full-Text"));
         assert!(html.contains("Vector"));
+    }
+
+    #[test]
+    fn comparison_table_renders_policy_transparency_and_direct_phone() {
+        let raw = include_str!("../../../public/recovery/CO.json");
+        let catalog: StateCatalog = serde_json::from_str(raw).expect("CO.json parses cleanly");
+        let pair: Vec<Facility> = catalog.facilities.into_iter().take(2).collect();
+        assert_eq!(pair.len(), 2);
+
+        let html = view! { {render_comparison_table(pair)} }.to_html();
+        assert!(html.contains("Side-by-side facility comparison"));
+        assert!(html.contains("Policy Transparency"));
+        assert!(html.contains("Phones &amp; Laptops"));
+        assert!(html.contains("Initial Blackout"));
+        assert!(html.contains("Direct Phone (No Brokers)"));
     }
 }
