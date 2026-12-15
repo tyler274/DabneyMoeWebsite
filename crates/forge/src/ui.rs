@@ -188,7 +188,7 @@ async fn repository(
                         div class="head" { "Recent commits" }
                         ul class="rows" {
                             @for c in &commits {
-                                li { code { (c.short) } " " (c.summary) " " span class="muted" { "— " (c.author) ", " (c.time) } }
+                                li { code { (c.short) } " " (c.summary) " " span class="muted" { "- " (c.author) ", " (c.time) } }
                             }
                         }
                     }
@@ -198,7 +198,7 @@ async fn repository(
                         div class="head" { "Mirrors" }
                         ul class="rows" {
                             @for m in &mirrors {
-                                li { (m.mirror.name) " " span class="muted" { (m.mirror.url) } " — " (m.status.as_str())
+                                li { (m.mirror.name) " " span class="muted" { (m.mirror.url) } " - " (m.status.as_str())
                                     @if let Some(e) = &m.last_error { " " span class="blocked" { (e) } } }
                             }
                         }
@@ -352,7 +352,7 @@ async fn pull(
                     ul class="rows" {
                         @for s in &view.statuses {
                             li { strong { (s.context) } " " (s.state.as_str())
-                                @if let Some(d) = &s.description { " — " (d) }
+                                @if let Some(d) = &s.description { " - " (d) }
                                 @if let Some(u) = s.target_url.as_deref().filter(|u| pr::is_safe_http_url(u)) {
                                     " " a href=(u) rel="noopener noreferrer" { "details" }
                                 }

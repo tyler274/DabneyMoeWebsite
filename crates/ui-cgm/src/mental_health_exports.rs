@@ -94,7 +94,7 @@ impl ActivityPlatform {
         match self {
             Self::Discord => "Discord Data Package `messages.csv` or `.jsonl`",
             Self::Telegram => "Telegram Desktop JSON export (`result.json`)",
-            Self::WhatsApp => "WhatsApp Export Chat (`.txt` — iOS or Android)",
+            Self::WhatsApp => "WhatsApp Export Chat (`.txt`, iOS or Android)",
             Self::Messenger => "Meta Download Your Information (`message_*.json`)",
             Self::ManualOrGeneric => "Stripped `timestamp,event_type[,platform]` CSV",
         }

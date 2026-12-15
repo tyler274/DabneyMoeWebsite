@@ -229,9 +229,9 @@ pub fn MentalHealthPage() -> impl IntoView {
                 c.clinician_contact = fac.phone.clone();
             }
             c.urgent_clinic_note = if fac.phone.is_empty() {
-                format!("{} — {}", fac.name, fac.address)
+                format!("{} - {}", fac.name, fac.address)
             } else {
-                format!("{} ({}) — {}", fac.name, fac.phone, fac.address)
+                format!("{} ({}) - {}", fac.name, fac.phone, fac.address)
             };
         });
     });
@@ -484,7 +484,7 @@ pub fn MentalHealthPage() -> impl IntoView {
     ];
 
     view! {
-        <Title text="Curie Mobile — Mental Health, Self-Diagnostics & Recovery | dabney.moe" />
+        <Title text="Curie Mobile - Mental Health, Self-Diagnostics & Recovery | dabney.moe" />
         <Meta
             name="description"
             content="Local-first mental health self-diagnostics and recovery workspace with PHQ-9, GAD-7, ASRM, sleep & mood check-ins, episode cadence cool-down rules, 6-part Stanley-Brown crisis safety plan, printable clinician visit brief, and SAMHSA recovery care finder."
@@ -519,7 +519,7 @@ pub fn MentalHealthPage() -> impl IntoView {
                             {move || t(locale.get(), Msg::MhTitle)}
                         </h1>
                         <p class="mt-3 text-base leading-relaxed text-slate-300">
-                            "Check in on your mood & depression (PHQ-9), anxiety (GAD-7), elevated energy (ASRM), and sleep (ISI), spot early high-energy patterns, keep a personal crisis safety plan, and find local recovery care—in a calm, uncluttered space on your device whose check-ins stay linked by default with your Diabetes & Blood Sugar Panel (unlink anytime on the Diabetes Panel)."
+                            "Check in on your mood & depression (PHQ-9), anxiety (GAD-7), elevated energy (ASRM), and sleep (ISI), spot early high-energy patterns, keep a personal crisis safety plan, and find local recovery care, all in a calm, uncluttered space on your device whose check-ins stay linked by default with your Diabetes & Blood Sugar Panel (unlink anytime on the Diabetes Panel)."
                         </p>
                     </div>
                 </div>
@@ -687,7 +687,7 @@ pub fn MentalHealthPage() -> impl IntoView {
                 <PlainLanguageGlossary topic=GlossaryTopic::MentalHealth />
             </div>
 
-            // Mental Health KPI Strip (purely mental health — zero CGM / glucose metrics)
+            // Mental Health KPI Strip (purely mental health; zero CGM / glucose metrics)
             <div
                 class="print-hide print:hidden"
                 class:hidden=move || {
@@ -710,7 +710,7 @@ pub fn MentalHealthPage() -> impl IntoView {
                         <div class="mb-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
                             <MetricCard
                                 label="Mood & Depression (PHQ-9)"
-                                value=latest_phq9.map(|v| format!("{v} / 27")).unwrap_or_else(|| "—".into())
+                                value=latest_phq9.map(|v| format!("{v} / 27")).unwrap_or_else(|| "-".into())
                                 detail=latest_phq9.map(|v| classify_phq9(v).label().to_string()).unwrap_or_else(|| "Unscored".into())
                                 accent="text-violet-300"
                                 tip_term="PHQ-9 (Mood & Depression)"
@@ -718,7 +718,7 @@ pub fn MentalHealthPage() -> impl IntoView {
                             />
                             <MetricCard
                                 label="Anxiety Check (GAD-7)"
-                                value=latest_gad7.map(|v| format!("{v} / 21")).unwrap_or_else(|| "—".into())
+                                value=latest_gad7.map(|v| format!("{v} / 21")).unwrap_or_else(|| "-".into())
                                 detail=latest_gad7.map(|v| classify_gad7(v).label().to_string()).unwrap_or_else(|| "Unscored".into())
                                 accent="text-rose-300"
                                 tip_term="GAD-7 (Anxiety)"
@@ -726,7 +726,7 @@ pub fn MentalHealthPage() -> impl IntoView {
                             />
                             <MetricCard
                                 label="Elevated Energy (ASRM)"
-                                value=current_asrm.map(|v| format!("{v} / 20")).unwrap_or_else(|| "—".into())
+                                value=current_asrm.map(|v| format!("{v} / 20")).unwrap_or_else(|| "-".into())
                                 detail=current_asrm.map(|v| classify_asrm(v).label().to_string()).unwrap_or_else(|| "Unscored".into())
                                 accent="text-amber-300"
                                 tip_term="ASRM (Elevated Energy & Mood)"
@@ -734,7 +734,7 @@ pub fn MentalHealthPage() -> impl IntoView {
                             />
                             <MetricCard
                                 label="Mood · Anxiety · Energy"
-                                value=latest.map(|c| format!("{} · {} · {}", c.mood, c.anxiety, c.energy)).unwrap_or_else(|| "—".into())
+                                value=latest.map(|c| format!("{} · {} · {}", c.mood, c.anxiety, c.energy)).unwrap_or_else(|| "-".into())
                                 detail=latest.map(|c| format!("Logged {}", c.recorded_at)).unwrap_or_else(|| "No check-ins yet".into())
                                 accent="text-emerald-300"
                                 tip_term="Daily Check-In"
@@ -795,7 +795,7 @@ pub fn MentalHealthPage() -> impl IntoView {
                                 />
                             </h2>
                             <p class="text-sm text-slate-400">
-                                "Multi-week mood & depression (PHQ-9, 0–27) and anxiety (GAD-7, 0–21) scores — lower scores mean milder symptoms; dashed lines mark Mild (5) and Moderate (10) levels."
+                                "Multi-week mood & depression (PHQ-9, 0–27) and anxiety (GAD-7, 0–21) scores. Lower scores mean milder symptoms; dashed lines mark Mild (5) and Moderate (10) levels."
                             </p>
                         </div>
                         <div class="flex flex-wrap gap-4 text-xs text-slate-300">
@@ -944,7 +944,7 @@ pub fn MentalHealthPage() -> impl IntoView {
                                 </label>
                                 <label class="block text-xs text-slate-300">
                                     <span class="inline-flex items-center">
-                                        "Mood & Depression — PHQ-9 (0–27, optional)"
+                                        "Mood & Depression: PHQ-9 (0–27, optional)"
                                         <InfoTip
                                             term="PHQ-9"
                                             text="9-question mood & depression self-check (0–27): 0–4 Minimal · 5–9 Mild · 10–14 Moderate · 15–19 Moderately Severe · 20–27 Severe."
@@ -962,7 +962,7 @@ pub fn MentalHealthPage() -> impl IntoView {
                                 </label>
                                 <label class="block text-xs text-slate-300">
                                     <span class="inline-flex items-center">
-                                        "Anxiety — GAD-7 (0–21, optional)"
+                                        "Anxiety: GAD-7 (0–21, optional)"
                                         <InfoTip
                                             term="GAD-7"
                                             text="7-question anxiety self-check (0–21): 0–4 Minimal · 5–9 Mild · 10–14 Moderate · 15–21 Severe."
@@ -1010,7 +1010,7 @@ pub fn MentalHealthPage() -> impl IntoView {
                         </form>
                     </section>
 
-                    // Mental Health Check-In Log (pure mental health — zero glucose columns)
+                    // Mental Health Check-In Log (pure mental health; zero glucose columns)
                     <section class="rounded-2xl border border-white/10 bg-white/[0.02] p-6">
                         <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
                             <div>
@@ -1061,8 +1061,8 @@ pub fn MentalHealthPage() -> impl IntoView {
                                         list.into_iter().rev().take(12).map(|row| {
                                             let scores = format!(
                                                 "{} / {}",
-                                                row.phq9.map(|v| v.to_string()).unwrap_or_else(|| "—".into()),
-                                                row.gad7.map(|v| v.to_string()).unwrap_or_else(|| "—".into()),
+                                                row.phq9.map(|v| v.to_string()).unwrap_or_else(|| "-".into()),
+                                                row.gad7.map(|v| v.to_string()).unwrap_or_else(|| "-".into()),
                                             );
                                             view! {
                                                 <tr>
@@ -1205,10 +1205,10 @@ pub(crate) fn ImportValidationPanel(diagnostics: GlucoseImportDiagnostics) -> im
     let cadence_text = diagnostics
         .median_interval_minutes
         .map(|m| format!("{m:.1} min"))
-        .unwrap_or_else(|| "—".to_string());
+        .unwrap_or_else(|| "-".to_string());
     let range_text = match (&diagnostics.first_timestamp, &diagnostics.last_timestamp) {
         (Some(first), Some(last)) => format!("{first} → {last}"),
-        _ => "—".to_string(),
+        _ => "-".to_string(),
     };
     let sources_text = if diagnostics.detected_sources.is_empty() {
         None
@@ -1780,7 +1780,7 @@ pub(crate) fn LingoMoodTimelineChart(
                     let my = y_for_score(c.mood);
                     let ay = y_for_score(c.anxiety);
                     let tip = format!(
-                        "{} · Mood {}/10 · Anxiety {}/10 · Energy {}/10 · Sleep {:.1}h — {}",
+                        "{} · Mood {}/10 · Anxiety {}/10 · Energy {}/10 · Sleep {:.1}h: {}",
                         c.recorded_at, c.mood, c.anxiety, c.energy, c.sleep_hours, c.note
                     );
                     let t1 = tip.clone();
@@ -1964,12 +1964,12 @@ fn Phq9Gad7TrendChart(series: Vec<AssessmentPoint>) -> impl IntoView {
                     let phq_txt = p
                         .phq9
                         .map(|v| format!("PHQ-9 {v}/27 ({})", classify_phq9(v).label()))
-                        .unwrap_or_else(|| "PHQ-9 —".to_string());
+                        .unwrap_or_else(|| "PHQ-9 -".to_string());
                     let gad_txt = p
                         .gad7
                         .map(|v| format!("GAD-7 {v}/21 ({})", classify_gad7(v).label()))
-                        .unwrap_or_else(|| "GAD-7 —".to_string());
-                    let tip = format!("{} · {phq_txt} · {gad_txt} — {}", p.date, p.label);
+                        .unwrap_or_else(|| "GAD-7 -".to_string());
+                    let tip = format!("{} · {phq_txt} · {gad_txt}: {}", p.date, p.label);
                     let t1 = tip.clone();
                     let t2 = tip.clone();
                     let t3 = tip.clone();

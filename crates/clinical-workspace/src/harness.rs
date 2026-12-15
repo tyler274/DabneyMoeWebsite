@@ -1329,7 +1329,7 @@ fn execute_tool(
                             mentions(&p.label, t) || mentions(&p.code, t) || mentions(&p.status, t)
                         })
                 })
-                .map(|p| format!("{} [{}] — {}", p.label, p.code, p.status))
+                .map(|p| format!("{} [{}] - {}", p.label, p.code, p.status))
                 .collect();
             if matches.is_empty() {
                 (
@@ -1359,7 +1359,7 @@ fn execute_tool(
         } => {
             if let Some(visit) = &patient.visit {
                 acc.visit_summary = Some(format!(
-                    "{} ({}) — {}",
+                    "{} ({}): {}",
                     visit.starts_at, visit.modality, visit.reason
                 ));
             }

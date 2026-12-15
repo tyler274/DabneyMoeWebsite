@@ -942,7 +942,7 @@ pub fn PatientDemoPage() -> impl IntoView {
     };
 
     view! {
-        <Title text="Curie Mobile — Patient Experience Demo (Zero PHI) | dabney.moe" />
+        <Title text="Curie Mobile - Patient Experience Demo (Zero PHI) | dabney.moe" />
         <Meta
             name="description"
             content="Interactive zero-PHI Curie Mobile patient health companion demo: explore fictional records, medications, record-cited questions, and explicit For My Doctor sharing controls with zero data leaving your device."
@@ -1168,7 +1168,7 @@ pub fn PatientDemoPage() -> impl IntoView {
                                 <p class="text-xs leading-relaxed text-emerald-50/90 sm:text-sm">
                                     "Every name, lab value, medication, and message here is fictional sample data running "
                                     "locally on your device. Nothing is uploaded, stored on servers, or shared with "
-                                    "third parties. Educational software demonstration only—not medical advice or a diagnostic tool."
+                                    "third parties. Educational software demonstration only, not medical advice or a diagnostic tool."
                                 </p>
                             </div>
                             <span class="shrink-0 self-start rounded-full border border-emerald-400/40 bg-slate-950/70 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-emerald-300 sm:self-center">
@@ -2398,13 +2398,13 @@ pub fn PatientDemoPage() -> impl IntoView {
 
                                     let connection_mode_help = match &state.connection {
                                         DemoConnectionState::Connected { .. } => {
-                                            "Connected: Your clinic link is active, and you choose when to prepare and send each visit packet — nothing is sent automatically."
+                                            "Connected: Your clinic link is active, and you choose when to prepare and send each visit packet; nothing is sent automatically."
                                         }
                                         DemoConnectionState::Paused { .. } => {
                                             "Pause sharing: Keeps your clinic link saved, but temporarily locks sending new packets until you switch back to Connected."
                                         }
                                         DemoConnectionState::Standalone => {
-                                            "Standalone (no clinic): Completely unlinked from any clinic — use Curie Mobile solely for your own personal tracking."
+                                            "Standalone (no clinic): Completely unlinked from any clinic; use Curie Mobile solely for your own personal tracking."
                                         }
                                     };
 
@@ -2573,7 +2573,7 @@ pub fn PatientDemoPage() -> impl IntoView {
                                                 "Your Note & Questions for the Demo Visit"
                                             </h3>
                                             <p class="mt-0.5 text-xs text-slate-300">
-                                                "Edit the synthetic visit note or add sample questions below. Demo only—do not enter real PHI."
+                                                "Edit the synthetic visit note or add sample questions below. Demo only; do not enter real PHI."
                                             </p>
                                         </div>
                                         <textarea

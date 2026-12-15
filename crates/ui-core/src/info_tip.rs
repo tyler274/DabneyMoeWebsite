@@ -149,7 +149,7 @@ impl GlossaryTopic {
                 GlossaryEntry {
                     term: "EHR / Doctor Portal",
                     plain_label: "Electronic Health Record",
-                    explanation: "The digital chart your clinic or hospital keeps (like Epic MyChart, VA, or Medicare). Linking a portal here is read-only — this app never edits your clinic's chart.",
+                    explanation: "The digital chart your clinic or hospital keeps (like Epic MyChart, VA, or Medicare). Linking a portal here is read-only; this app never edits your clinic's chart.",
                 },
                 GlossaryEntry {
                     term: "ROI & HIM",
@@ -174,7 +174,7 @@ impl GlossaryTopic {
                 GlossaryEntry {
                     term: "SMART on FHIR & PKCE",
                     plain_label: "Secure Read-Only Portal Sign-In",
-                    explanation: "The industry-standard way to sign into your hospital portal directly on your device using a one-time security code (PKCE) — you never give your portal password to this site.",
+                    explanation: "The industry-standard way to sign into your hospital portal directly on your device using a one-time security code (PKCE), so you never give your portal password to this site.",
                 },
                 GlossaryEntry {
                     term: "SHL (shlink:/)",
@@ -194,7 +194,7 @@ impl GlossaryTopic {
                 GlossaryEntry {
                     term: "HIPAA BAA",
                     plain_label: "Clinic Privacy Contract for Cloud AI",
-                    explanation: "Business Associate Agreement — a legal contract clinics sign with a cloud AI vendor before sending real patient data. Regular personal demos and built-in offline tools need no BAA.",
+                    explanation: "Business Associate Agreement: a legal contract clinics sign with a cloud AI vendor before sending real patient data. Regular personal demos and built-in offline tools need no BAA.",
                 },
                 GlossaryEntry {
                     term: "On-Device / WASM",
@@ -206,7 +206,7 @@ impl GlossaryTopic {
                 GlossaryEntry {
                     term: "CGM",
                     plain_label: "Wearable Blood Sugar Sensor",
-                    explanation: "Continuous Glucose Monitor — a small patch sensor (such as Abbott Lingo, FreeStyle Libre, or Dexcom) that checks your blood sugar every few minutes.",
+                    explanation: "Continuous Glucose Monitor: a small patch sensor (such as Abbott Lingo, FreeStyle Libre, or Dexcom) that checks your blood sugar every few minutes.",
                 },
                 GlossaryEntry {
                     term: "TIR & TITR",
@@ -231,7 +231,7 @@ impl GlossaryTopic {
                 GlossaryEntry {
                     term: "CV% & MAGE",
                     plain_label: "How Steady Your Readings Stay",
-                    explanation: "Coefficient of Variation (CV%, goal under 36%) and Mean Amplitude of Glycemic Excursions (MAGE) measure how big your blood sugar swings are — lower numbers mean steadier days.",
+                    explanation: "Coefficient of Variation (CV%, goal under 36%) and Mean Amplitude of Glycemic Excursions (MAGE) measure how big your blood sugar swings are; lower numbers mean steadier days.",
                 },
                 GlossaryEntry {
                     term: "GRI",
@@ -251,7 +251,7 @@ impl GlossaryTopic {
                 GlossaryEntry {
                     term: "eGFR & uACR",
                     plain_label: "Routine Kidney Health Labs",
-                    explanation: "eGFR estimates how well your kidneys filter blood, and uACR checks for small amounts of protein in urine — two standard labs doctors pair with HbA1c.",
+                    explanation: "eGFR estimates how well your kidneys filter blood, and uACR checks for small amounts of protein in urine: two standard labs doctors pair with HbA1c.",
                 },
                 GlossaryEntry {
                     term: "Hypoglycemia / Hyperglycemia",
@@ -263,7 +263,7 @@ impl GlossaryTopic {
                 GlossaryEntry {
                     term: "PHQ-9",
                     plain_label: "Mood & Depression Check (0–27)",
-                    explanation: "A widely used 9-question check-in about mood, energy, sleep, and interest over the past 2 weeks (0–4 Minimal, 5–9 Mild, 10–14 Moderate, 15+ More Intense). Personal tracking only — not a diagnosis.",
+                    explanation: "A widely used 9-question check-in about mood, energy, sleep, and interest over the past 2 weeks (0–4 Minimal, 5–9 Mild, 10–14 Moderate, 15+ More Intense). Personal tracking only, not a diagnosis.",
                 },
                 GlossaryEntry {
                     term: "GAD-7",
@@ -273,12 +273,12 @@ impl GlossaryTopic {
                 GlossaryEntry {
                     term: "ASRM",
                     plain_label: "Elevated Energy & Mood Check (0–20)",
-                    explanation: "Altman Self-Rating Mania Scale — 5 quick questions checking for unusually high energy, racing thoughts, or needing much less sleep (scores of 6 or higher are worth flagging with your care team).",
+                    explanation: "Altman Self-Rating Mania Scale: 5 quick questions checking for unusually high energy, racing thoughts, or needing much less sleep (scores of 6 or higher are worth flagging with your care team).",
                 },
                 GlossaryEntry {
                     term: "ISI",
                     plain_label: "Sleep & Insomnia Check (0–28)",
-                    explanation: "Insomnia Severity Index — 7 questions rating trouble falling asleep, staying asleep, or waking too early over the last 2 weeks.",
+                    explanation: "Insomnia Severity Index: 7 questions rating trouble falling asleep, staying asleep, or waking too early over the last 2 weeks.",
                 },
                 GlossaryEntry {
                     term: "42 CFR Part 2 & § 2.31(b)",
@@ -293,7 +293,7 @@ impl GlossaryTopic {
                 GlossaryEntry {
                     term: "SAMHSA",
                     plain_label: "Public Mental Health & Recovery Directory",
-                    explanation: "The U.S. Substance Abuse and Mental Health Services Administration — the public federal directory used to search local therapists, clinics, and recovery programs on-device.",
+                    explanation: "The U.S. Substance Abuse and Mental Health Services Administration: the public federal directory used to search local therapists, clinics, and recovery programs on-device.",
                 },
                 GlossaryEntry {
                     term: "CGM (Dedicated Diabetes Panel)",
@@ -310,7 +310,7 @@ impl GlossaryTopic {
                 GlossaryEntry {
                     term: "On-Device / WebAssembly (WASM)",
                     plain_label: "Runs Privately in Your Browser",
-                    explanation: "Chart search, summaries, and calculators execute directly on your phone or computer — no cloud account required.",
+                    explanation: "Chart search, summaries, and calculators execute directly on your phone or computer with no cloud account required.",
                 },
                 GlossaryEntry {
                     term: "CGM & HbA1c",
@@ -360,7 +360,7 @@ pub fn PlainLanguageGlossary(topic: GlossaryTopic) -> impl IntoView {
                         "Plain-Language Terms Guide"
                     </span>
                     <span class="text-xs text-slate-300">
-                        {format!("— {summary_hint}")}
+                        {format!("- {summary_hint}")}
                     </span>
                 </div>
                 <span class="rounded-full border border-cyan-400/35 bg-cyan-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-cyan-200">
@@ -370,7 +370,7 @@ pub fn PlainLanguageGlossary(topic: GlossaryTopic) -> impl IntoView {
 
             <div class="mt-3.5 border-t border-white/10 pt-3.5 space-y-3">
                 <p class="text-xs leading-relaxed text-slate-300">
-                    "New to medical or privacy acronyms? Every term below is translated into everyday language — and you can also hover or tap any "
+                    "New to medical or privacy acronyms? Every term below is translated into everyday language, and you can also hover or tap any "
                     <span class="inline-flex h-4 w-4 items-center justify-center rounded-full border border-white/25 bg-slate-950 text-[10px] font-bold text-cyan-200">"?"</span>
                     " icon on the page for quick help."
                 </p>

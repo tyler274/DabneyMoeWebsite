@@ -624,7 +624,7 @@ pub fn PatientEhrPortalsPanel(
                             {move || t(locale.get(), Msg::PassportAddWhatYouHave)}
                         </h2>
                         <p class="mt-1 text-xs leading-relaxed text-slate-300">
-                            "Most health history lives in paper folders, PDF lab reports, portal emails, and memory—not just Epic. Drop in whatever you have right here and it merges straight into your Health Passport."
+                            "Most health history lives in paper folders, PDF lab reports, portal emails, and memory, not just Epic. Drop in whatever you have right here and it merges straight into your Health Passport."
                         </p>
                     </div>
                 </div>
@@ -675,7 +675,7 @@ pub fn PatientEhrPortalsPanel(
                     0 => view! {
                         <div class="rounded-xl border border-white/10 bg-slate-950/65 p-4 space-y-3 text-xs">
                             <p class="text-slate-300">
-                                "Attach a PDF lab report, discharge paperwork, or photo of a paper sheet. Only the local reference and your note are added—zero files are ever uploaded."
+                                "Attach a PDF lab report, discharge paperwork, or photo of a paper sheet. Only the local reference and your note are added; zero files are ever uploaded."
                             </p>
                             <input
                                 type="text"
@@ -857,7 +857,7 @@ pub fn PatientEhrPortalsPanel(
                             "Want to connect an online doctor portal (Epic MyChart, VA, Medicare)?"
                         </p>
                         <p class=move || format!("text-slate-300 {}", scale().detail_class())>
-                            "Optional — open the portal directory below if you want to pull records directly from a hospital website."
+                            "Optional: open the portal directory below if you want to pull records directly from a hospital website."
                         </p>
                     </div>
                     <button
@@ -888,7 +888,7 @@ pub fn PatientEhrPortalsPanel(
                             <span>"Secure Read-Only Portal Sign-In · SMART on FHIR R4 + PKCE"</span>
                             <InfoTip
                                 term="SMART on FHIR & PKCE"
-                                text="The hospital-standard way to sign into your doctor's portal (like Epic MyChart or VA) directly on your device using a one-time security code — this app never sees your password and never changes your clinic's chart."
+                                text="The hospital-standard way to sign into your doctor's portal (like Epic MyChart or VA) directly on your device using a one-time security code; this app never sees your password and never changes your clinic's chart."
                             />
                         </p>
                         <h2 class="mt-1 text-lg font-semibold text-white">
@@ -896,7 +896,7 @@ pub fn PatientEhrPortalsPanel(
                         </h2>
                         <p class="mt-1 text-xs leading-relaxed text-slate-300">
                             "Sign into your hospital or clinic portal (Epic / MyChart, Oracle Health, athenahealth, VA, Medicare, or any clinic supporting SMART on FHIR R4) to pull a read-only copy of your records onto your device, or import a file you downloaded. "
-                            "Records merge straight into your chart and Health Passport—Dabney.moe never writes back to your doctor's chart."
+                            "Records merge straight into your chart and Health Passport; Dabney.moe never writes back to your doctor's chart."
                         </p>
                     </div>
                     <span class="shrink-0 rounded-full border border-emerald-400/40 bg-emerald-500/10 px-3 py-1 font-mono text-[11px] font-semibold text-emerald-300">
@@ -1431,7 +1431,7 @@ pub fn PatientEhrPortalsPanel(
                         />
                     </h3>
                     <p class="text-xs text-slate-300">
-                        "Import Downloaded FHIR R4 Bundle, Kipu JSON (extra-protected substance-use records), C-CDA XML, HL7 v2 lab messages, or SMART Health Links (`shlink:/`) — auto-detected privately in your browser."
+                        "Import Downloaded FHIR R4 Bundle, Kipu JSON (extra-protected substance-use records), C-CDA XML, HL7 v2 lab messages, or SMART Health Links (`shlink:/`), auto-detected privately in your browser."
                     </p>
                     <label class="block">
                         <span class="sr-only">"Choose a clinical document file (.json, .xml, .hl7)"</span>
@@ -1539,8 +1539,8 @@ pub fn PatientEhrPortalsPanel(
 /// Patient-Owned Portable Shareable Health Passport File section.
 ///
 /// Generates and persists a verified, self-contained file the patient can share
-/// with any doctor, specialist, ER, family member, or caregiver—without needing
-/// a shared EHR or repeating their medical history—and supports full round-trip
+/// with any doctor, specialist, ER, family member, or caregiver, without needing
+/// a shared EHR or repeating their medical history, and supports full round-trip
 /// file reload on any device.
 #[component]
 pub fn PortablePassportSection(
@@ -1655,22 +1655,22 @@ pub fn PortablePassportSection(
                         || text.contains("glycem")
                         || text.contains("glp")
                 })
-                .map(|m| format!("{} {} — {}", m.name, m.dose, m.schedule))
+                .map(|m| format!("{} {} ({})", m.name, m.dose, m.schedule))
                 .collect();
             Some(clinical_workspace::DiabetesPassportSummary {
                 monitor_name: cgm_rec.source_label.clone(),
                 window_label: "14d".into(),
                 reading_count: 0,
                 mean_mg_dl: kv("mean").unwrap_or_else(|| "See CGM record".into()),
-                gmi_percent: kv("gmi").unwrap_or_else(|| "—".into()),
+                gmi_percent: kv("gmi").unwrap_or_else(|| "-".into()),
                 tir_70_180_pct: kv("time in range")
                     .or_else(|| kv("tir"))
-                    .unwrap_or_else(|| "—".into()),
-                titr_70_140_pct: kv("tight").unwrap_or_else(|| "—".into()),
-                cv_percent: kv("cv").unwrap_or_else(|| "—".into()),
-                gri_score: kv("gri").unwrap_or_else(|| "—".into()),
+                    .unwrap_or_else(|| "-".into()),
+                titr_70_140_pct: kv("tight").unwrap_or_else(|| "-".into()),
+                cv_percent: kv("cv").unwrap_or_else(|| "-".into()),
+                gri_score: kv("gri").unwrap_or_else(|| "-".into()),
                 hypo_episode_count: 0,
-                active_wear_pct: kv("wear").unwrap_or_else(|| "—".into()),
+                active_wear_pct: kv("wear").unwrap_or_else(|| "-".into()),
                 latest_hba1c,
                 metabolic_labs: Vec::new(),
                 diabetes_medications,
@@ -1792,7 +1792,7 @@ pub fn PortablePassportSection(
                 ));
             } else {
                 copy_status.set(Some(
-                    "Clipboard unavailable in this browser context—expand the Markdown preview below to copy.".into(),
+                    "Clipboard unavailable in this browser context; expand the Markdown preview below to copy.".into(),
                 ));
             }
         }
@@ -1965,13 +1965,13 @@ pub fn PortablePassportSection(
                     />
                     <span class="space-y-0.5">
                         <strong class="block text-violet-200">
-                            "Include Mental Health Check-In Summary (Mood, Anxiety, Energy & Sleep — Separate from Diabetes)"
+                            "Include Mental Health Check-In Summary (Mood, Anxiety, Energy & Sleep; Separate from Diabetes)"
                         </strong>
                         <span class="block text-[11px] leading-relaxed text-violet-100/90">
                             {move || match saved_mental_health_snapshot.get() {
                                 Some(mh) => {
-                                    let phq = mh.latest_phq9.as_deref().unwrap_or("—");
-                                    let gad = mh.latest_gad7.as_deref().unwrap_or("—");
+                                    let phq = mh.latest_phq9.as_deref().unwrap_or("-");
+                                    let gad = mh.latest_gad7.as_deref().unwrap_or("-");
                                     format!(
                                         "Ready: Mood (PHQ-9) {phq} · Anxiety (GAD-7) {gad}. Turned on automatically for Psychiatrist and Therapist visits; unchecked by default for Endocrinology and Primary Care. Private journal notes (§ 2.31(b)) and extra-protected substance-use records (42 CFR Part 2) are never included here."
                                     )
@@ -1997,7 +1997,7 @@ pub fn PortablePassportSection(
                     />
                     <span class="space-y-0.5">
                         <strong class="flex flex-wrap items-center gap-1 text-amber-200">
-                            <span>"Extra Privacy Lock for Substance-Use Records — Explicit 42 CFR Part 2 Opt-In (Default: Excluded)"</span>
+                            <span>"Extra Privacy Lock for Substance-Use Records: Explicit 42 CFR Part 2 Opt-In (Default: Excluded)"</span>
                             <InfoTip
                                 term="42 CFR Part 2"
                                 text="Stricter U.S. federal privacy protection for substance-use recovery records. These records stay hidden from your doctor handout and Passport exports unless you explicitly check this box."
@@ -2029,7 +2029,7 @@ pub fn PortablePassportSection(
                     />
                     <span class="space-y-0.5">
                         <strong class=move || if include_part2_sud.get() { "flex flex-wrap items-center gap-1 text-rose-200" } else { "flex flex-wrap items-center gap-1 text-slate-300" }>
-                            <span>"Extra Privacy Lock for Substance-Use Counseling Notes — Separate 42 CFR § 2.31(b) Opt-In (Default: Excluded)"</span>
+                            <span>"Extra Privacy Lock for Substance-Use Counseling Notes: Separate 42 CFR § 2.31(b) Opt-In (Default: Excluded)"</span>
                             <InfoTip
                                 term="42 CFR § 2.31(b)"
                                 text="Federal law treats private substance-use counseling notes separately from general recovery records, so they stay hidden unless you explicitly check both boxes."
@@ -2239,7 +2239,7 @@ pub fn PortablePassportSection(
                                                     view! { <li>"None documented"</li> }.into_any()
                                                 } else {
                                                     card.allergies.iter().map(|a| view! {
-                                                        <li><strong>{a.substance.clone()}</strong>{format!(" — {}", a.reaction)}</li>
+                                                        <li><strong>{a.substance.clone()}</strong>{format!(": {}", a.reaction)}</li>
                                                     }).collect_view().into_any()
                                                 }}
                                             </ul>
@@ -2289,10 +2289,10 @@ pub fn PortablePassportSection(
                                             <p class="mt-1 text-slate-800">
                                                 {format!(
                                                     "PHQ-9: {} · GAD-7: {} · ASRM: {} · ISI: {}",
-                                                    mh.latest_phq9.as_deref().unwrap_or("—"),
-                                                    mh.latest_gad7.as_deref().unwrap_or("—"),
-                                                    mh.latest_asrm.as_deref().unwrap_or("—"),
-                                                    mh.latest_isi.as_deref().unwrap_or("—"),
+                                                    mh.latest_phq9.as_deref().unwrap_or("-"),
+                                                    mh.latest_gad7.as_deref().unwrap_or("-"),
+                                                    mh.latest_asrm.as_deref().unwrap_or("-"),
+                                                    mh.latest_isi.as_deref().unwrap_or("-"),
                                                 )}
                                             </p>
                                         </div>
@@ -2359,7 +2359,7 @@ pub fn PortablePassportSection(
                                         </a>
                                         <InfoTip
                                             term="FHIR R4 IPS"
-                                            text="International Patient Summary — a universal electronic medical-record file format modern clinics and hospitals can import directly."
+                                            text="International Patient Summary: a universal electronic medical-record file format modern clinics and hospitals can import directly."
                                         />
                                     </div>
                                 </div>
@@ -2447,7 +2447,7 @@ pub fn AutomatedRoiPanel(
     let prefill_from_org = move |org_id: String| {
         if let Some(org) = find_portal_organization(&org_id) {
             let is_part2 = org.vendor.is_part2_sensitive() || org.transport.part2_sensitive;
-            clinic_name.set(format!("{} — Health Information Management", org.name));
+            clinic_name.set(format!("{} - Health Information Management", org.name));
             him_email.set(org.him_email.unwrap_or_default());
             him_fax.set(org.him_fax.unwrap_or_default());
             him_address.set(org.him_address.unwrap_or_default());
@@ -2681,7 +2681,7 @@ pub fn AutomatedRoiPanel(
                             {rep.items.into_iter().map(|item| view! {
                                 <li class="text-slate-200">
                                     <span class="font-semibold text-white">{item.clinic_name}</span>
-                                    " — "
+                                    ": "
                                     <span>{item.detail}</span>
                                 </li>
                             }).collect_view()}
@@ -3014,7 +3014,7 @@ pub fn AutomatedRoiPanel(
                                     Some(format!("30-day statutory deadline: {due_by_30d} · {transport_note}"))
                                 }
                                 RoiStatus::SignedReadyToSend { signed_by, signed_at } => {
-                                    Some(format!("Signed by {signed_by} at {signed_at} — ready for batch automation."))
+                                    Some(format!("Signed by {signed_by} at {signed_at}; ready for batch automation."))
                                 }
                                 _ => None,
                             };
@@ -3052,8 +3052,8 @@ pub fn AutomatedRoiPanel(
                                             <p class="mt-0.5 font-mono text-[11px] text-slate-400">
                                                 {format!(
                                                     "HIM Email: {} · Fax: {} · To: {}",
-                                                    if req.clinic_him_email.is_empty() { "—" } else { &req.clinic_him_email },
-                                                    if req.clinic_him_fax.is_empty() { "—" } else { &req.clinic_him_fax },
+                                                    if req.clinic_him_email.is_empty() { "-" } else { &req.clinic_him_email },
+                                                    if req.clinic_him_fax.is_empty() { "-" } else { &req.clinic_him_fax },
                                                     req.recipient.summary()
                                                 )}
                                             </p>

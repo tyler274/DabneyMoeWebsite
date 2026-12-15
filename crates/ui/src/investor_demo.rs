@@ -86,9 +86,9 @@ const PROBLEM_SOLUTIONS: &[ProblemSolution] = &[
     ProblemSolution {
         number: "01",
         problem_title: "Fragmented patient charts across siloed portals",
-        problem_detail: "Patients bounce between primary care, specialists, labs, and urgent care—repeating medications, allergies, and history from memory at every intake desk.",
+        problem_detail: "Patients bounce between primary care, specialists, labs, and urgent care, repeating medications, allergies, and history from memory at every intake desk.",
         solution_title: "Tamper-verified Portable Health Passports",
-        solution_detail: "Patients assemble EHR portals, PDFs, emails, and paper notes into one SHA-256-verified dabney.health_passport.v1 file plus a 1-page waiting-room handout tailored to the clinician they are seeing—exported alongside HL7 FHIR R4 IPS, C-CDA, and HL7v2.",
+        solution_detail: "Patients assemble EHR portals, PDFs, emails, and paper notes into one SHA-256-verified dabney.health_passport.v1 file plus a 1-page waiting-room handout tailored to the clinician they are seeing, exported alongside HL7 FHIR R4 IPS, C-CDA, and HL7v2.",
     },
     ProblemSolution {
         number: "02",
@@ -100,7 +100,7 @@ const PROBLEM_SOLUTIONS: &[ProblemSolution] = &[
     ProblemSolution {
         number: "03",
         problem_title: "HIPAA / BAA deadlock stalling physician AI",
-        problem_detail: "Clinicians want fast chart synthesis and reply drafting, but cannot paste real patient PHI into consumer AI tools—and lengthy enterprise procurement blocks adoption.",
+        problem_detail: "Clinicians want fast chart synthesis and reply drafting, but cannot paste real patient PHI into consumer AI tools, and lengthy enterprise procurement blocks adoption.",
         solution_title: "Non-BAA Safe Mode + Executed HIPAA BAA gate",
         solution_detail: "Physicians run local offline Rust chart search and loopback Ollama / LM Studio immediately with zero cloud PHI exposure. Fail-closed gating blocks third-party cloud LLMs on imported real data unless an Executed HIPAA BAA is attested for an eligible enterprise endpoint.",
     },
@@ -109,7 +109,7 @@ const PROBLEM_SOLUTIONS: &[ProblemSolution] = &[
         problem_title: "Privacy distrust & behavioral-health stigma",
         problem_detail: "Patients hesitate to track mood, sleep, glucose, or recovery history when cloud apps harvest health telemetry or commingle sensitive behavioral records.",
         solution_title: "Zero server PHI & 42 CFR Part 2 fail-closed isolation",
-        solution_detail: "The web server stores zero PHI. Substance Use Disorder (SUD) records and separately maintained 42 CFR § 2.31(b) counseling notes are withheld by default from exports and AI context—while Diabetes & Mental Health stay on separate uncluttered panels with default-linked on-device tracking and independent per-clinician Passport sharing.",
+        solution_detail: "The web server stores zero PHI. Substance Use Disorder (SUD) records and separately maintained 42 CFR § 2.31(b) counseling notes are withheld by default from exports and AI context, while Diabetes & Mental Health stay on separate uncluttered panels with default-linked on-device tracking and independent per-clinician Passport sharing.",
     },
 ];
 
@@ -246,7 +246,7 @@ pub fn InvestorDemoPage() -> impl IntoView {
     let mailto = format!("mailto:{EMAIL}?subject=Dabney.moe%20Curie%20Product%20Demo");
 
     view! {
-        <Title text="Product Demonstration & Investor Overview — Curie by Dabney.moe" />
+        <Title text="Product Demonstration & Investor Overview - Curie by Dabney.moe" />
         <Meta
             name="description"
             content="Executive product demonstration of Curie by Dabney.moe: single pure-Rust + WebAssembly clinical platform shipping Web, Android, and Desktop with zero server PHI storage, Portable Health Passports, 42 CFR Part 2 isolation, and Physician Non-BAA Safe Mode."
@@ -274,13 +274,13 @@ pub fn InvestorDemoPage() -> impl IntoView {
                         </div>
 
                         <h1 class="text-3xl font-bold leading-tight tracking-tight text-white sm:text-5xl">
-                            "Private clinical intelligence & portable health records—with zero server PHI."
+                            "Private clinical intelligence & portable health records, with zero server PHI."
                         </h1>
 
                         <p class="text-base leading-relaxed text-slate-300 sm:text-lg">
-                            "Curie runs directly on the user's device—never storing patient medical records on our servers. "
+                            "Curie runs directly on the user's device, never storing patient medical records on our servers. "
                             "Everyday patients turn scattered charts into a tamper-verified Portable Health Passport and 1-page waiting-room handout. "
-                            "Practicing physicians triage panels with verbatim chart citations and fail-closed HIPAA BAA controls—without waiting on cloud data lakes."
+                            "Practicing physicians triage panels with verbatim chart citations and fail-closed HIPAA BAA controls, without waiting on cloud data lakes."
                         </p>
 
                         <div class="flex flex-wrap gap-3 pt-1">
@@ -360,7 +360,7 @@ pub fn InvestorDemoPage() -> impl IntoView {
                         "Why Now · Plain-Language Narrative"
                     </p>
                     <h2 class="text-2xl font-bold tracking-tight text-white sm:text-3xl">
-                        "Four structural bottlenecks—and how a local-first architecture solves them"
+                        "Four structural bottlenecks and how a local-first architecture solves them"
                     </h2>
                     <p class="text-sm leading-relaxed text-slate-300 sm:text-base">
                         "Healthcare software usually forces an impossible trade-off: send sensitive records into yet another cloud vault, or leave patients and clinicians stuck with static PDFs. Curie eliminates that trade-off by moving clinical intelligence and portable records to the edge."
@@ -581,7 +581,7 @@ pub fn InvestorDemoPage() -> impl IntoView {
                             <div class="rounded-2xl border border-cyan-400/25 bg-slate-950/80 p-4 space-y-2">
                                 <p class="text-sm font-semibold text-white">"Web (SSR + WASM)"</p>
                                 <p class="text-xs leading-relaxed text-slate-300">
-                                    "Axum server-side rendering for instant first paint, hydrated by Leptos WebAssembly. Chart search, CGM parsing, and passport exports run strictly in the browser—zero server PHI storage."
+                                    "Axum server-side rendering for instant first paint, hydrated by Leptos WebAssembly. Chart search, CGM parsing, and passport exports run strictly in the browser with zero server PHI storage."
                                 </p>
                             </div>
                             <div class="rounded-2xl border border-emerald-400/25 bg-slate-950/80 p-4 space-y-2">
@@ -626,13 +626,13 @@ pub fn InvestorDemoPage() -> impl IntoView {
                                     <code class="rounded bg-white/5 px-1.5 py-0.5 font-mono text-emerald-200">
                                         {HEALTH_PASSPORT_SCHEMA}
                                     </code>
-                                    " — Patient-owned JSON with SHA-256 integrity hash, 1-page printable HTML brief, and quick-paste Markdown."
+                                    ": Patient-owned JSON with SHA-256 integrity hash, 1-page printable HTML brief, and quick-paste Markdown."
                                 </li>
                                 <li>
                                     <code class="rounded bg-white/5 px-1.5 py-0.5 font-mono text-cyan-200">
                                         {PANEL_PASSPORT_SCHEMA}
                                     </code>
-                                    " — Clinician shift sign-out & multi-patient panel handoff bundle with draft review statuses."
+                                    ": Clinician shift sign-out & multi-patient panel handoff bundle with draft review statuses."
                                 </li>
                                 <li>
                                     <strong class="text-white">"Standards-native: "</strong>
@@ -715,7 +715,7 @@ pub fn InvestorDemoPage() -> impl IntoView {
                                 <span class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400"></span>
                                 <span>
                                     <strong class="text-white">"Tailored 1-page visit handouts: "</strong>
-                                    "Put \"things I'm tired of repeating\" at the top—customized for PCP, Endocrinology, Psychiatry, Therapy, ER, or Caregiver."
+                                    "Put \"things I'm tired of repeating\" at the top, customized for PCP, Endocrinology, Psychiatry, Therapy, ER, or Caregiver."
                                 </span>
                             </li>
                             <li class="flex gap-2.5">
@@ -802,7 +802,7 @@ pub fn InvestorDemoPage() -> impl IntoView {
                         </span>
                     </div>
                     <h2 class="text-2xl font-bold tracking-tight text-white sm:text-3xl">
-                        "~$1,000–$2,000/mo fixed cloud floor—monetizing 1-click BAA chat & zero-knowledge backup"
+                        "~$1,000–$2,000/mo fixed cloud floor, monetizing 1-click BAA chat & zero-knowledge backup"
                     </h2>
                     <p class="text-sm leading-relaxed text-slate-300 sm:text-base">
                         "Traditional health-tech platforms burn $15k–$40k/mo on managed PHI data lakes, separate mobile/web teams, and enterprise AI minimums. "
@@ -841,7 +841,7 @@ pub fn InvestorDemoPage() -> impl IntoView {
                             "Automated Passport & Panel sync for pennies per user"
                         </h3>
                         <p class="text-xs leading-relaxed text-slate-300">
-                            "Paid accounts eliminate the #1 risk of local-only health apps—losing a phone or clearing browser storage—by syncing versioned "
+                            "Paid accounts eliminate the #1 risk of local-only health apps (losing a phone or clearing browser storage) by syncing versioned "
                             <code class="rounded bg-white/5 px-1 py-0.5 font-mono text-emerald-200">
                                 {HEALTH_PASSPORT_SCHEMA}
                             </code>
@@ -849,7 +849,7 @@ pub fn InvestorDemoPage() -> impl IntoView {
                             <code class="rounded bg-white/5 px-1 py-0.5 font-mono text-cyan-200">
                                 {PANEL_PASSPORT_SCHEMA}
                             </code>
-                            " snapshots across Web, Android, and Desktop. Client-side AEAD encryption runs before upload, so commodity object storage holds only opaque ciphertext + SHA-256 hashes—preserving Curie's \"we cannot read your chart\" promise."
+                            " snapshots across Web, Android, and Desktop. Client-side AEAD encryption runs before upload, so commodity object storage holds only opaque ciphertext + SHA-256 hashes, preserving Curie's \"we cannot read your chart\" promise."
                         </p>
                     </article>
 
@@ -861,7 +861,7 @@ pub fn InvestorDemoPage() -> impl IntoView {
                             "$1,000–$2,000/mo infra ceiling + single-codebase R&D"
                         </h3>
                         <p class="text-xs leading-relaxed text-slate-300">
-                            "All-in fixed platform costs sit around ~$1,000/mo ($2,000/mo tops): $499/mo Concentrate HIPAA org, ~$100–$350/mo BAA'd stateless relay & encrypted object storage, ~$100–$350/mo auth/billing/non-PHI monitoring, and ~$300–$800/mo cyber/E&O & legal buffer—plus engineering labor multiplied by shipping Web, Android, and Desktop from one Rust workspace."
+                            "All-in fixed platform costs sit around ~$1,000/mo ($2,000/mo tops): $499/mo Concentrate HIPAA org, ~$100–$350/mo BAA'd stateless relay & encrypted object storage, ~$100–$350/mo auth/billing/non-PHI monitoring, and ~$300–$800/mo cyber/E&O & legal buffer, plus engineering labor multiplied by shipping Web, Android, and Desktop from one Rust workspace."
                         </p>
                     </article>
                 </div>
@@ -918,7 +918,7 @@ pub fn InvestorDemoPage() -> impl IntoView {
                             <strong class="text-cyan-200">"8–15 physician seats"</strong>
                             " to break even). Adding Concentrate AI ($499/mo) for instant multi-model ZDR keeps fixed infra at ~$1,019–$1,519/mo ("
                             <strong class="text-cyan-200">"14–21 physician seats"</strong>
-                            ")—funding ongoing engineering labor and future enterprise certifications (such as SOC 2 Type II) directly from early revenue."
+                            "), funding ongoing engineering labor and future enterprise certifications (such as SOC 2 Type II) directly from early revenue."
                         </p>
                         <p class="text-[11px] text-slate-400">
                             "Compliance guardrails on planned paid tiers: Direct GCP Vertex AI requires an accepted GCP HIPAA BAA plus a Google Cloud Master Agreement (invoiced billing) if formal abuse-monitoring ZDR exemption is required; Concentrate AI requires written confirmation of multi-tenant subcontractor BAA flow-down prior to onboarding covered-entity clinics; and fail-closed 42 CFR Part 2 client-side isolation stays ON by default (a HIPAA BAA never waives Part 2 consent)."
@@ -1323,7 +1323,7 @@ pub fn InvestorDemoPage() -> impl IntoView {
                         <p class="text-sm leading-relaxed text-slate-300">
                             "Everything linked from this page is live, inspectable Rust and WebAssembly software running directly in your browser or on Android. "
                             "All built-in charts use 100% fictional synthetic patient profiles with zero real PHI. "
-                            "Curie is an independent clean-room engineering demonstration—it is not FDA-cleared medical software, is not a substitute for clinical judgment or emergency care, and does not claim production hospital deployments, active patient counts, or revenue."
+                            "Curie is an independent clean-room engineering demonstration. It is not FDA-cleared medical software, is not a substitute for clinical judgment or emergency care, and does not claim production hospital deployments, active patient counts, or revenue."
                         </p>
                         <div class="flex flex-wrap gap-4 pt-1 text-xs font-medium">
                             <A
@@ -1491,6 +1491,10 @@ mod tests {
             assert!(
                 !html.contains("Page not found"),
                 "route {route} unexpectedly rendered 404 NotFoundPage"
+            );
+            assert!(
+                !html.contains('\u{2014}'),
+                "route {route} must not render Unicode em dashes"
             );
         }
     }

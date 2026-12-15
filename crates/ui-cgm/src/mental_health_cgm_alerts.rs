@@ -575,7 +575,7 @@ fn build_alert_event(
         .map(|r| format!(" (15-min trend {r:+.2} mg/dL/min)"))
         .unwrap_or_default();
 
-    let in_app_title = format!("{} — {value_str}", severity.label());
+    let in_app_title = format!("{}: {value_str}", severity.label());
     let explicit_detail = match severity {
         AlertSeverity::UrgentLow => format!(
             "Latest reading {value_str} is at or below your urgent low threshold ({:.0} mg/dL; target {range_str}){roc_suffix}.",
@@ -1010,7 +1010,7 @@ pub fn build_test_alert_event(config: &GlucoseAlertConfig) -> GlucoseAlertEvent 
         .max(cfg.high_mg_dl + 1.0);
     let range_str = format!("{:.0}–{:.0} mg/dL", cfg.low_mg_dl, cfg.high_mg_dl);
 
-    let in_app_title = format!("Test Glucose Alert — {sample_mg_dl:.0} mg/dL");
+    let in_app_title = format!("Test Glucose Alert: {sample_mg_dl:.0} mg/dL");
     let in_app_detail = format!(
         "Synthetic test notification for your {range_str} target range (sample {sample_mg_dl:.0} mg/dL; no real personal data)."
     );

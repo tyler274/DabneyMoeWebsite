@@ -542,7 +542,7 @@ pub fn OwnershipReportPage() -> impl IntoView {
                     " repository."
                 </p>
                 <p class="text-sm leading-relaxed text-slate-300">
-                    "True Git authorship history is always preserved — commit metadata is never falsified. Instead, shipped runtime behavior was captured via "
+                    "True Git authorship history is always preserved; commit metadata is never falsified. Instead, shipped runtime behavior was captured via "
                     <strong class="text-white">"REA v6.8.0 (Reverse Engineer Anything)"</strong>
                     " evidence records, all imported code was deleted, and the embedded "
                     <A href="/clinical" attr:class="text-cyan-400 underline hover:text-cyan-300">"Clinical Workspace"</A>

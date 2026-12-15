@@ -368,7 +368,7 @@ pub fn ingest_ccda_xml(
                     result.records.push(ChartRecord {
                         id: format!("{prefix}-ccda-other-{sec_idx}"),
                         kind: RecordKind::ProgressNote,
-                        title: format!("{doc_title} — {section_title}"),
+                        title: format!("{doc_title}: {section_title}"),
                         recorded_at: doc_date.clone(),
                         source_label: source_label.to_string(),
                         body: narrative,

@@ -136,7 +136,7 @@ pub fn SensorSaturationBanner(
                         <strong class="text-rose-200">"Lower sensor cap: "</strong>
                         "Readings at the sensor's bottom limit (≤54 = <55 mg/dL) cannot distinguish 54 from even lower readings; "
                         <strong>"Very Low time (TBR <54) may be understated"</strong>
-                        " — check the sustained Very Low episode count below."
+                        "; check the sustained Very Low episode count below."
                     </p>
                 })}
                 {(out_of_range_rows > 0).then(|| view! {
@@ -202,7 +202,7 @@ pub fn PeriodComparisonCard(comparison: PeriodComparison) -> impl IntoView {
             {prior_truncated.then(|| view! {
                 <div class="rounded-xl border border-amber-400/30 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-200">
                     {format!(
-                        "Coverage note: prior comparison window spans {:.1}d vs. {:.1}d recent due to sensor gaps — interpret deltas with partial coverage in mind.",
+                        "Coverage note: prior comparison window spans {:.1}d vs. {:.1}d recent due to sensor gaps; interpret deltas with partial coverage in mind.",
                         comparison.prior_days, comparison.recent_days
                     )}
                 </div>

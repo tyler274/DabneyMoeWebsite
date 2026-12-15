@@ -165,7 +165,7 @@ pub fn render_support_card_markdown(card: &PersonalSupportCard) -> String {
     ));
     for res in &CRISIS_RESOURCES {
         md.push_str(&format!(
-            "- **{}:** {} — {}\n",
+            "- **{}:** {} - {}\n",
             res.name, res.contact, res.detail
         ));
     }
@@ -239,7 +239,7 @@ pub fn render_clinician_brief_markdown_with_analytics(
     };
 
     let mut md = String::from(
-        "# Curie Mobile — Patient-Prepared Clinical Brief\n\n\
+        "# Curie Mobile - Patient-Prepared Clinical Brief\n\n\
          > **Note:** Self-monitoring summary prepared locally by the patient for clinician review. Not an automated medical diagnosis.\n\n\
          ## 1. Mental Health Scales & Daily Check-Ins\n",
     );
@@ -323,7 +323,7 @@ pub fn render_clinician_brief_markdown_with_analytics(
                 ));
             }
             md.push_str(&format!(
-                "- **Sensor Saturation Caveat (Windowed):** {} — Mean, GMI, TAR `>250`, and CV% (flat-line suppression) are lower bounds / clipped by sensor range limits.\n",
+                "- **Sensor Saturation Caveat (Windowed):** {}. Mean, GMI, TAR `>250`, and CV% (flat-line suppression) are lower bounds / clipped by sensor range limits.\n",
                 cap_parts.join(" · ")
             ));
         }
@@ -374,7 +374,7 @@ pub fn render_clinician_brief_markdown_with_analytics(
                     String::new()
                 };
                 md.push_str(&format!(
-                    "- **14-Day vs Prior 14-Day Trend:** Recent {:.1}d ({} rdgs) vs Prior {:.1}d ({} rdgs) — Mean {:.1} vs {:.1} mg/dL ({:+.1}) · GMI {:.2}% vs {:.2}% ({:+.2}%) · TIR {:.1}% vs {:.1}% ({:+.1}pp) · Ceiling-Cap {:.1}% vs {:.1}% ({:+.1}pp){gap_note}\n",
+                    "- **14-Day vs Prior 14-Day Trend:** Recent {:.1}d ({} rdgs) vs Prior {:.1}d ({} rdgs): Mean {:.1} vs {:.1} mg/dL ({:+.1}) · GMI {:.2}% vs {:.2}% ({:+.2}%) · TIR {:.1}% vs {:.1}% ({:+.1}pp) · Ceiling-Cap {:.1}% vs {:.1}% ({:+.1}pp){gap_note}\n",
                     cmp.recent_days,
                     cmp.recent_readings,
                     cmp.prior_days,

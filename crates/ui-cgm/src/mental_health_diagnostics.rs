@@ -84,7 +84,7 @@ impl SelfDiagnosticInstrument {
 
     pub const fn info_tip_text(self) -> &'static str {
         match self {
-            Self::Phq9 => "Patient Health Questionnaire (9 questions, 0–27): 0–4 Minimal · 5–9 Mild · 10–14 Moderate · 15–19 Moderately Severe · 20–27 Severe. Personal self-check only — not a diagnosis.",
+            Self::Phq9 => "Patient Health Questionnaire (9 questions, 0–27): 0–4 Minimal · 5–9 Mild · 10–14 Moderate · 15–19 Moderately Severe · 20–27 Severe. Personal self-check only, not a diagnosis.",
             Self::Gad7 => "Generalized Anxiety Disorder screener (7 questions, 0–21): 0–4 Minimal · 5–9 Mild · 10–14 Moderate · 15–21 Severe.",
             Self::Asrm => "Altman Self-Rating Mania Scale (5 questions, 0–20): scores of 6 or higher suggest elevated energy/mood worth discussing with your care team.",
             Self::Isi => "Insomnia Severity Index (7 questions, 0–28): 0–7 No significant insomnia · 8–14 Mild · 15–21 Moderate · 22–28 Severe.",
@@ -129,9 +129,9 @@ impl SelfDiagnosticInstrument {
                 "Trouble falling or staying asleep, or sleeping too much",
                 "Feeling tired or having little energy",
                 "Poor appetite or overeating",
-                "Feeling bad about yourself — or that you are a failure or have let yourself or your family down",
+                "Feeling bad about yourself, or that you are a failure or have let yourself or your family down",
                 "Trouble concentrating on things, such as reading or watching TV",
-                "Moving or speaking so slowly that others could have noticed — or being fidgety and restless",
+                "Moving or speaking so slowly that others could have noticed, or being fidgety and restless",
                 "Thoughts that you would be better off dead, or of hurting yourself in some way",
             ],
             Self::Gad7 => &[
@@ -484,7 +484,7 @@ pub fn build_mental_health_passport_summary(
         .take(6)
         .map(|s| {
             let item9 = if s.phq9_item9_endorsed {
-                " [item 9 endorsed — discuss safety plan]"
+                " [item 9 endorsed: discuss safety plan]"
             } else {
                 ""
             };
@@ -883,7 +883,7 @@ pub fn GuidedSelfDiagnosticsSection(
 
         wizard_started.set(false);
         completed_banner.set(Some(format!(
-            "Saved {} self-screening: {total}/{} ({band}). Personal self-screening record for clinician discussion — not a clinical diagnosis.",
+            "Saved {} self-screening: {total}/{} ({band}). Personal self-screening record for clinician discussion, not a clinical diagnosis.",
             inst.code(),
             inst.max_total()
         )));
@@ -908,18 +908,18 @@ pub fn GuidedSelfDiagnosticsSection(
                     send_app_alert_notification(&payload, move |res| match res {
                         Ok(dispatch) if dispatch.delivered => {
                             alarm_notice.set(Some(format!(
-                                "Sent native app reminder: \"{title} — {body}\""
+                                "Sent native app reminder: \"{title}: {body}\""
                             )));
                         }
                         Ok(dispatch) => {
                             alarm_notice.set(Some(format!(
-                                "App reminder not delivered ({}). Preview: \"{title} — {body}\"",
+                                "App reminder not delivered ({}). Preview: \"{title}: {body}\"",
                                 dispatch.detail
                             )));
                         }
                         Err(err) => {
                             alarm_notice.set(Some(format!(
-                                "App reminder error ({err}). Preview: \"{title} — {body}\""
+                                "App reminder error ({err}). Preview: \"{title}: {body}\""
                             )));
                         }
                     });
@@ -933,7 +933,7 @@ pub fn GuidedSelfDiagnosticsSection(
                             move |dispatch_res| match dispatch_res {
                                 Ok(dispatch) if dispatch.delivered => {
                                     alarm_notice.set(Some(format!(
-                                    "Notification permission granted. Sent native app reminder: \"{title} — {body}\""
+                                    "Notification permission granted. Sent native app reminder: \"{title}: {body}\""
                                 )));
                                 }
                                 Ok(dispatch) => {
@@ -950,13 +950,13 @@ pub fn GuidedSelfDiagnosticsSection(
                     }
                     Ok(outcome) => {
                         alarm_notice.set(Some(format!(
-                            "App notification permission not granted ({}). Preview: \"{title} — {body}\"",
+                            "App notification permission not granted ({}). Preview: \"{title}: {body}\"",
                             outcome.status
                         )));
                     }
                     Err(err) => {
                         alarm_notice.set(Some(format!(
-                            "Could not request app notification permission ({err}). Preview: \"{title} — {body}\""
+                            "Could not request app notification permission ({err}). Preview: \"{title}: {body}\""
                         )));
                     }
                 });
@@ -985,7 +985,7 @@ pub fn GuidedSelfDiagnosticsSection(
                             let _ = Reflect::construct(ctor_fn, &args);
                         }
                         alarm_notice
-                            .set(Some(format!("Sent browser reminder: \"{title} — {body}\"")));
+                            .set(Some(format!("Sent browser reminder: \"{title}: {body}\"")));
                         return;
                     } else if perm == "default" {
                         if let Ok(req_fn) =
@@ -1004,7 +1004,7 @@ pub fn GuidedSelfDiagnosticsSection(
             }
         }
         alarm_notice.set(Some(format!(
-            "Preview reminder (on-device): \"{title} — {body}\""
+            "Preview reminder (on-device): \"{title}: {body}\""
         )));
     };
 
@@ -1022,7 +1022,7 @@ pub fn GuidedSelfDiagnosticsSection(
                         "Step-by-Step Mood, Anxiety, Energy & Sleep Checks (PHQ-9, GAD-7, ASRM, ISI)"
                     </h2>
                     <p class="mt-1 text-xs leading-relaxed text-slate-300">
-                        "Answer short, widely trusted check-in questions at your own pace, see how your scores shift over time, set gentle reminders, and bring a clear summary into your Portable Health Passport. Personal self-check only — never a medical diagnosis."
+                        "Answer short, widely trusted check-in questions at your own pace, see how your scores shift over time, set gentle reminders, and bring a clear summary into your Portable Health Passport. Personal self-check only, never a medical diagnosis."
                     </p>
                 </div>
                 <A
@@ -1041,7 +1041,7 @@ pub fn GuidedSelfDiagnosticsSection(
                     class="scroll-mt-32 rounded-2xl border-2 border-rose-400/80 bg-rose-950/80 p-4 space-y-2.5 text-rose-50 shadow-lg"
                 >
                     <p class="text-xs font-bold uppercase tracking-widest text-rose-200">
-                        "Immediate Support Available — You Do Not Have to Carry This Alone"
+                        "Immediate Support Available: You Do Not Have to Carry This Alone"
                     </p>
                     <p class="text-sm leading-relaxed">
                         "Because you endorsed thoughts of self-harm or severe distress, please reach out for live support right now: Call or text "
@@ -1094,7 +1094,7 @@ pub fn GuidedSelfDiagnosticsSection(
                             <p class="mt-2 font-mono text-[11px] text-cyan-300">
                                 {move || {
                                     format_instrument_score_with_delta(inst, &screenings.get())
-                                        .unwrap_or_else(|| "Not completed yet — tap to start".into())
+                                        .unwrap_or_else(|| "Not completed yet (tap to start)".into())
                                 }}
                             </p>
                         </button>

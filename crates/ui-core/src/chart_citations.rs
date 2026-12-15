@@ -779,7 +779,7 @@ mod tests {
     #[test]
     fn enforces_word_boundaries_longest_match_and_utf8_safety() {
         let text = "Prefix x-nk-cgm-01, nk-cgm-01a, nk-cgm-01-extra, [nk-cgm-01-extra], \
-                    foo_nk-cgm-01, NK-CGM-01 — valid nk-cgm-01-ext and nk-cgm-01 · done.";
+                    foo_nk-cgm-01, NK-CGM-01 - valid nk-cgm-01-ext and nk-cgm-01 · done.";
         let valid = ["nk-cgm-01", "nk-cgm-01-ext"];
         let segments = split_text_with_record_citations(text, &valid);
 

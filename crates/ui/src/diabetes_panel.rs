@@ -1,7 +1,7 @@
 //! Dedicated Dabney.moe Diabetes Panel & Commercial CGM Workspace (`/clinical/diabetes`, `/diabetes`).
 //!
 //! Houses continuous glucose monitoring (CGM) alongside broader diabetes care
-//! tracking — lab HbA1c & metabolic labs, insulin & oral diabetes medications,
+//! tracking: lab HbA1c & metabolic labs, insulin & oral diabetes medications,
 //! meal/carb/hypo notes, target-range alerts, recurring diabetes care reminders,
 //! interactive 3D WebGL2 / 2D glucose visualization, and a live snapshot wired
 //! into the Portable Health Passport (`dabney.health_passport.v1`).
@@ -303,7 +303,7 @@ pub fn build_diabetes_passport_summary(
     let diabetes_medications: Vec<String> = profile
         .medications
         .iter()
-        .map(|m| format!("{} {} ({}) — {}", m.name, m.dose, m.category, m.schedule))
+        .map(|m| format!("{} {} ({}) - {}", m.name, m.dose, m.category, m.schedule))
         .collect();
 
     let diabetes_notes: Vec<String> = profile
@@ -342,14 +342,14 @@ pub fn build_diabetes_passport_summary(
             monitor_name: "Diabetes Panel (no CGM loaded)".into(),
             window_label: window_label.to_string(),
             reading_count: 0,
-            mean_mg_dl: "—".into(),
-            gmi_percent: "—".into(),
-            tir_70_180_pct: "—".into(),
-            titr_70_140_pct: "—".into(),
-            cv_percent: "—".into(),
-            gri_score: "—".into(),
+            mean_mg_dl: "-".into(),
+            gmi_percent: "-".into(),
+            tir_70_180_pct: "-".into(),
+            titr_70_140_pct: "-".into(),
+            cv_percent: "-".into(),
+            gri_score: "-".into(),
             hypo_episode_count: 0,
-            active_wear_pct: "—".into(),
+            active_wear_pct: "-".into(),
             latest_hba1c,
             metabolic_labs,
             diabetes_medications,
@@ -1594,7 +1594,7 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                     name,
                     value: val,
                     target: if target.is_empty() {
-                        "—".into()
+                        "-".into()
                     } else {
                         target
                     },
@@ -1679,7 +1679,7 @@ pub fn DiabetesPanelPage() -> impl IntoView {
     };
 
     view! {
-        <Title text="Curie Mobile — Diabetes Panel & Continuous Glucose Tracking | dabney.moe" />
+        <Title text="Curie Mobile - Diabetes Panel & Continuous Glucose Tracking | dabney.moe" />
         <Meta
             name="description"
             content="Dedicated local-first Diabetes Panel combining commercial CGM analytics (Abbott Lingo, FreeStyle Libre, Dexcom Clarity/Stelo, Medtronic, Eversense, Tandem, Glooko/Tidepool), ADA 5-band TIR, 24h AGP, GMI, GRI, interactive 3D/2D glucose visualization, lab HbA1c, insulin & medications, alerts, and Health Passport export."
@@ -1701,7 +1701,7 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                             {move || t(locale.get(), Msg::DiabetesTitle)}
                         </h1>
                         <p class="mt-3 text-base leading-relaxed text-slate-300">
-                            "Understand your wearable blood sugar sensor (CGM) or meter exports (Abbott Lingo, FreeStyle Libre, Dexcom G6/G7/Stelo, Medtronic, Eversense, Tandem, Glooko/Tidepool, Apple Health, Health Connect) alongside your 3-month average blood sugar lab (HbA1c), insulin & diabetes medications, target-range alerts, and interactive 3D/2D glucose views—kept strictly on your device in an uncluttered workspace that stays linked with your on-device mood & anxiety check-ins by default (unlink anytime)."
+                            "Understand your wearable blood sugar sensor (CGM) or meter exports (Abbott Lingo, FreeStyle Libre, Dexcom G6/G7/Stelo, Medtronic, Eversense, Tandem, Glooko/Tidepool, Apple Health, Health Connect) alongside your 3-month average blood sugar lab (HbA1c), insulin & diabetes medications, target-range alerts, and interactive 3D/2D glucose views, kept strictly on your device in an uncluttered workspace that stays linked with your on-device mood & anxiety check-ins by default (unlink anytime)."
                         </p>
                     </div>
                 </div>
@@ -1827,7 +1827,7 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                                 <span>
                                     <strong>"Local personal CGM trace loaded: "</strong>
                                     {label}
-                                    " — stays strictly on this device."
+                                    "; stays strictly on this device."
                                 </span>
                             </div>
                             {move || if confirm_reset_banner.get() {
@@ -1873,7 +1873,7 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                         >
                             <div class="space-y-1">
                                 <p class="font-semibold text-white">
-                                    {format!("Viewing sample {monitor_name} Diabetes Panel — Upload your wearable sensor (CGM) file ↓")}
+                                    {format!("Viewing sample {monitor_name} Diabetes Panel (Upload your wearable sensor (CGM) file ↓)")}
                                 </p>
                                 <p class="text-[11px] text-cyan-100/85">
                                     "1. Import blood sugar sensor (CGM) or meter data · 2. Log 3-month lab HbA1c, insulin & medications · 3. Share an Endocrinology-ready Health Passport."
@@ -1903,7 +1903,7 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                 <PlainLanguageGlossary topic=GlossaryTopic::Diabetes />
             </div>
 
-            // 5-Card Diabetes KPI Strip (strictly Diabetes & Metabolic metrics — no mental health KPI mixed in)
+            // 5-Card Diabetes KPI Strip (strictly Diabetes & Metabolic metrics; no mental health KPI mixed in)
             <div class:hidden=move || {
                 !matches!(
                     active_tab.get(),
@@ -1922,7 +1922,7 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                             let prefix = if s.ceiling_capped_readings > 0 { "≥" } else { "" };
                             format!("{prefix}{:.0} mg/dL · {prefix}{:.1}%", s.mean_mg_dl, s.gmi_percent)
                         })
-                        .unwrap_or_else(|| "—".to_string());
+                        .unwrap_or_else(|| "-".to_string());
                     let mean_detail = summary
                         .as_ref()
                         .map(|s| {
@@ -1951,7 +1951,7 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                             let prefix = if s.ceiling_capped_readings > 0 { "≥" } else { "" };
                             format!("{prefix}{:.0} / 100", s.gri_score)
                         })
-                        .unwrap_or_else(|| "—".to_string());
+                        .unwrap_or_else(|| "-".to_string());
                     let gri_detail = summary
                         .as_ref()
                         .map(|s| {
@@ -1970,7 +1970,7 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                     });
                     let hba1c_val = hba1c_entry
                         .map(|l| l.value.clone())
-                        .unwrap_or_else(|| "—".into());
+                        .unwrap_or_else(|| "-".into());
                     let hba1c_detail = format!(
                         "{} · {} active med(s)",
                         hba1c_entry.map(|l| l.date.as_str()).unwrap_or("No lab logged"),
@@ -1989,7 +1989,7 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                             />
                             <MetricCard
                                 label="Time in Healthy Range (TIR / Tight)"
-                                value=summary.as_ref().map(|s| format!("{:.0}% / {:.0}%", s.tir_70_180_pct, s.titr_70_140_pct)).unwrap_or_else(|| "—".to_string())
+                                value=summary.as_ref().map(|s| format!("{:.0}% / {:.0}%", s.tir_70_180_pct, s.titr_70_140_pct)).unwrap_or_else(|| "-".to_string())
                                 detail=summary.as_ref().map(|s| format!("Wear {:.0}% · {} readings", s.estimated_active_wear_pct, s.reading_count)).unwrap_or_default()
                                 accent="text-emerald-300"
                                 tip_term="TIR & TITR"
@@ -1997,7 +1997,7 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                             />
                             <MetricCard
                                 label="How Steady Readings Stay (CV% / MAGE)"
-                                value=summary.as_ref().map(|s| format!("{:.1}% · {:.0}", s.cv_percent, s.mage_mg_dl)).unwrap_or_else(|| "—".to_string())
+                                value=summary.as_ref().map(|s| format!("{:.1}% · {:.0}", s.cv_percent, s.mage_mg_dl)).unwrap_or_else(|| "-".to_string())
                                 detail=cv_detail
                                 accent="text-amber-300"
                                 tip_term="CV%, SD & MAGE"
@@ -2041,9 +2041,9 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                                 {move || {
                                     let mon = detected_monitor.get().display_name();
                                     if opt_in_mood_overlay.get() {
-                                        format!("{mon} — 3D/2D Glucose Timeline + Linked Mood & Anxiety")
+                                        format!("{mon}: 3D/2D Glucose Timeline + Linked Mood & Anxiety")
                                     } else {
-                                        format!("{mon} — Interactive 3D / 2D Glucose Timeline")
+                                        format!("{mon}: Interactive 3D / 2D Glucose Timeline")
                                     }
                                 }}
                             </h2>
@@ -2390,7 +2390,7 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                             </select>
                         </label>
                         <label class="block text-[11px] text-slate-300">
-                            "Select file (.csv, .xml, .json — stays on device)"
+                            "Select file (.csv, .xml, .json; stays on device)"
                             <input
                                 type="file"
                                 accept=".csv,.txt,.json,.xml,text/csv,application/json,application/xml,text/xml"
@@ -2459,11 +2459,11 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                                 />
                                 <InfoTip
                                     term="eGFR"
-                                    text="Estimated Glomerular Filtration Rate — a routine blood test showing how well your kidneys filter waste."
+                                    text="Estimated Glomerular Filtration Rate: a routine blood test showing how well your kidneys filter waste."
                                 />
                                 <InfoTip
                                     term="uACR"
-                                    text="Urine Albumin-to-Creatinine Ratio — a routine urine check for tiny amounts of protein to monitor kidney health."
+                                    text="Urine Albumin-to-Creatinine Ratio: a routine urine check for tiny amounts of protein to monitor kidney health."
                                 />
                             </h2>
                             <p class="text-xs text-slate-400">
@@ -2685,7 +2685,7 @@ pub fn DiabetesPanelPage() -> impl IntoView {
                                                 {task.title}
                                             </p>
                                             <p class="mt-0.5 text-[11px] text-slate-400">
-                                                {format!("Due {} · {} — {}", task.due_at, task.recurrence.label(), task.notes)}
+                                                {format!("Due {} · {}: {}", task.due_at, task.recurrence.label(), task.notes)}
                                             </p>
                                         </div>
                                         <button

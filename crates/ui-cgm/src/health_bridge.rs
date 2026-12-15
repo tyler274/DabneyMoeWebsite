@@ -679,7 +679,7 @@ pub fn build_personal_cgm_chat_prompt_with_analytics(
             let phq = c.phq9.map(|v| format!(", PHQ-9 {v}")).unwrap_or_default();
             let gad = c.gad7.map(|v| format!(", GAD-7 {v}")).unwrap_or_default();
             prompt.push_str(&format!(
-                "- [{}] Mood {}/10, Anxiety {}/10, Energy {}/10, Sleep {:.1}h{}{} — {}\n",
+                "- [{}] Mood {}/10, Anxiety {}/10, Energy {}/10, Sleep {:.1}h{}{}: {}\n",
                 c.recorded_at, c.mood, c.anxiety, c.energy, c.sleep_hours, phq, gad, c.note
             ));
         }
@@ -861,7 +861,7 @@ pub fn synthesize_grounded_cgm_answer_with_analytics(
             .and_then(|a| a.period_comparison.as_ref())
             .map(|cmp| {
                 format!(
-                    "\n4. Over the last {:.1} days vs the prior {:.1} days, mean shifted {:+.1} mg/dL and TIR shifted {:+.1} percentage points—what might explain this change?",
+                    "\n4. Over the last {:.1} days vs the prior {:.1} days, mean shifted {:+.1} mg/dL and TIR shifted {:+.1} percentage points. What might explain this change?",
                     cmp.recent_days, cmp.prior_days, cmp.delta_mean_mg_dl, cmp.delta_tir_pct
                 )
             })
@@ -877,8 +877,8 @@ pub fn synthesize_grounded_cgm_answer_with_analytics(
             .unwrap_or_default();
         return format!(
             "Suggested visit questions grounded in your {} window ({} readings):\n\
-             1. My mean glucose is {:.0} mg/dL (GMI {:.1}%) with {:.0}% TIR (70–180) and {:.0}% tight range (70–140)—does this align with my personal target?\n\
-             2. My 24-hour AGP peaks around {} with {} spike reading(s) >140 mg/dL—what meal timing, fiber/protein pairing, or post-meal walk experiments would you suggest?\n\
+             1. My mean glucose is {:.0} mg/dL (GMI {:.1}%) with {:.0}% TIR (70–180) and {:.0}% tight range (70–140). Does this align with my personal target?\n\
+             2. My 24-hour AGP peaks around {} with {} spike reading(s) >140 mg/dL. What meal timing, fiber/protein pairing, or post-meal walk experiments would you suggest?\n\
              3. My glycemic variability is {:.1}% CV (target <36%) and GRI is {:.0}/100 ({}).{episode_note}{sat_sentence}{trend_item} (Not medical advice.)",
             monitor.display_name(),
             s.reading_count,

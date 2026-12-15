@@ -45,7 +45,7 @@ pub const TAGLINE: &str = "Independent software engineer & freelance contractor"
 pub const SUMMARY: &str = "Caltech-trained software engineer specializing in Rust, GPU \
 computing, and high-performance systems. Previously Coda Health's Founding Senior \
 Software Engineer (Oct–Nov 2026), where I built their platform to MVP before focusing on \
-my own vision—including my long-running Dabney.moe side project (2016–Present) and its \
+my own vision, including my long-running Dabney.moe side project (2016–Present) and its \
 Curie local-first Rust clinical suite, plus Elysian Studio, ElyMalloc, and ElyLD in safe \
 Rust. I take projects from first commit to production deployment and am available for \
 freelance and contract work.";
@@ -107,7 +107,7 @@ pub const PROJECTS: &[Project] = &[
     Project {
         name: "Curie (Dabney.moe Clinical)",
         blurb: "Clean-room local-first Rust, WebAssembly, and native Android (APK/F-Droid) \
-                clinical suite built on Dabney.moe — medical portal sign-in (SMART on FHIR), \
+                clinical suite built on Dabney.moe: medical portal sign-in (SMART on FHIR), \
                 tamper-verified SHA-256 Portable Health Passports, automated HIPAA records \
                 release, 42 CFR Part 2 isolation, Physician Non-BAA Safe Mode, grounded AI \
                 chat with verbatim citations, 3D diabetes/CGM & guided mental health panels \

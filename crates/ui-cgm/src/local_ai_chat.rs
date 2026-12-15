@@ -254,7 +254,7 @@ pub fn PersonalCgmAiChatSection(
                         "Ask About Your Blood Sugar & Linked Mood Trends"
                     </h2>
                     <p class="mt-1 text-xs text-slate-400">
-                        "Answers are grounded strictly in your loaded blood sugar trends and 24-hour patterns (plus optional mood check-ins only if you opt in) — everything stays privately on your device."
+                        "Answers are grounded strictly in your loaded blood sugar trends and 24-hour patterns (plus optional mood check-ins only if you opt in); everything stays privately on your device."
                     </p>
                 </div>
                 {move || (!chat_turns.get().is_empty()).then(|| view! {

@@ -532,7 +532,7 @@ pub fn ingest_kipu_payload(
                 )),
                 source_label: source_label.to_string(),
                 body: format!(
-                    "Casefile {cf} at {program} — status: {admission_status}. {PART2_REDISCLOSURE_NOTICE_SHORT}"
+                    "Casefile {cf} at {program} (status: {admission_status}). {PART2_REDISCLOSURE_NOTICE_SHORT}"
                 ),
                 key_values: vec![
                     ("Casefile ID".into(), cf.clone()),
@@ -800,7 +800,7 @@ pub fn sandbox_kipu_payload_for_patient(patient: &PatientChart) -> String {
         "consent_form_records": [
             {
                 "id": "kcon-01",
-                "title": "42 CFR Part 2 Written Consent — Care Coordination",
+                "title": "42 CFR Part 2 Written Consent: Care Coordination",
                 "status": "Signed (Synthetic Demo)",
                 "signed_at": "2026-10-12",
                 "expires_at": "2027-10-12",

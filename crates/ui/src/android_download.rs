@@ -40,7 +40,7 @@ pub fn AndroidDownloadPage() -> impl IntoView {
     };
 
     view! {
-        <Title text="Download Android App (Free & Offline) — Dabney.moe Clinical Suite" />
+        <Title text="Download Android App (Free & Offline) - Dabney.moe Clinical Suite" />
         <Meta
             name="description"
             content="Install the free Dabney.moe Clinical Suite on Android with full web feature parity: Portable Health Passport, standalone Diabetes & CGM Panel, Guided Mental Health Self-Diagnostics, Physician Panel (Non-BAA Safe Mode + BAA Toggle), and Recovery Care Finder."
@@ -73,7 +73,7 @@ pub fn AndroidDownloadPage() -> impl IntoView {
                             </div>
                         </div>
                         <p class="text-sm leading-relaxed text-slate-300 sm:text-base">
-                            "Use the complete clinical suite privately offline on your Android phone — including the "
+                            "Use the complete clinical suite privately offline on your Android phone, including the "
                             <strong class="text-white">"Portable Health Passport & Agent Guide"</strong>
                             ", standalone "
                             <strong class="text-white">"Diabetes Panel & Commercial CGM"</strong>
@@ -126,7 +126,7 @@ pub fn AndroidDownloadPage() -> impl IntoView {
                         <p class="text-sm text-slate-300">
                             "Downloads a standard Android app installer file (called an "
                             <strong class="text-white">"APK"</strong>
-                            " — just like an installer on a computer). No app store account needed."
+                            ", just like an installer on a computer). No app store account needed."
                         </p>
                         <div class="flex flex-wrap gap-3">
                             <a
@@ -257,7 +257,7 @@ pub fn AndroidDownloadPage() -> impl IntoView {
                         "Everything Included in the Android App"
                     </h2>
                     <p class="text-xs leading-relaxed text-slate-300">
-                        "Thumb-friendly bottom navigation connects every module in one tap — zero stripped-down screens and zero cloud accounts required."
+                        "Thumb-friendly bottom navigation connects every module in one tap, with zero stripped-down screens and zero cloud accounts required."
                     </p>
                 </div>
 
@@ -271,7 +271,7 @@ pub fn AndroidDownloadPage() -> impl IntoView {
                     <div class="rounded-xl border border-sky-400/25 bg-slate-950/70 p-4 space-y-1.5">
                         <p class="font-semibold text-sky-300">"2. Standalone Diabetes Panel & Commercial CGM"</p>
                         <p class="text-slate-300">
-                            "Track blood sugar sensors (Abbott Lingo, FreeStyle Libre, Dexcom, Medtronic, Eversense, Tandem, Glooko/Tidepool), 3D/2D trends, HbA1c labs, insulin & meds — kept separate from mental health by default."
+                            "Track blood sugar sensors (Abbott Lingo, FreeStyle Libre, Dexcom, Medtronic, Eversense, Tandem, Glooko/Tidepool), 3D/2D trends, HbA1c labs, insulin & meds, kept separate from mental health by default."
                         </p>
                     </div>
                     <div class="rounded-xl border border-violet-400/25 bg-slate-950/70 p-4 space-y-1.5">
@@ -312,7 +312,7 @@ pub fn AndroidDownloadPage() -> impl IntoView {
                         <p class="text-slate-300">
                             "The public demo app ("
                             <code class="text-emerald-200">{ANDROID_APP_PACKAGE}</code>
-                            ") uses 100% fictional sample records — no real Protected Health Information (Zero PHI). Zero Health Connect, camera, microphone, location, or contacts permissions. Zero ads or trackers. "
+                            ") uses 100% fictional sample records with no real Protected Health Information (Zero PHI). Zero Health Connect, camera, microphone, location, or contacts permissions. Zero ads or trackers. "
                             <A href="/privacy" attr:class="text-cyan-400 underline">"Read privacy policy"</A>
                             "."
                         </p>
