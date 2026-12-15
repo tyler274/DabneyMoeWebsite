@@ -1,0 +1,103 @@
+name: Recovery Index Refresh
+on:
+  schedule:
+    # Weekly refresh every Monday at 06:00 UTC.
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+    inputs:
+      states:
+        description: Optional comma-separated state codes (empty = all 55 jurisdictions)
+        required: false
+        default: ''
+      include_web:
+        description: Also re-crawl facility websites for policy/review changes
+        required: false
+        type: boolean
+        default: false
+concurrency:
+  group: recovery-index-refresh
+  cancel-in-progress: false
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  refresh:
+    name: Refresh SAMHSA, CMS Care Compare, and State Licensing
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+      - uses: DeterminateSystems/nix-installer-action@main
+      - name: Build release recovery-index CLI
+        run: |
+          nix develop --command cargo build --release -p recovery-index --features cli
+      - name: Run SAMHSA, CMS Care Compare, and Open Data state sync
+        env:
+          STATES_INPUT: ${{ github.event.inputs.states || '' }}
+          INCLUDE_WEB: ${{ github.event.inputs.include_web || 'false' }}
+        run: |
+          set -euo pipefail
+          STATE_ARGS=()
+          if [ -n "$STATES_INPUT" ]; then
+            STATE_ARGS=(--states "$STATES_INPUT")
+          fi
+          ./target/release/recovery-index import "${STATE_ARGS[@]}" --cache-dir .cache/recovery-index
+          ./target/release/recovery-index reviews-sync "${STATE_ARGS[@]}" --cache-dir .cache/recovery-index
+          ./target/release/recovery-index state-sync "${STATE_ARGS[@]}" --skip-providers --cache-dir .cache/recovery-index
+          if [ "$INCLUDE_WEB" = "true" ]; then
+            ./target/release/recovery-index enrich "${STATE_ARGS[@]}" --skip-nppes --skip-state-licensing --skip-reviews --cache-dir .cache/recovery-index
+          fi
+          ./target/release/recovery-index rebuild
+      - name: Verify shard integrity and recovery-index tests
+        id: verify
+        run: |
+          set -euo pipefail
+          SUMMARY="$(python3 scripts/check_recovery_shards.py)"
+          echo "$SUMMARY"
+          echo "summary<<EOF" >> "$GITHUB_OUTPUT"
+          echo "$SUMMARY" >> "$GITHUB_OUTPUT"
+          echo "EOF" >> "$GITHUB_OUTPUT"
+          nix develop --command cargo test -p recovery-index --features cli
+      - name: Open concise PR if shards changed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SUMMARY: ${{ steps.verify.outputs.summary }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- public/recovery; then
+            echo "No shard changes detected."
+            exit 0
+          fi
+          TODAY="$(date -u +%Y-%m-%d)"
+          BRANCH="chore/recovery-refresh-${TODAY}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add public/recovery
+          git commit -m "chore(recovery): scheduled refresh of SAMHSA, CMS reviews, and state licenses (${TODAY})"
+          git push --force origin "$BRANCH"
+          SHA="$(git rev-parse --short HEAD)"
+          EXISTING="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$EXISTING" ]; then
+            echo "Updated existing PR #${EXISTING}"
+            exit 0
+          fi
+          gh pr create \
+            --base main \
+            --head "$BRANCH" \
+            --title "chore(recovery): scheduled directory refresh (${TODAY})" \
+            --body "$(cat <<EOF
+          ## Summary
+          Automated weekly refresh of SAMHSA FindTreatment.gov listings, CMS Care Compare / HCAHPS / IPFQR quality metrics, and live Open Data state facility licenses.
+
+          ## Proof of Functionality
+          - Commit: \`${SHA}\`
+          - Integrity gate (\`python3 scripts/check_recovery_shards.py\`):
+          \`\`\`text
+          ${SUMMARY}
+          \`\`\`
+          - \`cargo test -p recovery-index --features cli\`: passed
+          EOF
+          )"
