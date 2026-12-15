@@ -8,6 +8,11 @@
 [net]
 retry = 5
 
+# Use `mold` on Linux host builds (provided by nix/base-tools.nix) to cut SSR
+# server and test-binary link times dramatically.
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-C", "link-arg=-fuse-ld=mold"]
+
 # Google Play requires 16 KB ELF LOAD-segment alignment for 64-bit native
 # libraries targeting Android 15+ (API 35/36). Set max-page-size and
 # common-page-size to 16384 so every compiled `libdabney_app_lib.so` passes
