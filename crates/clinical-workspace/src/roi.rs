@@ -266,7 +266,7 @@ impl RoiRecipient {
                 recipient_name,
                 relationship_or_clinic,
                 destination,
-            } => format!("{recipient_name} — {relationship_or_clinic} ({destination})"),
+            } => format!("{recipient_name} - {relationship_or_clinic} ({destination})"),
         }
     }
 }
@@ -635,7 +635,7 @@ pub fn default_roi_requests_for_patient(patient: &PatientChart) -> Vec<RoiReques
             patient_name: patient.display_name.clone(),
             patient_birth_date: patient.birth_date.clone(),
             patient_contact_email: "patient-demo@dabney-demo.invalid".into(),
-            clinic_name: "Stanford Health Care — Health Information Management".into(),
+            clinic_name: "Stanford Health Care - Health Information Management".into(),
             clinic_him_email: "ROI@stanfordhealthcare.org".into(),
             clinic_him_fax: "+1-650-725-9821".into(),
             clinic_address: "300 Pasteur Dr, Stanford, CA 94305".into(),
@@ -666,7 +666,7 @@ pub fn default_roi_requests_for_patient(patient: &PatientChart) -> Vec<RoiReques
             patient_name: patient.display_name.clone(),
             patient_birth_date: patient.birth_date.clone(),
             patient_contact_email: "patient-demo@dabney-demo.invalid".into(),
-            clinic_name: "Cedars-Sinai Medical Center — Release of Information".into(),
+            clinic_name: "Cedars-Sinai Medical Center - Release of Information".into(),
             clinic_him_email: "releaseofinfo@cshs.org".into(),
             clinic_him_fax: "+1-310-423-0113".into(),
             clinic_address: "8700 Beverly Blvd, Los Angeles, CA 90048".into(),
@@ -698,7 +698,7 @@ pub fn default_roi_requests_for_patient(patient: &PatientChart) -> Vec<RoiReques
 }
 
 /// Builds a pre-filled ROI fallback draft targeting any directory
-/// [`PortalOrganization`] — especially non-FHIR or behavioral-health EHRs such
+/// [`PortalOrganization`], especially non-FHIR or behavioral-health EHRs such
 /// as KipuEMR (automatically configured with 42 CFR Part 2 § 2.31 fields),
 /// SimplePractice, and Hint Health.
 #[must_use]
@@ -736,7 +736,7 @@ pub fn roi_draft_for_portal_org(
         patient_name: patient.display_name.clone(),
         patient_birth_date: patient.birth_date.clone(),
         patient_contact_email: "patient-demo@dabney-demo.invalid".into(),
-        clinic_name: format!("{} — Health Information Management", org.name),
+        clinic_name: format!("{} - Health Information Management", org.name),
         clinic_him_email: org.him_email.clone().unwrap_or_default(),
         clinic_him_fax: org.him_fax.clone().unwrap_or_default(),
         clinic_address: org.him_address.clone().unwrap_or_default(),
@@ -807,11 +807,11 @@ pub fn render_roi_cover_text(req: &RoiRequest) -> String {
         RoiStatus::Acknowledged {
             reference_id,
             acknowledged_at,
-        } => format!("Ref {reference_id} — Acknowledged by HIM on {acknowledged_at}"),
+        } => format!("Ref {reference_id}: Acknowledged by HIM on {acknowledged_at}"),
         RoiStatus::Fulfilled {
             reference_id,
             fulfilled_at,
-        } => format!("Ref {reference_id} — Fulfilled on {fulfilled_at}"),
+        } => format!("Ref {reference_id}: Fulfilled on {fulfilled_at}"),
         RoiStatus::Revoked { revoked_at } => format!("REVOKED by patient on {revoked_at}"),
         RoiStatus::Draft => "Status: DRAFT (not yet signed by patient)".into(),
     };
@@ -841,7 +841,7 @@ pub fn render_roi_cover_text(req: &RoiRequest) -> String {
     };
 
     format!(
-        "TO: Health Information Management / Medical Records — {clinic}\n\
+        "TO: Health Information Management / Medical Records - {clinic}\n\
          CHANNEL: {channel}\n\
          LEGAL BASIS: {basis}\n\n\
          PATIENT INFORMATION\n\
@@ -886,7 +886,7 @@ pub fn build_roi_mailto_uri(req: &RoiRequest) -> Option<String> {
         return None;
     }
     let subject = format!(
-        "{} — {} (DOB {})",
+        "{} - {} (DOB {})",
         req.legal_basis.short_label(),
         req.patient_name,
         req.patient_birth_date
@@ -906,7 +906,7 @@ pub fn render_roi_followup_letter(req: &RoiRequest, days_elapsed: u32) -> String
     let ref_id = req.status.reference_id().unwrap_or("UNASSIGNED");
     if days_elapsed >= 30 {
         format!(
-            "SUBJECT: 30-Day Statutory Follow-Up — HIPAA Right of Access Request ({ref_id})\n\n\
+            "SUBJECT: 30-Day Statutory Follow-Up: HIPAA Right of Access Request ({ref_id})\n\n\
              Dear Health Information Management Team at {},\n\n\
              It has been {days_elapsed} calendar days since I submitted my signed {} request (Reference {ref_id}) for {} (DOB {}).\n\
              Under 45 CFR § 164.524(b)(2), covered entities are required to act on a patient's request for access within 30 calendar days (or provide a single written extension notice stating the reason and completion date).\n\n\
@@ -923,7 +923,7 @@ pub fn render_roi_followup_letter(req: &RoiRequest, days_elapsed: u32) -> String
         )
     } else {
         format!(
-            "SUBJECT: Status Check (Day {days_elapsed}) — Medical Records Request ({ref_id})\n\n\
+            "SUBJECT: Status Check (Day {days_elapsed}): Medical Records Request ({ref_id})\n\n\
              Dear Health Information Management Team at {},\n\n\
              I am following up politely on my signed {} request (Reference {ref_id}) submitted {days_elapsed} day(s) ago for {} (DOB {}).\n\
              Could you please confirm receipt and let me know when the {} copies ({}) will be delivered to {}?\n\n\
@@ -997,7 +997,7 @@ pub fn render_roi_form_html(req: &RoiRequest) -> String {
         let counseling_status = if req.includes_part2_counseling_notes() {
             "Separately consented under 42 CFR § 2.31(b)."
         } else {
-            "Excluded — separate written consent required under 42 CFR § 2.31(b)."
+            "Excluded (separate written consent required under 42 CFR § 2.31(b))."
         };
         format!(
             r#"<div class="part2-box">
@@ -1022,7 +1022,7 @@ pub fn render_roi_form_html(req: &RoiRequest) -> String {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HIPAA Release of Information — {clinic}</title>
+<title>HIPAA Release of Information - {clinic}</title>
 <style>
 * {{ box-sizing: border-box; }}
 body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; margin: 0; padding: 24px; line-height: 1.5; }}

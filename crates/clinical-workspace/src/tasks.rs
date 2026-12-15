@@ -2,7 +2,7 @@
 //! calendar export for both patients and physicians.
 //!
 //! Tasks live strictly in local browser memory / Health Passports / Physician
-//! Panel Passports — never transmitted to any Dabney.moe server.
+//! Panel Passports, never transmitted to any Dabney.moe server.
 
 use serde::{Deserialize, Serialize};
 

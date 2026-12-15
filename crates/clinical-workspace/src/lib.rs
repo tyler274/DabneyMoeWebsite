@@ -462,7 +462,7 @@ pub fn synthetic_panel() -> Vec<PatientChart> {
             reply_draft: Some(ReplyDraft {
                 message_record_id: "nk-msg-03".into(),
                 patient_question: "Should I shift metformin timing before our visit?".into(),
-                proposed_reply: "Thanks for sharing your CGM trend — your 14-day time-in-range is 78% \
+                proposed_reply: "Thanks for sharing your CGM trend. Your 14-day time-in-range is 78% \
                                  and your HbA1c dropped to 6.7%. Please keep metformin ER 1000 mg with \
                                  dinner as prescribed for now; we will review the early-morning rise \
                                  together during your 9:30 visit and decide whether a timing or dose \
@@ -1200,7 +1200,7 @@ pub struct PatientDemoState {
 }
 
 /// Deterministic preview of the exact visit summary packet that would be shared
-/// with a connected clinic—strictly limited to explicitly selected records.
+/// with a connected clinic, strictly limited to explicitly selected records.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SharePacketPreview {
     pub patient_id: String,
@@ -1314,12 +1314,12 @@ pub fn default_patient_demo_state(patient: &PatientChart) -> PatientDemoState {
                  afternoon glucose swings and afternoon anxiety over the last two weeks."
                     .to_string(),
                 vec![
-                    "My PHQ-9 dropped from 14 to 7—what cadence should we use for next month's check-in?"
+                    "My PHQ-9 dropped from 14 to 7. What cadence should we use for next month's check-in?"
                         .to_string(),
                     "Should I keep tracking post-lunch CGM trends alongside mood scores?".to_string(),
                 ],
                 vec![
-                    "Afternoon blood sugar dips worsen anxiety symptoms — helpful to look at metabolic and mood patterns together.".to_string(),
+                    "Afternoon blood sugar dips worsen anxiety symptoms; helpful to look at metabolic and mood patterns together.".to_string(),
                 ],
                 "Private reminder (device-only demo): Note which workdays felt most stressful."
                     .to_string(),
@@ -1335,7 +1335,7 @@ pub fn default_patient_demo_state(patient: &PatientChart) -> PatientDemoState {
                     "When should I schedule my next routine 6-month lab check?".to_string(),
                 ],
                 vec![
-                    "On apixaban 5 mg twice daily — always confirm anticoagulation plan before dental or procedural work.".to_string(),
+                    "On apixaban 5 mg twice daily; always confirm anticoagulation plan before dental or procedural work.".to_string(),
                 ],
                 "Private reminder (device-only demo): Confirm travel dates before booking May follow-up."
                     .to_string(),
@@ -1411,7 +1411,7 @@ pub fn build_doctor_share_preview(
             .map(|q| q.trim().to_string())
             .filter(|q| !q.is_empty())
             .collect(),
-        synthetic_disclaimer: "SYNTHETIC DEMO PACKET — ZERO PHI. Fictional sample data only; nothing is transmitted off this device.".into(),
+        synthetic_disclaimer: "SYNTHETIC DEMO PACKET (ZERO PHI). Fictional sample data only; nothing is transmitted off this device.".into(),
     }
 }
 

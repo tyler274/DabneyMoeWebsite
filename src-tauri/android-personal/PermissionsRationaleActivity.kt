@@ -30,7 +30,7 @@ class PermissionsRationaleActivity : AppCompatActivity() {
 
         val title =
             TextView(this).apply {
-                text = "Dabney.moe Personal — Health Connect Privacy"
+                text = "Dabney.moe Personal - Health Connect Privacy"
                 textSize = 20f
                 setTextColor(Color.parseColor("#F8FAFC"))
             }

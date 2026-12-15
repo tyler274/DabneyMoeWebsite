@@ -311,7 +311,7 @@ pub fn ClinicalOverviewPage() -> impl IntoView {
     };
 
     view! {
-        <Title text="Curie Clinic & Curie Mobile — Local-First Clinical Showcase | dabney.moe" />
+        <Title text="Curie Clinic & Curie Mobile - Local-First Clinical Showcase | dabney.moe" />
         <Meta
             name="description"
             content="Clean-room Curie Clinic and Curie Mobile clinical showcase: synthetic zero-PHI patient & physician demos, verbatim record citations, and private metabolic & mental health tracking."
@@ -415,12 +415,12 @@ pub fn ClinicalOverviewPage() -> impl IntoView {
                             <span>{move || t(locale.get(), Msg::ZeroPhiBannerTitle)}</span>
                             <InfoTip
                                 term="Zero PHI (Sample Data Only)"
-                                text="PHI means Protected Health Information — real personal medical records. Every person in this demo is 100% fictional, and nothing is sent to remote servers."
+                                text="PHI means Protected Health Information: real personal medical records. Every person in this demo is 100% fictional, and nothing is sent to remote servers."
                             />
                         </p>
                         <p class="mt-1 text-sm leading-relaxed text-slate-200">
                             {overview.synthetic_notice.clone()}
-                            " Sample data only — no real patient names, doctor portal logins, or personal health information (PHI) are stored, transmitted, or logged anywhere in this workspace."
+                            " Sample data only: no real patient names, doctor portal logins, or personal health information (PHI) are stored, transmitted, or logged anywhere in this workspace."
                         </p>
                     </div>
                     <span class="shrink-0 self-start rounded-full border border-emerald-400/40 bg-slate-950/60 px-3 py-1 text-xs font-semibold text-emerald-300 sm:self-center">
@@ -482,7 +482,7 @@ pub fn ClinicalOverviewPage() -> impl IntoView {
                             <A href="/mental-health" attr:class="text-cyan-300 underline decoration-cyan-400/40 underline-offset-2 hover:text-cyan-200">
                                 "/mental-health"
                             </A>
-                            "—never automatically linked unless you opt in."
+                            ", never automatically linked unless you opt in."
                         </p>
                     </article>
                 </div>
@@ -1046,7 +1046,7 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
     });
 
     view! {
-        <Title text="Curie Clinic — Physician Workspace Demo | dabney.moe" />
+        <Title text="Curie Clinic - Physician Workspace Demo | dabney.moe" />
         <Meta
             name="description"
             content="Interactive zero-PHI Curie Clinic synthetic physician workspace: compact clinic queue summary, 4 synthetic longitudinal charts, editable reviewable draft replies, and record-cited chart Q&A."
@@ -1624,7 +1624,7 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
                                             <p class="mt-1 text-xs text-slate-400">
                                                 "Multi-step tool-calling retrieval with working notes scoped strictly to "
                                                 <span class="font-mono text-slate-200">{patient.mrn.clone()}</span>
-                                                " — cited source record IDs are highlighted below."
+                                                " (cited source record IDs are highlighted below)."
                                             </p>
                                         </div>
                                         <div class="flex flex-wrap items-center gap-2 text-xs">
@@ -1687,13 +1687,13 @@ pub fn PhysicianWorkspacePage() -> impl IntoView {
                                                     let cfg = byok_config.get();
                                                     match cfg.baa_eligibility() {
                                                         ProviderBaaEligibility::EnterpriseBaaEligible if cfg.physician_executed_baa => {
-                                                            "Executed HIPAA BAA Active — Full Panel Cloud Agentic Harness Unlocked"
+                                                            "Executed HIPAA BAA Active: Full Panel Cloud Agentic Harness Unlocked"
                                                         }
                                                         ProviderBaaEligibility::LocalOfflineSafe if cfg.physician_executed_baa => {
-                                                            "Executed HIPAA BAA Attested — Ready for Enterprise Cloud Backend"
+                                                            "Executed HIPAA BAA Attested: Ready for Enterprise Cloud Backend"
                                                         }
                                                         _ => {
-                                                            "Non-BAA Safe Mode (Default) — Maximum Local Panel Workflow"
+                                                            "Non-BAA Safe Mode (Default): Maximum Local Panel Workflow"
                                                         }
                                                     }
                                                 }}
@@ -2520,7 +2520,7 @@ fn PhysicianPanelPassportCard(
                 ));
             } else {
                 copy_status.set(Some(
-                    "Clipboard unavailable in this browser context — use Download Sign-Out Markdown (.md) instead.".into(),
+                    "Clipboard unavailable in this browser context; use Download Sign-Out Markdown (.md) instead.".into(),
                 ));
             }
         }
@@ -2615,7 +2615,7 @@ fn PhysicianPanelPassportCard(
                     />
                 </label>
 
-                // Explicit 42 CFR Part 2 export opt-in checkboxes (both default false — fail-closed!)
+                // Explicit 42 CFR Part 2 export opt-in checkboxes (both default false, fail-closed!)
                 <div class="space-y-2">
                     <label class="flex cursor-pointer items-start gap-2.5 rounded-xl border border-amber-400/30 bg-amber-500/[0.06] p-3 text-xs text-amber-100">
                         <input
@@ -2674,7 +2674,7 @@ fn PhysicianPanelPassportCard(
                                     "block text-slate-300"
                                 }
                             }>
-                                "Separate 42 CFR § 2.31(b) Opt-In (SUD Counseling Notes — Default: Excluded)"
+                                "Separate 42 CFR § 2.31(b) Opt-In (SUD Counseling Notes, Default: Excluded)"
                             </strong>
                             <span class="block text-[11px] leading-relaxed">
                                 {move || {
@@ -2893,7 +2893,7 @@ fn ReplyDraftCard(
                             }
                             .into_any(),
                         }}
-                        " — clinician review and editing required; never auto-sent."
+                        "; clinician review and editing required, never auto-sent."
                     </p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">

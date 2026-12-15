@@ -76,7 +76,7 @@ fn subtitle(snapshot: &PrSnapshot) -> String {
     match snapshot.authority {
         Authority::Canonical => format!("{state} · {}", snapshot.key.repo.forge),
         Authority::External => format!(
-            "{state} · {} · External — port to canonical",
+            "{state} · {} · External (port to canonical)",
             snapshot.key.repo.forge
         ),
     }

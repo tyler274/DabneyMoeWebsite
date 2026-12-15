@@ -7,7 +7,7 @@
 //! with the interactive `/demo` (`/investors`) page.
 //!
 //! All calculations are deterministic planning models based on published list
-//! prices and explicit usage assumptions—not live billing telemetry or
+//! prices and explicit usage assumptions, not live billing telemetry or
 //! production revenue claims.
 
 use serde::{Deserialize, Serialize};

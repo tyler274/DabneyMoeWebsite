@@ -42,7 +42,7 @@ fn fmt_usd(amount: f64) -> String {
 /// - Column 1: Clinicians & Platform (Curie Clinic Physician, Clinical Workspace, Product Demo)
 ///   and Utilities & Research (Dux Ancestry, Investment Calculator, Code Ownership)
 pub const TOOLS_LINKS: &[NavMenuLink] = &[
-    // Column 0 — Patient & Personal Health
+    // Column 0: Patient & Personal Health
     NavMenuLink {
         href: "/clinical/patient",
         label: "Curie Mobile (Patient)",
@@ -88,7 +88,7 @@ pub const TOOLS_LINKS: &[NavMenuLink] = &[
         column: 0,
         external: false,
     },
-    // Column 1 — Clinicians & Platform
+    // Column 1: Clinicians & Platform
     NavMenuLink {
         href: "/clinical/physician",
         label: "Curie Clinic (Physician)",
@@ -116,7 +116,7 @@ pub const TOOLS_LINKS: &[NavMenuLink] = &[
         column: 1,
         external: false,
     },
-    // Column 1 — Utilities & Research
+    // Column 1: Utilities & Research
     NavMenuLink {
         href: "/dux/",
         label: "Dux Ancestry & Genetics",

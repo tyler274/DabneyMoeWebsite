@@ -1864,7 +1864,7 @@ fn build_validation_checks(
         } else if monitor == GlucoseMonitor::AbbottLingo && (4.0..=6.0).contains(&med_min) {
             (
                 ValidationLevel::Pass,
-                format!("Median {med_min:.1} min — matches Abbott Lingo 5-minute CGM cadence."),
+                format!("Median {med_min:.1} min (matches Abbott Lingo 5-minute CGM cadence)."),
             )
         } else if (4.0..=16.0).contains(&med_min) {
             (
@@ -3444,7 +3444,7 @@ pub fn AgpPercentileChart(
                     let strip_x = left;
                     let strip_w = (right - left).max(1.0);
                     let tip = format!(
-                        "{h:02}:00 — Median {:.0} mg/dL · IQR (p25–p75) {:.0}–{:.0} · Outer (p5–p95) {:.0}–{:.0} (n={})",
+                        "{h:02}:00: Median {:.0} mg/dL · IQR (p25–p75) {:.0}–{:.0} · Outer (p5–p95) {:.0}–{:.0} (n={})",
                         bin.p50, bin.p25, bin.p75, bin.p5, bin.p95, bin.count
                     );
                     let aria_tip = tip.clone();

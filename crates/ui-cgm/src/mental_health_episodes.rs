@@ -4,7 +4,7 @@
 //! from Discord (`messages.csv` / `.jsonl`), Telegram (`result.json`), WhatsApp (`.txt`),
 //! and Facebook Messenger (`message_*.json`). Multi-party exports fail closed without the
 //! user's own sender handle; all other participants, message text, IDs, attachments, and
-//! usernames are discarded immediately in WASM—only stripped timestamps persist locally.
+//! usernames are discarded immediately in WASM; only stripped timestamps persist locally.
 
 use std::collections::BTreeMap;
 
@@ -102,7 +102,7 @@ impl ActivationLevel {
         match self {
             Self::Grounded => "Grounded",
             Self::Watch => "Early Watch",
-            Self::Elevated => "Elevated Activation — Pause Plan Active",
+            Self::Elevated => "Elevated Activation - Pause Plan Active",
         }
     }
 
@@ -972,7 +972,7 @@ pub fn EpisodeActivationSection(
                         "Episode Activation (ASRM), Cross-Platform Self-Activity Actogram & Cool-Down Plan"
                     </h2>
                     <p class="mt-1 text-sm text-slate-400">
-                        "Synthesize your own opted-in exports from Discord, Telegram, WhatsApp, and Messenger directly in browser WASM. Multi-party exports require your own handle—every other participant and all message text are discarded immediately."
+                        "Synthesize your own opted-in exports from Discord, Telegram, WhatsApp, and Messenger directly in browser WASM. Multi-party exports require your own handle; every other participant and all message text are discarded immediately."
                     </p>
                 </div>
                 {move || {
@@ -1143,7 +1143,7 @@ pub fn EpisodeActivationSection(
                                     type="number"
                                     min="0"
                                     max="20"
-                                    placeholder="—"
+                                    placeholder="-"
                                     prop:value=move || asrm_text.get()
                                     on:input=move |ev| {
                                         let raw = event_target_value(&ev);

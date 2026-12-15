@@ -1500,7 +1500,7 @@ pub fn sandbox_smart_health_link_uri(patient: &PatientChart) -> String {
             SmartHealthLinkFlag::PasscodeRequired,
         ],
         label: Some(format!(
-            "{} — Portable IPS Summary (Zero-PHI Demo)",
+            "{} - Portable IPS Summary (Zero-PHI Demo)",
             patient.display_name
         )),
         v: 1,
@@ -1547,7 +1547,7 @@ pub fn build_smart_authorize_url(
 ) -> Result<SmartPkceSession, String> {
     if !org.supports_smart_on_fhir() {
         return Err(format!(
-            "{} ({}) does not expose a live SMART on FHIR R4 launch endpoint. Primary workflow: {} — {}",
+            "{} ({}) does not expose a live SMART on FHIR R4 launch endpoint. Primary workflow: {}: {}",
             org.name,
             org.vendor.label(),
             org.transport.primary_capability.badge_label(),
@@ -2302,7 +2302,7 @@ pub fn sandbox_fhir_bundle_for_org(org_id: &str, patient: &PatientChart) -> Stri
         match org_id {
             "org-oracle-sandbox" | "org-cedars-mychart" => (
                 "2093-3",
-                "Fasting Lipid Panel — LDL Cholesterol",
+                "Fasting Lipid Panel: LDL Cholesterol",
                 "94",
                 "mg/dL",
                 "Vitamin D3",

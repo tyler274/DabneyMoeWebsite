@@ -100,7 +100,7 @@ fn saturation_caveat_text(summary: &ClinicalGlucoseSummary) -> Option<String> {
         ));
     }
     Some(format!(
-        "{} — Mean, GMI, TAR >250, and CV% (flat-line suppression) are lower bounds / clipped in this window.",
+        "{}: Mean, GMI, TAR >250, and CV% (flat-line suppression) are lower bounds / clipped in this window.",
         parts.join(" | ")
     ))
 }
@@ -118,12 +118,12 @@ fn print_circadian_summary(analytics: &AdvancedGlucoseAnalytics) {
                 c.period.label(),
                 c.period.hours_label(),
                 0,
-                "—",
-                "—",
-                "—",
-                "—",
-                "—",
-                "—"
+                "-",
+                "-",
+                "-",
+                "-",
+                "-",
+                "-"
             );
         } else {
             println!(
@@ -213,7 +213,7 @@ fn print_episodes_detail(analytics: &AdvancedGlucoseAnalytics) {
                 e.end_timestamp,
                 format_duration_minutes(e.duration_minutes),
                 e.extreme_mg_dl,
-                if e.sensor_capped { "floor" } else { "—" }
+                if e.sensor_capped { "floor" } else { "-" }
             );
         }
     }
@@ -239,7 +239,7 @@ fn print_episodes_detail(analytics: &AdvancedGlucoseAnalytics) {
                 e.end_timestamp,
                 format_duration_minutes(e.duration_minutes),
                 e.extreme_mg_dl,
-                if e.sensor_capped { "ceil" } else { "—" }
+                if e.sensor_capped { "ceil" } else { "-" }
             );
         }
     }
@@ -440,9 +440,9 @@ fn print_range_alerts(summary: &WindowRangeAlertSummary) {
             "OUT OF TARGET RANGE"
         };
         println!(
-            "  Latest reading:         {} at {} — {}",
+            "  Latest reading:         {} at {}: {}",
             formatted,
-            latest.latest_timestamp.as_deref().unwrap_or("—"),
+            latest.latest_timestamp.as_deref().unwrap_or("-"),
             status
         );
     }
@@ -455,7 +455,7 @@ fn print_range_alerts(summary: &WindowRangeAlertSummary) {
         );
         println!("  Detail:                 {}", alert.in_app_detail);
         println!(
-            "  Lock-screen copy:       {} — {}",
+            "  Lock-screen copy:       {}: {}",
             alert.os_title, alert.os_body
         );
         println!(
@@ -498,7 +498,7 @@ fn print_range_alerts(summary: &WindowRangeAlertSummary) {
                     "ceil"
                 }
             } else {
-                "—"
+                "-"
             };
             println!(
                 "    {:<20} {:<26} {:<26} {:>9} {:>5} {:>7.0} {:>6}",
@@ -871,8 +871,8 @@ fn main() -> ExitCode {
     }
     println!(
         "Date range:     {} -> {}",
-        diag.first_timestamp.as_deref().unwrap_or("—"),
-        diag.last_timestamp.as_deref().unwrap_or("—")
+        diag.first_timestamp.as_deref().unwrap_or("-"),
+        diag.last_timestamp.as_deref().unwrap_or("-")
     );
     println!(
         "Counts:         {} parsed / {} rows seen ({} non-glucose, {} out-of-range, {} invalid skipped, {} duplicates dropped, {} sentinels)",
@@ -890,10 +890,10 @@ fn main() -> ExitCode {
         diag.span_hours / 24.0,
         diag.median_interval_minutes
             .map(|m| format!("{m:.1} min"))
-            .unwrap_or_else(|| "—".to_string()),
+            .unwrap_or_else(|| "-".to_string()),
         diag.longest_gap_minutes
             .map(|g| format!("{:.1} h", g / 60.0))
-            .unwrap_or_else(|| "—".to_string()),
+            .unwrap_or_else(|| "-".to_string()),
     );
     println!("\nValidation checks:");
     for chk in &diag.checks {

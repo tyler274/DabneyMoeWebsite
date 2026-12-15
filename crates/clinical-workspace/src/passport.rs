@@ -2,7 +2,7 @@
 //!
 //! Lets a patient persist a single verified file (`dabney.health_passport.v1`)
 //! to their device, cloud drive, or encrypted vault and share it with any
-//! doctor, specialist, ER, caregiver, or person of their choosing—without
+//! doctor, specialist, ER, caregiver, or person of their choosing, without
 //! needing a shared EHR account and without ever repeating their medical story.
 //!
 //! Exports four complementary formats from one typed source of truth:
@@ -115,13 +115,13 @@ impl PassportAudience {
                 "Focused specialist brief: selected records, medications, allergies, conditions, visit note, and questions."
             }
             Self::Endocrinology => {
-                "Diabetes & CGM brief: ATTD time-in-range, GMI, CV%, HbA1c labs, insulin/medications, and hypoglycemia history—omits mental health & Part 2 by default."
+                "Diabetes & CGM brief: ATTD time-in-range, GMI, CV%, HbA1c labs, insulin/medications, and hypoglycemia history (omits mental health & Part 2 by default)."
             }
             Self::Psychiatrist => {
-                "Medication history, sleep/mood context, labs, and questions—keeps 42 CFR Part 2 SUD records hidden unless you opt in."
+                "Medication history, sleep/mood context, labs, and questions (keeps 42 CFR Part 2 SUD records hidden unless you opt in)."
             }
             Self::Therapist => {
-                "Plain-language care goals, key context, and selected notes—keeps separate counseling & SUD records hidden by default."
+                "Plain-language care goals, key context, and selected notes (keeps separate counseling & SUD records hidden by default)."
             }
             Self::EmergencyCard => {
                 "High-priority medications, allergies, active conditions, and latest key readings for urgent care."
@@ -410,7 +410,7 @@ pub fn build_health_passport(
 ///
 /// When `options.include_part2_sud_records` is `false` (default), every record,
 /// medication, problem, and allergy tagged [`crate::ConfidentialityClass::Part2Sud`]
-/// is excluded—even in [`PassportAudience::FullPortableBackup`].
+/// is excluded, even in [`PassportAudience::FullPortableBackup`].
 /// When `options.include_part2_sud_records` is `true` and any Part 2 item is
 /// included, the verbatim 42 CFR § 2.32 Prohibition on Redisclosure notice is
 /// embedded in the passport and covered by its SHA-256 integrity hash.
@@ -872,7 +872,7 @@ pub fn render_passport_fhir_ips_bundle(passport: &HealthPassport) -> Value {
                 .map(|(k, v)| format!("{k}: {v}"))
                 .collect::<Vec<_>>()
                 .join("; ");
-            format!("{kv} — {}", rec.body)
+            format!("{kv}: {}", rec.body)
         };
         let mut obs = json!({
             "resourceType": "Observation",
@@ -972,7 +972,7 @@ pub fn render_passport_fhir_ips_bundle(passport: &HealthPassport) -> Value {
         },
         "subject": { "reference": patient_ref },
         "date": passport.generated_at,
-        "title": format!("Portable Health Passport — {}", passport.owner_name),
+        "title": format!("Portable Health Passport - {}", passport.owner_name),
         "section": [{
             "title": "Patient-Selected Clinical Summary",
             "entry": section_entries
@@ -1040,7 +1040,7 @@ pub fn render_passport_fhir_ips_bundle(passport: &HealthPassport) -> Value {
 pub fn render_passport_markdown(passport: &HealthPassport) -> String {
     let mut out = String::with_capacity(2048);
     out.push_str(&format!(
-        "# Dabney.moe Portable Health Passport — {}\n",
+        "# Dabney.moe Portable Health Passport - {}\n",
         passport.owner_name
     ));
     out.push_str(&format!(
@@ -1086,7 +1086,7 @@ pub fn render_passport_markdown(passport: &HealthPassport) -> String {
     } else {
         for a in &passport.allergies {
             out.push_str(&format!(
-                "- **{}** ({}): {} — *{} ({})*\n",
+                "- **{}** ({}): {} - *{} ({})*\n",
                 a.substance, a.criticality, a.reaction, a.source_label, a.recorded_at
             ));
         }
@@ -1098,7 +1098,7 @@ pub fn render_passport_markdown(passport: &HealthPassport) -> String {
     } else {
         for m in &passport.medications {
             out.push_str(&format!(
-                "- **{} {}** — {} ({})\n",
+                "- **{} {}**: {} ({})\n",
                 m.name, m.dose, m.schedule, m.indication
             ));
         }
@@ -1190,7 +1190,7 @@ pub fn render_passport_markdown(passport: &HealthPassport) -> String {
             ""
         };
         out.push_str(&format!(
-            "- **[{} · {} · {}{part2_tag}]** {} — {}\n",
+            "- **[{} · {} · {}{part2_tag}]** {}: {}\n",
             r.recorded_at,
             r.kind.label(),
             r.source_label,
@@ -1259,7 +1259,7 @@ fn render_passport_html_inner(passport: &HealthPassport, compact_one_page: bool)
     } else {
         for a in &passport.allergies {
             allergies_html.push_str(&format!(
-                "<li><strong>{}</strong> <span class=\"pill\">{}</span> — {} <span class=\"muted\">({} · {})</span></li>",
+                "<li><strong>{}</strong> <span class=\"pill\">{}</span>: {} <span class=\"muted\">({} · {})</span></li>",
                 html_escape(&a.substance),
                 html_escape(&a.criticality),
                 html_escape(&a.reaction),
@@ -1334,7 +1334,7 @@ fn render_passport_html_inner(passport: &HealthPassport, compact_one_page: bool)
         String::new()
     } else {
         format!(
-            "<section class=\"box highlight\"><h2>Key Context — Things to Know Up Front</h2><ul>{things_html}</ul></section>"
+            "<section class=\"box highlight\"><h2>Key Context: Things to Know Up Front</h2><ul>{things_html}</ul></section>"
         )
     };
 
@@ -1454,7 +1454,7 @@ fn render_passport_html_inner(passport: &HealthPassport, compact_one_page: bool)
     };
 
     let demo_notice = if passport.is_synthetic_demo {
-        "<div class=\"demo-banner\">SYNTHETIC DEMO PASSPORT — ZERO REAL PHI · Fictional sample data for demonstration only.</div>"
+        "<div class=\"demo-banner\">SYNTHETIC DEMO PASSPORT (ZERO REAL PHI) · Fictional sample data for demonstration only.</div>"
     } else {
         ""
     };
@@ -1478,7 +1478,7 @@ fn render_passport_html_inner(passport: &HealthPassport, compact_one_page: bool)
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{title_prefix} — {name}</title>
+<title>{title_prefix} - {name}</title>
 <style>
 :root {{ --accent: {accent}; --bg: {banner_bg}; }}
 @page {{ margin: 0.45in; }}

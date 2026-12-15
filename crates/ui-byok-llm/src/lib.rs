@@ -2,7 +2,7 @@
 //! & HIPAA privacy guide, and Care Tasks scheduling panel for Dabney.moe Curie.
 //!
 //! All provider configuration, OAuth/API credentials, clinical tool execution,
-//! and care tasks stay strictly in the user's browser — never transmitted to
+//! and care tasks stay strictly in the user's browser, never transmitted to
 //! any Dabney.moe server.
 
 #![recursion_limit = "1024"]
@@ -41,11 +41,11 @@ pub const BYOK_STORAGE_KEY: &str = "dabney.byok_llm.v1";
 /// Honest HIPAA / Business Associate Agreement notice displayed across clinical
 /// workspaces (prominently highlighted for clinicians).
 pub const PHYSICIAN_HIPAA_BAA_NOTICE: &str = "Zero server storage: dabney.moe never receives your \
-health records, prompts, or API keys — calls go straight from your browser to your chosen AI. \
+health records, prompts, or API keys; calls go straight from your browser to your chosen AI. \
 For clinicians working with real patient PHI (outside this synthetic demo), sending PHI to any \
 third-party cloud LLM requires an executed HIPAA Business Associate Agreement (BAA) (Anthropic \
 Enterprise/API BAA, OpenAI API BAA, or Google Cloud Vertex AI BAA). Consumer ChatGPT, Claude, \
-and Gemini subscriptions do NOT include a HIPAA BAA — or run 100% offline with Ollama / LM Studio.";
+and Gemini subscriptions do NOT include a HIPAA BAA. You can also run 100% offline with Ollama / LM Studio.";
 
 /// Supported AI inference backends for the client-side clinical agentic harness.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -69,8 +69,8 @@ impl LlmProviderKind {
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
-            Self::DeterministicLocal => "Built-in Local Harness — 100% Offline",
-            Self::UngateLocal => "Ungate Proxy — Claude / ChatGPT Codex / Gemini Subscription",
+            Self::DeterministicLocal => "Built-in Local Harness (100% Offline)",
+            Self::UngateLocal => "Ungate Proxy (Claude / ChatGPT Codex / Gemini Subscription)",
             Self::AnthropicApi => "Anthropic Claude API Key",
             Self::GeminiApi => "Google Gemini API Key / OAuth",
             Self::OpenAiCompatible => "OpenAI / OpenRouter / Ollama / LM Studio",
@@ -637,7 +637,7 @@ const UNGATE_SUBSCRIPTION_STEPS: &[&str] = &[
 
 const ANTHROPIC_API_STEPS: &[&str] = &[
     "Anthropic Commercial API (api.anthropic.com) does not train on API prompts or responses by default.",
-    "Your API key is sent directly from your browser to Anthropic via anthropic-dangerous-direct-browser-access — dabney.moe never proxies or logs it.",
+    "Your API key is sent directly from your browser to Anthropic via anthropic-dangerous-direct-browser-access; dabney.moe never proxies or logs it.",
     "If you also use consumer Claude Pro/Max, verify 'Help improve Claude' is turned OFF at claude.ai/settings/data-privacy-controls.",
 ];
 
@@ -650,13 +650,13 @@ const GEMINI_API_STEPS: &[&str] = &[
 const OPENROUTER_STEPS: &[&str] = &[
     "Open openrouter.ai/settings/privacy and disable prompt logging and model training.",
     "Enable 'Zero Data Retention (ZDR) endpoints only' so requests only route to zero-retention upstream hosts.",
-    "Calls go directly from your browser to OpenRouter — dabney.moe never sees your key or prompts.",
+    "Calls go directly from your browser to OpenRouter; dabney.moe never sees your key or prompts.",
 ];
 
 const OPENAI_API_STEPS: &[&str] = &[
     "OpenAI API keys (api.openai.com) do not train models on API prompts by default unless your organization explicitly opts into data sharing.",
     "If you also use consumer ChatGPT Plus/Pro, turn OFF 'Improve the model for everyone' at chatgpt.com/#settings/DataControls.",
-    "Note: browsers may block direct CORS requests to api.openai.com — use local Ungate, OpenRouter (with ZDR), or local Ollama/LM Studio if blocked.",
+    "Note: browsers may block direct CORS requests to api.openai.com; use local Ungate, OpenRouter (with ZDR), or local Ollama/LM Studio if blocked.",
 ];
 
 const ALL_TRAINING_GUIDES: &[TrainingGuideCard] = &[
@@ -696,7 +696,7 @@ const ALL_TRAINING_GUIDES: &[TrainingGuideCard] = &[
         summary: "Turn OFF Gemini Apps Activity; AI Studio free tier prompts may be used to improve Google products.",
         steps: &[
             "Open Google My Activity for Gemini and turn OFF 'Gemini Apps Activity'.",
-            "Do NOT use Google AI Studio free tier for sensitive health data — enable paid Gemini API billing or Google Cloud Vertex AI for zero-training commitments.",
+            "Do NOT use Google AI Studio free tier for sensitive health data; enable paid Gemini API billing or Google Cloud Vertex AI for zero-training commitments.",
         ],
         settings_url: Some("https://myactivity.google.com/product/gemini"),
         settings_link_label: Some("Open Gemini Apps Activity"),
@@ -721,7 +721,7 @@ const ALL_TRAINING_GUIDES: &[TrainingGuideCard] = &[
         provider_name: "Ollama / LM Studio / Built-in Harness (100% Offline)",
         tier: TrainingPrivacyTier::OfflineZeroCloud,
         badge_label: "100% Offline · Zero Cloud Egress",
-        summary: "Zero data leaves your computer — no cloud servers, no training, no third-party retention.",
+        summary: "Zero data leaves your computer: no cloud servers, no training, no third-party retention.",
         steps: &[
             "Ollama: point OpenAI-compatible Base URL to http://127.0.0.1:11434/v1 (zero data leaves your computer).",
             "LM Studio: point OpenAI-compatible Base URL to http://127.0.0.1:1234/v1, or keep Built-in Offline Harness active.",
@@ -746,7 +746,7 @@ pub fn provider_privacy_guide(config: &LlmProviderConfig) -> ProviderPrivacyGuid
         LlmProviderKind::DeterministicLocal => ProviderPrivacyGuide {
             tier: TrainingPrivacyTier::OfflineZeroCloud,
             badge_label: "100% Offline · Zero Cloud Training",
-            headline: "Built-in pure-Rust clinical harness — zero data leaves your browser.",
+            headline: "Built-in pure-Rust clinical harness: zero data leaves your browser.",
             steps: OFFLINE_BUILT_IN_STEPS,
             settings_url: None,
             settings_link_label: None,
@@ -755,11 +755,11 @@ pub fn provider_privacy_guide(config: &LlmProviderConfig) -> ProviderPrivacyGuid
         LlmProviderKind::UngateLocal => ProviderPrivacyGuide {
             tier: TrainingPrivacyTier::ConsumerSubscriptionOptOutRequired,
             badge_label: "Subscription Opt-Out Required",
-            headline: "Ungate proxies locally to your Claude, ChatGPT/Codex, or Gemini subscription — disable AI training in your provider settings.",
+            headline: "Ungate proxies locally to your Claude, ChatGPT/Codex, or Gemini subscription; disable AI training in your provider settings.",
             steps: UNGATE_SUBSCRIPTION_STEPS,
             settings_url: Some("https://claude.ai/settings/data-privacy-controls"),
             settings_link_label: Some("Open Claude Data Privacy Controls"),
-            hipaa_baa_note: "Consumer Claude, ChatGPT, and Gemini subscriptions via Ungate do NOT include a HIPAA BAA. Use only for synthetic demos or personal non-covered workflows — never real covered-entity PHI.",
+            hipaa_baa_note: "Consumer Claude, ChatGPT, and Gemini subscriptions via Ungate do NOT include a HIPAA BAA. Use only for synthetic demos or personal non-covered workflows, never real covered-entity PHI.",
         },
         LlmProviderKind::AnthropicApi => ProviderPrivacyGuide {
             tier: TrainingPrivacyTier::CommercialApiNoTrainByDefault,
@@ -773,7 +773,7 @@ pub fn provider_privacy_guide(config: &LlmProviderConfig) -> ProviderPrivacyGuid
         LlmProviderKind::GeminiApi => ProviderPrivacyGuide {
             tier: TrainingPrivacyTier::FreeTierMayTrain,
             badge_label: "Free Tier May Train · Check Billing",
-            headline: "Google AI Studio free tier prompts may be used to improve Google products — use paid Gemini API billing or Vertex AI.",
+            headline: "Google AI Studio free tier prompts may be used to improve Google products; use paid Gemini API billing or Vertex AI.",
             steps: GEMINI_API_STEPS,
             settings_url: Some("https://myactivity.google.com/product/gemini"),
             settings_link_label: Some("Open Gemini Apps Activity"),
@@ -785,7 +785,7 @@ pub fn provider_privacy_guide(config: &LlmProviderConfig) -> ProviderPrivacyGuid
                 ProviderPrivacyGuide {
                     tier: TrainingPrivacyTier::OfflineZeroCloud,
                     badge_label: "100% Local Loopback · Zero Cloud",
-                    headline: "Local Ollama / LM Studio endpoint — zero data leaves your computer.",
+                    headline: "Local Ollama / LM Studio endpoint: zero data leaves your computer.",
                     steps: OFFLINE_LOCAL_MODEL_STEPS,
                     settings_url: None,
                     settings_link_label: None,
@@ -809,7 +809,7 @@ pub fn provider_privacy_guide(config: &LlmProviderConfig) -> ProviderPrivacyGuid
                     steps: OPENAI_API_STEPS,
                     settings_url: Some("https://chatgpt.com/#settings/DataControls"),
                     settings_link_label: Some("Open ChatGPT Data Controls"),
-                    hipaa_baa_note: "Real patient PHI requires an executed HIPAA BAA with your API provider (e.g. OpenAI API BAA) — consumer subscriptions do not include a BAA.",
+                    hipaa_baa_note: "Real patient PHI requires an executed HIPAA BAA with your API provider (e.g. OpenAI API BAA); consumer subscriptions do not include a BAA.",
                 }
             }
         }
@@ -973,7 +973,7 @@ fn explain_fetch_failure(url: &str, raw_err: &str) -> String {
         )
     } else if url.contains("api.openai.com") {
         format!(
-            "Browser blocked direct cross-origin request to {url} ({raw_err}). Direct OpenAI browser preflight is commonly restricted by CORS — use local Ungate (http://127.0.0.1:47821), OpenRouter (with ZDR enabled), Anthropic API, Gemini API, or local Ollama/LM Studio."
+            "Browser blocked direct cross-origin request to {url} ({raw_err}). Direct OpenAI browser preflight is commonly restricted by CORS; use local Ungate (http://127.0.0.1:47821), OpenRouter (with ZDR enabled), Anthropic API, Gemini API, or local Ollama/LM Studio."
         )
     } else {
         format!(
@@ -2058,7 +2058,7 @@ pub fn AiProviderConnectBar(
             }>
                 // Zero-server reassurance strip
                 <p class="rounded-lg border border-emerald-400/25 bg-emerald-500/10 px-3 py-2 text-[11px] leading-relaxed text-emerald-100">
-                    "Zero server storage: dabney.moe never receives your health records, prompts, or API keys — calls go straight from your browser to your chosen AI."
+                    "Zero server storage: dabney.moe never receives your health records, prompts, or API keys; calls go straight from your browser to your chosen AI."
                 </p>
 
                 // Provider quick-preset buttons
@@ -2068,13 +2068,13 @@ pub fn AiProviderConnectBar(
                             {if is_physician {
                                 "Choose AI Backend (Client-Side Tool Execution)"
                             } else {
-                                "Optional: Connect Your Own AI (BYOK) — Free Built-In Offline Helper Active by Default"
+                                "Optional: Connect Your Own AI (BYOK) - Free Built-In Offline Helper Active by Default"
                             }}
                         </span>
                         {(!is_physician).then(|| view! {
                             <InfoTip
                                 term="BYOK (Connect Your Own AI)"
-                                text="You don't need an account — Built-in Offline runs right in your browser. Optional: connect a local AI app on your computer (Ollama, LM Studio, or Ungate) or your own Claude/ChatGPT/Gemini API key."
+                                text="You don't need an account: Built-in Offline runs right in your browser. Optional: connect a local AI app on your computer (Ollama, LM Studio, or Ungate) or your own Claude/ChatGPT/Gemini API key."
                             />
                         })}
                     </p>
@@ -2470,7 +2470,7 @@ pub fn AiProviderConnectBar(
                                         class="h-3.5 w-3.5 rounded border-white/25 bg-slate-950 text-cyan-500"
                                     />
                                     <span>
-                                        "Remember key in this browser only (OFF by default — stored in localStorage only if checked)"
+                                        "Remember key in this browser only (OFF by default; stored in localStorage only if checked)"
                                     </span>
                                 </label>
                                 <button
@@ -2556,7 +2556,7 @@ pub fn AiProviderConnectBar(
                             />
                             <span class="space-y-1">
                                 <strong class="block font-semibold text-white">
-                                    "I have an executed HIPAA BAA with the selected cloud AI provider — unlock full panel-wide agentic chat harness"
+                                    "I have an executed HIPAA BAA with the selected cloud AI provider (unlock full panel-wide agentic chat harness)"
                                 </strong>
                                 <span class="block text-[11px] leading-relaxed">
                                     {move || match config.get().baa_eligibility() {
@@ -2564,7 +2564,7 @@ pub fn AiProviderConnectBar(
                                             "Blocked for consumer non-BAA backends (Ungate consumer Claude/ChatGPT/Gemini, Gemini AI Studio, OpenRouter). Select Anthropic Enterprise API, OpenAI API (under BAA), GCP Vertex AI, or 100% local Ollama / LM Studio."
                                         }
                                         ProviderBaaEligibility::LocalOfflineSafe => {
-                                            "Current backend runs 100% locally on your machine — no cloud BAA is required. Check this box when switching to an enterprise BAA cloud endpoint (Anthropic API / OpenAI API / Vertex AI) for full panel-wide cloud tool calling."
+                                            "Current backend runs 100% locally on your machine, so no cloud BAA is required. Check this box when switching to an enterprise BAA cloud endpoint (Anthropic API / OpenAI API / Vertex AI) for full panel-wide cloud tool calling."
                                         }
                                         ProviderBaaEligibility::EnterpriseBaaEligible => {
                                             if config.get().physician_executed_baa {
@@ -2588,7 +2588,7 @@ pub fn AiProviderConnectBar(
                                         if config.get().physician_executed_baa {
                                             "Executed BAA attested via the toggle directly below. Current backend runs 100% locally (zero cloud PHI); switch to Anthropic Enterprise API, OpenAI API (under BAA), or GCP Vertex AI above to run panel-wide cloud tool calls."
                                         } else {
-                                            "Current backend runs 100% locally — no cloud BAA is required. Use the Executed BAA Agreement toggle below when switching to an enterprise BAA cloud endpoint."
+                                            "Current backend runs 100% locally, so no cloud BAA is required. Use the Executed BAA Agreement toggle below when switching to an enterprise BAA cloud endpoint."
                                         }
                                     }
                                     ProviderBaaEligibility::EnterpriseBaaEligible => {
@@ -2612,7 +2612,7 @@ pub fn AiProviderConnectBar(
                                     <input
                                         type="text"
                                         data-physician-baa-label="true"
-                                        placeholder="e.g., Anthropic Enterprise BAA — Clinic Legal 2026"
+                                        placeholder="e.g., Anthropic Enterprise BAA - Clinic Legal 2026"
                                         prop:value=move || config.get().physician_baa_provider_label
                                         on:input=move |ev| {
                                             let val = event_target_value(&ev);
@@ -3729,7 +3729,7 @@ pub fn CareTasksPanel(
                 save_browser_alarm_prefs(prefs);
             });
             alarm_status_note.set(Some(
-                "Care alarms armed — checking scheduled care tasks every 15 seconds.".to_string(),
+                "Care alarms armed; checking scheduled care tasks every 15 seconds.".to_string(),
             ));
             #[cfg(any(feature = "csr", feature = "hydrate"))]
             if native_alert_status
@@ -3741,7 +3741,7 @@ pub fn CareTasksPanel(
                         notif_perm.set(NotificationPermissionState::Granted);
                         probe_app_alerts(move |updated| native_alert_status.set(Some(updated)));
                         alarm_status_note.set(Some(
-                            "Native app notifications allowed — scheduled care reminders will trigger privacy-safe Android notifications and in-page banners.".to_string(),
+                            "Native app notifications allowed; scheduled care reminders will trigger privacy-safe Android notifications and in-page banners.".to_string(),
                         ));
                     }
                     Ok(outcome) => {
@@ -3754,13 +3754,13 @@ pub fn CareTasksPanel(
                         };
                         notif_perm.set(mapped);
                         alarm_status_note.set(Some(format!(
-                            "App notifications not granted ({}) — in-page alarm banners and chime remain armed.",
+                            "App notifications not granted ({}); in-page alarm banners and chime remain armed.",
                             outcome.status
                         )));
                     }
                     Err(err) => {
                         alarm_status_note.set(Some(format!(
-                            "Could not request app notifications ({err}) — in-page banners remain armed."
+                            "Could not request app notifications ({err}); in-page banners remain armed."
                         )));
                     }
                 });
@@ -3770,16 +3770,16 @@ pub fn CareTasksPanel(
                 notif_perm.set(next_perm);
                 let msg = match next_perm {
                     NotificationPermissionState::Granted => {
-                        "Browser notifications allowed — scheduled care tasks will trigger OS notifications and in-page banners."
+                        "Browser notifications allowed; scheduled care tasks will trigger OS notifications and in-page banners."
                     }
                     NotificationPermissionState::Denied => {
-                        "OS notifications are blocked in browser settings — in-page alarm banners and chime remain armed while this tab is open."
+                        "OS notifications are blocked in browser settings; in-page alarm banners and chime remain armed while this tab is open."
                     }
                     NotificationPermissionState::Default => {
                         "Browser alarm monitor armed for in-page alerts while this tab is open."
                     }
                     NotificationPermissionState::Unsupported => {
-                        "Browser OS notifications are unavailable here — in-page alarm banners and chime remain armed."
+                        "Browser OS notifications are unavailable here; in-page alarm banners and chime remain armed."
                     }
                 };
                 alarm_status_note.set(Some(msg.to_string()));
@@ -3801,7 +3801,7 @@ pub fn CareTasksPanel(
         let due_now = format_future_local_due_at(0);
         let alert = DueAlarmAlert {
             task_id: format!("test-alarm-{seq}"),
-            title: "Test Care Reminder — Alarms Active".to_string(),
+            title: "Test Care Reminder: Alarms Active".to_string(),
             patient_name: pname.clone(),
             due_at: due_now.clone(),
             category_label: "Test Reminder".to_string(),
@@ -3822,7 +3822,7 @@ pub fn CareTasksPanel(
         {
             let payload = AppAlertNotificationUi {
                 title: "Curie Care Reminder".to_string(),
-                body: "Test care reminder — your privacy-safe reminders are active.".to_string(),
+                body: "Test care reminder: your privacy-safe reminders are active.".to_string(),
                 severity: "reminder".to_string(),
                 tag: "curie-care-test-alarm".to_string(),
             };
@@ -3978,7 +3978,7 @@ pub fn CareTasksPanel(
                             let perm = notif_perm.get();
                             let (status_label, status_cls) = if perm == NotificationPermissionState::Denied {
                                 (
-                                    "Notifications Blocked — In-Page Alerts Only",
+                                    "Notifications Blocked (In-Page Alerts Only)",
                                     "border-amber-400/45 bg-amber-500/15 text-amber-200",
                                 )
                             } else if prefs.alarms_enabled {

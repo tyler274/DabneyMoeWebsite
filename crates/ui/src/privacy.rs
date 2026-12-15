@@ -20,7 +20,7 @@ pub fn PrivacyPage() -> impl IntoView {
     };
 
     view! {
-        <Title text="Privacy Policy — Dabney.moe & Android Clinical Demo | dabney.moe" />
+        <Title text="Privacy Policy - Dabney.moe & Android Clinical Demo | dabney.moe" />
         <Meta
             name="description"
             content="Privacy policy for dabney.moe and the zero-PHI Dabney.moe Clinical Demo Android app (moe.dabney.demo): zero personal health data collected, stored, or shared."
@@ -120,8 +120,8 @@ pub fn PrivacyPage() -> impl IntoView {
                     <h2 class="text-xl font-semibold text-white">"Your rights"</h2>
                     <p>
                         "Under GDPR and applicable privacy laws you may request access, correction, or deletion of personal data "
-                        "we hold. Because website analytics and error data are pseudonymous—and the Android app collects no user "
-                        "data at all—we may not hold any identifiable records for you. "
+                        "we hold. Because website analytics and error data are pseudonymous (and the Android app collects no user "
+                        "data at all), we may not hold any identifiable records for you. "
                         "Contact us at "
                         <a href=format!("mailto:{EMAIL}") class="text-cyan-400 underline">{EMAIL}</a>"."
                     </p>

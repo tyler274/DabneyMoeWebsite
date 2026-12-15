@@ -318,7 +318,7 @@ pub fn GlucoseRangeAlertsCard(
                         }}
                     </div>
                     <p class="mt-1 text-xs text-slate-400">
-                        "Configurable target-range thresholds, anti-fatigue cooldown & escalation, and privacy-safe lock-screen notifications—evaluated 100% locally on device."
+                        "Configurable target-range thresholds, anti-fatigue cooldown & escalation, and privacy-safe lock-screen notifications, evaluated 100% locally on device."
                     </p>
                 </div>
 
@@ -402,7 +402,7 @@ pub fn GlucoseRangeAlertsCard(
                                 })}
                                 {(!is_personal).then(|| view! {
                                     <p class="text-[11px] text-slate-400">
-                                        "Sample preview mode — automatic OS/browser notifications stay muted until your personal trace is imported or synced (or when you click Send Test Alert)."
+                                        "Sample preview mode: automatic OS/browser notifications stay muted until your personal trace is imported or synced (or when you click Send Test Alert)."
                                     </p>
                                 })}
                             </div>
@@ -1178,7 +1178,7 @@ mod tests {
         assert!(html.contains("Automated Glucose Range Alerts"));
         assert!(html.contains("Urgent High"));
         assert!(html.contains("Target 70–140 · Urgent &lt;55 / &gt;180 mg/dL"));
-        assert!(html.contains("Urgent High Glucose — &gt;200 (sensor ceiling)"));
+        assert!(html.contains("Urgent High Glucose: &gt;200 (sensor ceiling)"));
         assert!(html.contains("Tight / Lingo (70–140)"));
         assert!(html.contains("ADA Standard (70–180)"));
         assert!(html.contains("Reset defaults"));

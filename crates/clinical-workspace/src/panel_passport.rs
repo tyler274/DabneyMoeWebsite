@@ -572,7 +572,7 @@ pub fn render_panel_passport_html(passport: &PanelPassport) -> String {
         let visit_str = pt
             .visit
             .as_ref()
-            .map(|v| format!("{} ({}) — {}", v.starts_at, v.modality, v.reason))
+            .map(|v| format!("{} ({}): {}", v.starts_at, v.modality, v.reason))
             .unwrap_or_else(|| "No scheduled slot".into());
         let meds_str = if pt.medications.is_empty() {
             "None listed".to_string()
@@ -633,7 +633,7 @@ pub fn render_panel_passport_html(passport: &PanelPassport) -> String {
         let mut items = String::from("<ul>");
         for t in open_tasks {
             items.push_str(&format!(
-                "<li><strong>[{}]</strong> {} — <em>{}</em> ({})</li>",
+                "<li><strong>[{}]</strong> {}: <em>{}</em> ({})</li>",
                 html_escape(t.priority.label()),
                 html_escape(&t.title),
                 html_escape(&t.due_at),
@@ -665,7 +665,7 @@ pub fn render_panel_passport_html(passport: &PanelPassport) -> String {
     let short_hash: String = passport.integrity_sha256.chars().take(16).collect();
     format!(
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"/>\
-        <title>Shift Sign-Out — {}</title>\
+        <title>Shift Sign-Out - {}</title>\
         <style>\
             body{{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#0f172a;margin:24px;line-height:1.45;font-size:13px;}}\
             header{{border-bottom:2px solid #0f172a;padding-bottom:10px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:flex-end;gap:12px;}}\
@@ -680,7 +680,7 @@ pub fn render_panel_passport_html(passport: &PanelPassport) -> String {
             @media print{{body{{margin:12px;}}}}\
         </style></head><body>\
         <header>\
-            <div><h1>{} — Shift Sign-Out &amp; Rounding Sheet</h1>\
+            <div><h1>{} - Shift Sign-Out &amp; Rounding Sheet</h1>\
             <div class=\"meta\">Clinician: {} · {} patient(s) · Generated {}</div></div>\
             <div class=\"meta\">Schema: {}<br/>SHA-256: {}…</div>\
         </header>\
@@ -712,7 +712,7 @@ pub fn render_panel_passport_markdown(passport: &PanelPassport) -> String {
 
     let mut md = String::new();
     md.push_str(&format!(
-        "# {} — Shift Sign-Out ({})\n\n",
+        "# {} - Shift Sign-Out ({})\n\n",
         passport.practice_name, passport.generated_at
     ));
     md.push_str(&format!(
@@ -755,7 +755,7 @@ pub fn render_panel_passport_markdown(passport: &PanelPassport) -> String {
                 " "
             };
             md.push_str(&format!(
-                "- [{check}] **{}** ({}) — {} [{}]\n",
+                "- [{check}] **{}** ({}): {} [{}]\n",
                 t.title,
                 t.due_at,
                 t.patient_name,
