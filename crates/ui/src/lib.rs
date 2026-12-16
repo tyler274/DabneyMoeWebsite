@@ -23,6 +23,7 @@ pub mod clinical;
 pub mod commissions;
 pub mod community_policy;
 pub mod diabetes_panel;
+pub mod hunt_os;
 pub mod investor_demo;
 pub mod mental_health;
 pub mod ownership;
@@ -125,6 +126,7 @@ pub fn AppWithMode(mode: AppShellMode) -> impl IntoView {
                     <Route path=StaticSegment("privacy") view=PrivacyPage />
                     <Route path=StaticSegment("demo") view=investor_demo::InvestorDemoPage />
                     <Route path=StaticSegment("investors") view=investor_demo::InvestorDemoPage />
+                    <Route path=StaticSegment("hunt-os") view=hunt_os::HuntOsPage />
                     <Route path=StaticSegment("android") view=android_download::AndroidDownloadPage />
                     <Route path=StaticSegment("clinical") view=clinical::ClinicalOverviewPage />
                     <Route

@@ -841,21 +841,34 @@ pub fn Projects() -> impl IntoView {
                                     </div>
                                     <div class="flex flex-wrap items-baseline gap-4">
                                         {p.demo_href.map(|demo| {
-                                            view! {
-                                                <a
-                                                    href=demo
-                                                    target="_blank"
-                                                    rel="noopener"
-                                                    on:click=move |_ev| {
-                                                        #[cfg(any(feature = "csr", feature = "hydrate"))]
-                                                        if open_site_or_external(demo) {
-                                                            _ev.prevent_default();
+                                            if demo == "/hunt-os" {
+                                                view! {
+                                                    <a
+                                                        href=demo
+                                                        class="text-sm font-semibold text-cyan-300 transition hover:text-cyan-200"
+                                                    >
+                                                        "Showcase →"
+                                                    </a>
+                                                }
+                                                .into_any()
+                                            } else {
+                                                view! {
+                                                    <a
+                                                        href=demo
+                                                        target="_blank"
+                                                        rel="noopener"
+                                                        on:click=move |_ev| {
+                                                            #[cfg(any(feature = "csr", feature = "hydrate"))]
+                                                            if open_site_or_external(demo) {
+                                                                _ev.prevent_default();
+                                                            }
                                                         }
-                                                    }
-                                                    class="text-sm font-semibold text-cyan-300 transition hover:text-cyan-200"
-                                                >
-                                                    "Live Demo →"
-                                                </a>
+                                                        class="text-sm font-semibold text-cyan-300 transition hover:text-cyan-200"
+                                                    >
+                                                        "Live Demo →"
+                                                    </a>
+                                                }
+                                                .into_any()
                                             }
                                         })}
                                         <a
