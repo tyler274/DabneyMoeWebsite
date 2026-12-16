@@ -127,6 +127,15 @@ pub const TOOLS_LINKS: &[NavMenuLink] = &[
         external: true,
     },
     NavMenuLink {
+        href: "/hunt-os",
+        label: "HuntOS (Reignbow Arbiter)",
+        msg: Some(Msg::ToolHuntOs),
+        subtitle: Some("Local-first Rust & Antigravity SDK job-hunt OS"),
+        section: None,
+        column: 1,
+        external: false,
+    },
+    NavMenuLink {
         href: "/tools/investment-account",
         label: "Investment Account Calculator",
         msg: Some(Msg::ToolPortfolio),

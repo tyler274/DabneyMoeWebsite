@@ -1919,4 +1919,59 @@ mod tests {
         assert!(home_html.contains("href=\"/dux/\""));
         assert!(home_html.contains("Dux Ancestry &amp; Genetics Workbench"));
     }
+
+    #[tokio::test]
+    async fn hunt_os_showcase_route_and_homepage_links_render_ok() {
+        use leptos::prelude::LeptosOptions;
+        use leptos_axum::LeptosRoutes;
+
+        let options = LeptosOptions::builder().output_name("dabney").build();
+        let app = Router::new()
+            .leptos_routes(&options, crate::test_route_list(), {
+                let options = options.clone();
+                move || ui::shell(options.clone())
+            })
+            .with_state(options);
+
+        let home_resp = app
+            .clone()
+            .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(home_resp.status(), StatusCode::OK);
+        let home_html = String::from_utf8(
+            to_bytes(home_resp.into_body(), 1024 * 1024)
+                .await
+                .unwrap()
+                .to_vec(),
+        )
+        .unwrap();
+        assert!(home_html.contains("HuntOS (Reignbow Arbiter)"));
+        assert!(home_html.contains("href=\"/hunt-os\""));
+        assert!(home_html.contains("https://github.com/tyler274/hunt-os"));
+
+        let page_resp = app
+            .oneshot(
+                Request::builder()
+                    .uri("/hunt-os")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(page_resp.status(), StatusCode::OK);
+        let page_html = String::from_utf8(
+            to_bytes(page_resp.into_body(), 1024 * 1024)
+                .await
+                .unwrap()
+                .to_vec(),
+        )
+        .unwrap();
+        assert!(page_html.contains(r#"data-hunt-os-page="true""#));
+        assert!(page_html.contains("Lan, the Reignbow Arbiter"));
+        assert!(page_html.contains("crates/hunt-search"));
+        assert!(page_html.contains("hunt-mcp"));
+        assert!(page_html.contains("AES-256-GCM"));
+        assert!(!page_html.contains('\u{2014}'));
+    }
 }

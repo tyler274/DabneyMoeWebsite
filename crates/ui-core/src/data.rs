@@ -46,9 +46,9 @@ pub const SUMMARY: &str = "Caltech-trained software engineer specializing in Rus
 computing, and high-performance systems. Previously Coda Health's Founding Senior \
 Software Engineer (Oct–Nov 2026), where I built their platform to MVP before focusing on \
 my own vision, including my long-running Dabney.moe side project (2016–Present) and its \
-Curie local-first Rust clinical suite, plus Elysian Studio, ElyMalloc, and ElyLD in safe \
-Rust. I take projects from first commit to production deployment and am available for \
-freelance and contract work.";
+Curie local-first Rust clinical suite, HuntOS, plus Elysian Studio, ElyMalloc, and ElyLD \
+in safe Rust. I take projects from first commit to production deployment and am available \
+for freelance and contract work.";
 
 pub const ABOUT: &str = "When I'm not shipping systems code, you'll find me behind a camera \
 or exploring somewhere new. I bring the same curiosity I have for travel and culture to \
@@ -136,6 +136,27 @@ pub const PROJECTS: &[Project] = &[
         href: "https://dabney.moe/dux/",
         demo_href: Some("/dux/"),
         icon: Some("/favicon.png"),
+    },
+    Project {
+        name: "HuntOS (Reignbow Arbiter)",
+        blurb: "Local-first cross-platform Rust and Google Antigravity SDK operating system for \
+                technical job hunts and B2B consulting (W-2 + Dabney.moe SOW CRM): typed \
+                SeaORM 2.0 SQLite persistence, reusable wasm32 hybrid BM25 + dense vector RRF \
+                search (crates/hunt-search), hunt-mcp stdio MCP server with RecruiterLock and \
+                rolling cap safety guardrails, multi-ATS discovery & 1-page resume pipeline, \
+                and a zero-PII client-side WebCrypto AES-256-GCM vault for static publishing.",
+        tags: &[
+            "Rust",
+            "Tauri v2 / WASM",
+            "Antigravity SDK",
+            "MCP",
+            "SeaORM",
+            "Hybrid Search",
+            "WebCrypto",
+        ],
+        href: "https://github.com/tyler274/hunt-os",
+        demo_href: Some("/hunt-os"),
+        icon: Some("/hunt-os-crest.svg"),
     },
     Project {
         name: "Elysian Studio",
