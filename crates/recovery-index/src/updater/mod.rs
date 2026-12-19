@@ -27,7 +27,7 @@ use crate::schema::{
     Accreditation, AdmissionPolicy, Amenity, DataSource, DietaryOption, ElectronicsPolicy,
     Facility, FoodSituation, MatPolicy, NetworkProvider, OffsitePassPolicy, OutsideItemsPolicy,
     PetPolicy, ProviderRole, SmokingPolicy, StaffArrangement, StaffLicense, StateCatalog,
-    StateIndex, StateIndexEntry, VapingPolicy, VisitationPolicy,
+    StateIndex, StateIndexEntry, TherapyModality, VapingPolicy, VisitationPolicy,
 };
 use crate::updater::cache::{sha256_hex, today_utc_iso, CacheMode, DiskCache};
 use crate::updater::overrides::{
@@ -354,6 +354,13 @@ fn merge_preserved_enrichment(target: &mut Facility, prev: &Facility) {
     }
     target.staff_licenses.sort_unstable();
     target.staff_licenses.dedup();
+    for &modality in &prev.modalities {
+        if !target.modalities.contains(&modality) {
+            target.modalities.push(modality);
+        }
+    }
+    target.modalities.sort_unstable();
+    target.modalities.dedup();
     if target.staffing_profile.is_none() {
         target.staffing_profile.clone_from(&prev.staffing_profile);
     }
@@ -765,6 +772,8 @@ pub struct SetOverrideOptions {
     pub remove_accreditations: Vec<Accreditation>,
     pub add_staff: Vec<StaffLicense>,
     pub remove_staff: Vec<StaffLicense>,
+    pub add_modalities: Vec<TherapyModality>,
+    pub remove_modalities: Vec<TherapyModality>,
     pub notes: Option<String>,
     pub evidence_urls: Vec<String>,
     pub verify: bool,
@@ -887,6 +896,18 @@ pub fn run_set_override(opts: SetOverrideOptions) -> Result<(), UpdaterError> {
         }
         entry.staff_licenses.retain(|x| *x != lic);
     }
+    for modality in opts.add_modalities {
+        if !entry.modalities.contains(&modality) {
+            entry.modalities.push(modality);
+        }
+        entry.remove_modalities.retain(|x| *x != modality);
+    }
+    for modality in opts.remove_modalities {
+        if !entry.remove_modalities.contains(&modality) {
+            entry.remove_modalities.push(modality);
+        }
+        entry.modalities.retain(|x| *x != modality);
+    }
     if let Some(notes) = opts.notes {
         entry.notes = Some(notes);
     }
@@ -902,6 +923,7 @@ pub fn run_set_override(opts: SetOverrideOptions) -> Result<(), UpdaterError> {
     entry.amenities.sort_unstable();
     entry.dietary.sort_unstable();
     entry.staff_licenses.sort_unstable();
+    entry.modalities.sort_unstable();
 
     let saved_path = save_state_overrides(&opts.paths.overrides_dir, &state, &overrides)?;
     apply_overrides_to_catalog(&opts.paths.overrides_dir, catalog)?;
@@ -970,6 +992,10 @@ pub fn run_find(
             let codes: Vec<&str> = f.staff_licenses.iter().map(|l| l.short_label()).collect();
             println!("  staff: {}", codes.join(", "));
         }
+        if !f.modalities.is_empty() {
+            let codes: Vec<&str> = f.modalities.iter().map(|m| m.code()).collect();
+            println!("  modalities: {}", codes.join(", "));
+        }
         shown += 1;
         if shown >= limit {
             break;
@@ -991,6 +1017,7 @@ pub fn run_stats(paths: &PathsConfig, state_filter: Option<&str>) -> Result<(), 
     let mut total_state_lic = 0usize;
     let mut total_policies = 0usize;
     let mut total_reviews = 0usize;
+    let mut total_modalities = 0usize;
 
     for (code, catalog) in &shards {
         if let Some(wanted) = state_filter {
@@ -1049,6 +1076,11 @@ pub fn run_stats(paths: &PathsConfig, state_filter: Option<&str>) -> Result<(), 
             .iter()
             .filter(|f| !f.state_licenses.is_empty())
             .count();
+        let modalities = catalog
+            .facilities
+            .iter()
+            .filter(|f| !f.modalities.is_empty())
+            .count();
 
         total_fac += fac;
         total_enriched += enriched;
@@ -1059,17 +1091,18 @@ pub fn run_stats(paths: &PathsConfig, state_filter: Option<&str>) -> Result<(), 
         total_reviews += reviews_cnt;
         total_staff += staff;
         total_state_lic += state_lic;
+        total_modalities += modalities;
 
         if enriched > 0 || state_filter.is_some() {
             println!(
-                "{code}: {fac:4} total | {enriched:4} enriched | amenities:{amenities:3} food:{food:3} devices:{elec:3} policies:{policies:3} reviews:{reviews_cnt:3} staff:{staff:3} state-lic:{state_lic:3} | shared-network:{} providers",
+                "{code}: {fac:4} total | {enriched:4} enriched | amenities:{amenities:3} food:{food:3} devices:{elec:3} policies:{policies:3} reviews:{reviews_cnt:3} staff:{staff:3} modalities:{modalities:3} state-lic:{state_lic:3} | shared-network:{} providers",
                 catalog.staff_network.len()
             );
         }
     }
 
     println!(
-        "TOTAL: {total_fac} facilities | {total_enriched} enriched | amenities:{total_amenities} food:{total_food} devices:{total_elec} policies:{total_policies} reviews:{total_reviews} staff:{total_staff} state-lic:{total_state_lic}"
+        "TOTAL: {total_fac} facilities | {total_enriched} enriched | amenities:{total_amenities} food:{total_food} devices:{total_elec} policies:{total_policies} reviews:{total_reviews} staff:{total_staff} modalities:{total_modalities} state-lic:{total_state_lic}"
     );
     Ok(())
 }

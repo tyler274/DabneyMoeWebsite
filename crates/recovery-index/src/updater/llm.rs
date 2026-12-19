@@ -22,7 +22,7 @@ use crate::schema::{
     Accreditation, AdmissionPolicy, Amenity, DataSource, DietaryOption, ElectronicsPolicy,
     EnrichmentMeta, Facility, FacilityReviews, FoodSituation, MatPolicy, OffsitePassPolicy,
     OutsideItemsPolicy, PetPolicy, ProviderRole, ReviewTheme, SmokingPolicy, StaffArrangement,
-    StaffLicense, VapingPolicy, VisitationPolicy, WellnessRole,
+    StaffLicense, TherapyModality, VapingPolicy, VisitationPolicy, WellnessRole,
 };
 use crate::updater::cache::{sha256_hex, today_utc_iso, CacheMode, DiskCache};
 use crate::updater::network::{provider_slug_id, ProviderObservation};
@@ -149,6 +149,8 @@ pub struct LlmExtraction {
     #[serde(default)]
     pub staff_licenses: Vec<StaffLicense>,
     #[serde(default)]
+    pub modalities: Vec<TherapyModality>,
+    #[serde(default)]
     pub named_staff: Vec<ExtractedStaff>,
     #[serde(default)]
     pub notes: Option<String>,
@@ -174,6 +176,7 @@ impl LlmExtraction {
             && self.accreditations.is_empty()
             && self.review_themes.is_empty()
             && self.staff_licenses.is_empty()
+            && self.modalities.is_empty()
             && self.named_staff.is_empty()
             && self
                 .notes
@@ -243,6 +246,8 @@ struct RawLlmPayload {
     review_themes: Vec<String>,
     #[serde(default, deserialize_with = "deserialize_null_default")]
     staff_licenses: Vec<String>,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    modalities: Vec<String>,
     #[serde(default, deserialize_with = "deserialize_null_default")]
     named_staff: Vec<RawNamedStaff>,
     #[serde(default)]
@@ -435,6 +440,14 @@ pub fn apply_llm_extraction(facility: &mut Facility, ext: &LlmExtraction) -> boo
     facility.staff_licenses.sort_unstable();
     facility.staff_licenses.dedup();
 
+    for &modality in &ext.modalities {
+        if !facility.modalities.contains(&modality) {
+            facility.modalities.push(modality);
+        }
+    }
+    facility.modalities.sort_unstable();
+    facility.modalities.dedup();
+
     let meta = facility
         .enrichment
         .get_or_insert_with(EnrichmentMeta::default);
@@ -561,6 +574,7 @@ pub fn extraction_json_schema() -> serde_json::Value {
     let accreditation_codes: Vec<&str> = Accreditation::ALL.iter().map(|v| v.code()).collect();
     let review_theme_codes: Vec<&str> = ReviewTheme::ALL.iter().map(|v| v.code()).collect();
     let staff_codes: Vec<&str> = StaffLicense::ALL.iter().map(|v| v.code()).collect();
+    let modality_codes: Vec<&str> = TherapyModality::ALL.iter().map(|v| v.code()).collect();
     let wellness_codes: Vec<&str> = WellnessRole::ALL.iter().map(|v| v.code()).collect();
     let staff_codes_nullable: Vec<Option<&str>> = staff_codes
         .iter()
@@ -603,6 +617,7 @@ pub fn extraction_json_schema() -> serde_json::Value {
             "accreditations",
             "review_themes",
             "staff_licenses",
+            "modalities",
             "named_staff",
             "notes"
         ],
@@ -671,6 +686,10 @@ pub fn extraction_json_schema() -> serde_json::Value {
             "staff_licenses": {
                 "type": "array",
                 "items": { "type": "string", "enum": staff_codes }
+            },
+            "modalities": {
+                "type": "array",
+                "items": { "type": "string", "enum": modality_codes }
             },
             "named_staff": {
                 "type": "array",
@@ -763,6 +782,11 @@ pub fn build_extraction_prompt(site_excerpt: &str) -> String {
         .map(|v| format!("`{}` ({})", v.code(), v.label()))
         .collect::<Vec<_>>()
         .join(", ");
+    let modality_list = TherapyModality::ALL
+        .iter()
+        .map(|v| format!("`{}` ({})", v.code(), v.label()))
+        .collect::<Vec<_>>()
+        .join(", ");
     let wellness_list = WellnessRole::ALL
         .iter()
         .map(|v| format!("`{}` ({})", v.code(), v.label()))
@@ -772,8 +796,8 @@ pub fn build_extraction_prompt(site_excerpt: &str) -> String {
     format!(
         "You are extracting factual facility policies, non-care amenities, accreditations, \
          review themes (ONLY from `[PUBLIC REVIEW SNIPPETS]`), exact clinical staff license \
-         types, and named clinicians or visiting/contracted specialists from public text scraped \
-         from a treatment facility's website.\n\n\
+         types, therapy modalities, and named clinicians or visiting/contracted specialists from \
+         public text scraped from a treatment facility's website.\n\n\
          STRICT RULES:\n\
          1. Extract ONLY facts explicitly stated in the provided text. NEVER guess, infer, or assume.\n\
          2. If a field is not explicitly mentioned, return `null` or `[]`.\n\
@@ -803,6 +827,7 @@ pub fn build_extraction_prompt(site_excerpt: &str) -> String {
          - accreditations: {accreditation_list}\n\
          - review_themes: {theme_list}\n\
          - staff_licenses: {staff_list}\n\
+         - modalities: {modality_list}\n\
          - wellness_role (for named_staff): {wellness_list}\n\
          - arrangement (for named_staff): `dedicated`, `shared`, `visiting`\n\
          - notes: 1-2 short factual sentences summarizing explicit policies/amenities/food/device rules (max 240 chars), or null.\n\n\
@@ -864,6 +889,14 @@ pub fn parse_llm_json(raw: &str) -> Result<LlmExtraction, LlmError> {
         .collect();
     staff_licenses.sort_unstable();
     staff_licenses.dedup();
+
+    let mut modalities: Vec<TherapyModality> = raw_payload
+        .modalities
+        .iter()
+        .filter_map(|c| TherapyModality::from_code(c))
+        .collect();
+    modalities.sort_unstable();
+    modalities.dedup();
 
     let notes = raw_payload
         .notes
@@ -975,6 +1008,7 @@ pub fn parse_llm_json(raw: &str) -> Result<LlmExtraction, LlmError> {
         accreditations,
         review_themes,
         staff_licenses,
+        modalities,
         named_staff,
         notes,
         evidence_urls: Vec::new(),

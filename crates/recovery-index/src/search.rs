@@ -5,8 +5,8 @@ use crate::hybrid_search::{SearchMode, StateSearchIndex};
 use crate::schema::{
     Accreditation, AdmissionPolicy, Amenity, CareType, Coordinates, DietaryOption,
     ElectronicsPolicy, Facility, FoodSituation, MatPolicy, OffsitePassPolicy, OutsideItemsPolicy,
-    Payment, PetPolicy, Setting, SmokingPolicy, StaffLicense, StateCatalog, VapingPolicy,
-    VisitationPolicy,
+    Payment, PetPolicy, Setting, SmokingPolicy, StaffLicense, StateCatalog, TherapyModality,
+    VapingPolicy, VisitationPolicy,
 };
 
 /// Number of facility cards shown per page.
@@ -26,6 +26,27 @@ pub enum RecoverySort {
     HighestRated,
 }
 
+impl RecoverySort {
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Name => "name",
+            Self::Relevance => "relevance",
+            Self::Distance => "distance",
+            Self::HighestRated => "rating",
+        }
+    }
+
+    pub fn from_code(code: &str) -> Option<Self> {
+        match code.trim() {
+            "name" => Some(Self::Name),
+            "relevance" => Some(Self::Relevance),
+            "distance" => Some(Self::Distance),
+            "rating" => Some(Self::HighestRated),
+            _ => None,
+        }
+    }
+}
+
 /// How multi-select license filters combine.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum StaffMatchMode {
@@ -34,6 +55,23 @@ pub enum StaffMatchMode {
     Any,
     /// Facility has every chosen license (e.g. MD Psychiatrist AND LCSW).
     All,
+}
+
+impl StaffMatchMode {
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Any => "any",
+            Self::All => "all",
+        }
+    }
+
+    pub fn from_code(code: &str) -> Option<Self> {
+        match code.trim() {
+            "any" => Some(Self::Any),
+            "all" => Some(Self::All),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -71,6 +109,8 @@ pub struct RecoveryQuery {
     pub accreditations: Vec<Accreditation>,
     /// Desired clinical staff license types (strictly distinct: MD != DO, Psychiatrist != NP).
     pub staff_licenses: Vec<StaffLicense>,
+    /// Required therapy modalities (AND semantics: facility must offer all selected).
+    pub modalities: Vec<TherapyModality>,
     /// Whether `staff_licenses` requires any match or all matches.
     pub staff_match_mode: StaffMatchMode,
     /// When true, require at least one dedicated (single-site, non-shared) MD/DO physician.
@@ -126,6 +166,7 @@ pub struct OfferedFacets {
     pub outside_items: Vec<OutsideItemsPolicy>,
     pub accreditations: Vec<Accreditation>,
     pub staff_licenses: Vec<StaffLicense>,
+    pub modalities: Vec<TherapyModality>,
     pub enriched_count: usize,
     pub dedicated_physician_count: usize,
     pub shared_network_facility_count: usize,
@@ -205,6 +246,9 @@ impl OfferedFacets {
             }
             for &lic in &f.staff_licenses {
                 insert_sorted_unique(&mut out.staff_licenses, lic);
+            }
+            for &modality in &f.modalities {
+                insert_sorted_unique(&mut out.modalities, modality);
             }
         }
         out
@@ -570,6 +614,9 @@ fn matches_structured_filters(f: &Facility, query: &RecoveryQuery) -> bool {
         return false;
     }
     if !matches_staff_licenses(f, &query.staff_licenses, query.staff_match_mode) {
+        return false;
+    }
+    if !query.modalities.iter().all(|m| f.modalities.contains(m)) {
         return false;
     }
     if query.only_dedicated_physician
