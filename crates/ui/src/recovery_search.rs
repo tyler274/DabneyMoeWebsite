@@ -72,6 +72,7 @@ pub fn RecoveryToolPage() -> impl IntoView {
 
                 <RecoverySearchSection
                     initial_state=initial_state.unwrap_or_else(|| "CO".to_string())
+                    initial_search=location.search.get_untracked()
                 />
 
                 <div class="rounded-xl border border-white/10 bg-slate-900/50 p-4 text-xs leading-relaxed text-slate-400">

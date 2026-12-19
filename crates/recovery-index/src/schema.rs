@@ -7,6 +7,7 @@
 //! - Smoking & vaping policies and languages
 //! - Exact clinical staff license types (strictly distinguishing MD vs DO,
 //!   Psychiatrist vs PMHNP/NP vs PA, PhD vs PsyD, LCSW vs LPC vs LMFT, etc.)
+//! - Therapy modalities offered (CBT, DBT, EMDR, TMS, ART, 12-Step, and similar)
 //! - Per-facility provenance metadata (`samhsa`, `nppes`, `website`, `verified`).
 
 use serde::{Deserialize, Serialize};
@@ -43,6 +44,11 @@ impl CareType {
             "SA" => Some(Self::SubstanceUse),
             _ => None,
         }
+    }
+
+    pub fn from_code(code: &str) -> Option<Self> {
+        let trimmed = code.trim();
+        Self::ALL.iter().copied().find(|v| v.code() == trimmed)
     }
 }
 
@@ -110,6 +116,25 @@ impl Setting {
         )
     }
 
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Outpatient => "op",
+            Self::RegularOutpatient => "op-regular",
+            Self::IntensiveOutpatient => "op-intensive",
+            Self::OutpatientDayTreatment => "op-day",
+            Self::OutpatientDetox => "op-detox",
+            Self::OutpatientMedication => "op-medication",
+            Self::PartialHospitalization => "partial",
+            Self::Residential => "res",
+            Self::ShortTermResidential => "res-short",
+            Self::LongTermResidential => "res-long",
+            Self::ResidentialDetox => "res-detox",
+            Self::HospitalInpatient => "hosp",
+            Self::HospitalInpatientTreatment => "hosp-treatment",
+            Self::HospitalInpatientDetox => "hosp-detox",
+        }
+    }
+
     pub const fn label(self) -> &'static str {
         match self {
             Self::Outpatient => "Outpatient",
@@ -127,6 +152,11 @@ impl Setting {
             Self::HospitalInpatientTreatment => "Hospital inpatient treatment",
             Self::HospitalInpatientDetox => "Hospital inpatient detox",
         }
+    }
+
+    pub fn from_code(code: &str) -> Option<Self> {
+        let trimmed = code.trim();
+        Self::ALL.iter().copied().find(|v| v.code() == trimmed)
     }
 
     pub fn from_samhsa_label(label: &str) -> Option<Self> {
@@ -247,6 +277,34 @@ impl Payment {
         Self::FoundationFunds,
     ];
 
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Medicaid => "medicaid",
+            Self::Medicare => "medicare",
+            Self::PrivateInsurance => "private",
+            Self::SelfPay => "self",
+            Self::SlidingFee => "sliding",
+            Self::PaymentAssistance => "assistance",
+            Self::NoPayment => "free",
+            Self::MilitaryInsurance => "military",
+            Self::VaFunds => "va",
+            Self::TribalFunds => "itu",
+            Self::StateHealthInsurance => "state-insurance",
+            Self::SamhsaFunding => "samhsa",
+            Self::FederalSubstanceUseFunding => "federal-su",
+            Self::FederalGrants => "federal-grants",
+            Self::MentalHealthBlockGrants => "cmhbg",
+            Self::ServiceBlockGrants => "csbg",
+            Self::StateMentalHealthFunds => "state-mh",
+            Self::StateWelfareFunds => "state-welfare",
+            Self::StateCorrectionsFunds => "state-corrections",
+            Self::StateEducationFunds => "state-education",
+            Self::OtherStateFunds => "state-other",
+            Self::LocalFunds => "local",
+            Self::FoundationFunds => "foundation",
+        }
+    }
+
     pub const fn label(self) -> &'static str {
         match self {
             Self::Medicaid => "Medicaid",
@@ -273,6 +331,11 @@ impl Payment {
             Self::LocalFunds => "County / local funds",
             Self::FoundationFunds => "Community foundation",
         }
+    }
+
+    pub fn from_code(code: &str) -> Option<Self> {
+        let trimmed = code.trim();
+        Self::ALL.iter().copied().find(|v| v.code() == trimmed)
     }
 
     pub fn from_samhsa_label(label: &str) -> Option<Self> {
@@ -1258,6 +1321,178 @@ impl Accreditation {
     pub fn from_code(code: &str) -> Option<Self> {
         let trimmed = code.trim();
         Self::ALL.iter().copied().find(|v| v.code() == trimmed)
+    }
+}
+
+/// Evidence-based or commonly offered therapy modalities at a facility.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum TherapyModality {
+    #[serde(rename = "cbt")]
+    Cbt,
+    #[serde(rename = "dbt")]
+    Dbt,
+    #[serde(rename = "emdr")]
+    Emdr,
+    #[serde(rename = "tms")]
+    Tms,
+    #[serde(rename = "art")]
+    Art,
+    #[serde(rename = "12-step")]
+    TwelveStep,
+    #[serde(rename = "act")]
+    Act,
+    #[serde(rename = "prolonged-exposure")]
+    ProlongedExposure,
+    #[serde(rename = "somatic-experiencing")]
+    SomaticExperiencing,
+    #[serde(rename = "brainspotting")]
+    Brainspotting,
+    #[serde(rename = "neurofeedback")]
+    Neurofeedback,
+    #[serde(rename = "biofeedback")]
+    Biofeedback,
+    #[serde(rename = "psychodynamic")]
+    Psychodynamic,
+    #[serde(rename = "motivational-interviewing")]
+    MotivationalInterviewing,
+    #[serde(rename = "family-therapy")]
+    FamilyTherapy,
+}
+
+impl TherapyModality {
+    pub const ALL: &'static [Self] = &[
+        Self::Cbt,
+        Self::Dbt,
+        Self::Emdr,
+        Self::Tms,
+        Self::Art,
+        Self::TwelveStep,
+        Self::Act,
+        Self::ProlongedExposure,
+        Self::SomaticExperiencing,
+        Self::Brainspotting,
+        Self::Neurofeedback,
+        Self::Biofeedback,
+        Self::Psychodynamic,
+        Self::MotivationalInterviewing,
+        Self::FamilyTherapy,
+    ];
+
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Cbt => "cbt",
+            Self::Dbt => "dbt",
+            Self::Emdr => "emdr",
+            Self::Tms => "tms",
+            Self::Art => "art",
+            Self::TwelveStep => "12-step",
+            Self::Act => "act",
+            Self::ProlongedExposure => "prolonged-exposure",
+            Self::SomaticExperiencing => "somatic-experiencing",
+            Self::Brainspotting => "brainspotting",
+            Self::Neurofeedback => "neurofeedback",
+            Self::Biofeedback => "biofeedback",
+            Self::Psychodynamic => "psychodynamic",
+            Self::MotivationalInterviewing => "motivational-interviewing",
+            Self::FamilyTherapy => "family-therapy",
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Cbt => "Cognitive Behavioral Therapy (CBT)",
+            Self::Dbt => "Dialectical Behavior Therapy (DBT)",
+            Self::Emdr => "EMDR",
+            Self::Tms => "Transcranial Magnetic Stimulation (TMS)",
+            Self::Art => "Accelerated Resolution Therapy (ART)",
+            Self::TwelveStep => "12-Step Facilitation",
+            Self::Act => "Acceptance and Commitment Therapy (ACT)",
+            Self::ProlongedExposure => "Prolonged Exposure",
+            Self::SomaticExperiencing => "Somatic Experiencing",
+            Self::Brainspotting => "Brainspotting",
+            Self::Neurofeedback => "Neurofeedback",
+            Self::Biofeedback => "Biofeedback",
+            Self::Psychodynamic => "Psychodynamic Therapy",
+            Self::MotivationalInterviewing => "Motivational Interviewing",
+            Self::FamilyTherapy => "Family / Couples Therapy",
+        }
+    }
+
+    pub const fn short_label(self) -> &'static str {
+        match self {
+            Self::Cbt => "CBT",
+            Self::Dbt => "DBT",
+            Self::Emdr => "EMDR",
+            Self::Tms => "TMS",
+            Self::Art => "ART",
+            Self::TwelveStep => "12-Step",
+            Self::Act => "ACT",
+            Self::ProlongedExposure => "Prolonged Exposure",
+            Self::SomaticExperiencing => "Somatic",
+            Self::Brainspotting => "Brainspotting",
+            Self::Neurofeedback => "Neurofeedback",
+            Self::Biofeedback => "Biofeedback",
+            Self::Psychodynamic => "Psychodynamic",
+            Self::MotivationalInterviewing => "MI",
+            Self::FamilyTherapy => "Family Therapy",
+        }
+    }
+
+    pub fn from_code(code: &str) -> Option<Self> {
+        let trimmed = code.trim();
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|v| v.code().eq_ignore_ascii_case(trimmed))
+    }
+
+    /// Maps a SAMHSA service label onto a therapy modality when the wording is explicit.
+    pub fn from_samhsa_label(label: &str) -> Option<Self> {
+        let lower = label.to_ascii_lowercase();
+        if lower.contains("cognitive behavioral") || lower.contains("cognitive behavioural") {
+            Some(Self::Cbt)
+        } else if lower.contains("dialectical behavior") || lower.contains("dialectical behaviour")
+        {
+            Some(Self::Dbt)
+        } else if lower.contains("eye movement desensitization") || lower.contains("emdr") {
+            Some(Self::Emdr)
+        } else if lower.contains("transcranial magnetic") {
+            Some(Self::Tms)
+        } else if lower.contains("accelerated resolution") {
+            Some(Self::Art)
+        } else if lower.contains("12-step")
+            || lower.contains("12 step")
+            || lower.contains("twelve-step")
+            || lower.contains("twelve step")
+        {
+            Some(Self::TwelveStep)
+        } else if lower.contains("acceptance and commitment") {
+            Some(Self::Act)
+        } else if lower.contains("prolonged exposure") {
+            Some(Self::ProlongedExposure)
+        } else if lower.contains("somatic experiencing") {
+            Some(Self::SomaticExperiencing)
+        } else if lower.contains("brainspotting") {
+            Some(Self::Brainspotting)
+        } else if lower.contains("neurofeedback") {
+            Some(Self::Neurofeedback)
+        } else if lower.contains("biofeedback") {
+            Some(Self::Biofeedback)
+        } else if lower.contains("psychodynamic") {
+            Some(Self::Psychodynamic)
+        } else if lower.contains("motivational interviewing") {
+            Some(Self::MotivationalInterviewing)
+        } else if lower.contains("family therapy")
+            || lower.contains("couples therapy")
+            || lower.contains("marriage and family")
+            || lower.contains("family counseling")
+            || lower.contains("couples counseling")
+            || lower.contains("marital/couples")
+        {
+            Some(Self::FamilyTherapy)
+        } else {
+            None
+        }
     }
 }
 
@@ -2424,6 +2659,9 @@ pub struct Facility {
     /// Exact clinical staff license types present at this facility.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub staff_licenses: Vec<StaffLicense>,
+    /// Therapy modalities explicitly offered (CBT, DBT, EMDR, TMS, and similar).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub modalities: Vec<TherapyModality>,
     /// Dedicated vs shared/visiting staffing summary and links into `StateCatalog::staff_network`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub staffing_profile: Option<StaffingProfile>,
@@ -2458,6 +2696,7 @@ impl Facility {
     pub fn is_enriched(&self) -> bool {
         !self.lifestyle.is_empty()
             || !self.staff_licenses.is_empty()
+            || !self.modalities.is_empty()
             || !self.state_licenses.is_empty()
             || self.reviews.as_ref().is_some_and(|r| !r.is_empty())
     }
@@ -2557,6 +2796,46 @@ pub fn percent_encode_query(raw: &str) -> String {
         }
     }
     out
+}
+
+/// Decodes a URL query value (`+` as space, `%HH` as bytes). Invalid sequences are kept as-is.
+pub fn percent_decode_query(raw: &str) -> String {
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'+' => {
+                out.push(b' ');
+                i += 1;
+            }
+            b'%' if i + 2 < bytes.len() => {
+                let hi = from_hex(bytes[i + 1]);
+                let lo = from_hex(bytes[i + 2]);
+                if let (Some(h), Some(l)) = (hi, lo) {
+                    out.push((h << 4) | l);
+                    i += 3;
+                } else {
+                    out.push(b'%');
+                    i += 1;
+                }
+            }
+            other => {
+                out.push(other);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn from_hex(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

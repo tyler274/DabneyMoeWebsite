@@ -14,7 +14,8 @@ use url::Url;
 
 use crate::schema::{
     Address, Amenity, CareType, Coordinates, DataSource, EnrichmentMeta, Facility,
-    FacilityLifestyle, Group, Payment, Setting, SmokingPolicy, StateCatalog, VapingPolicy,
+    FacilityLifestyle, Group, Payment, Setting, SmokingPolicy, StateCatalog, TherapyModality,
+    VapingPolicy,
 };
 use crate::updater::cache::{CacheMode, DiskCache};
 
@@ -253,10 +254,16 @@ fn map_row(row: RawRow, state: &str) -> Option<Facility> {
     let mut settings = Vec::new();
     let mut payments = Vec::new();
     let mut groups = Vec::new();
+    let mut modalities = Vec::new();
     let mut lifestyle = FacilityLifestyle::default();
 
     for svc in &row.services {
         let labels = svc.f3.split("; ").map(str::trim).filter(|l| !l.is_empty());
+        for l in labels.clone() {
+            if let Some(v) = TherapyModality::from_samhsa_label(l) {
+                modalities.push(v);
+            }
+        }
         match svc.f2.as_str() {
             "SET" => {
                 for l in labels {
@@ -324,6 +331,8 @@ fn map_row(row: RawRow, state: &str) -> Option<Facility> {
     payments.dedup();
     groups.sort_unstable();
     groups.dedup();
+    modalities.sort_unstable();
+    modalities.dedup();
     lifestyle.normalize();
 
     let location = parse_coords(row.latitude.as_deref(), row.longitude.as_deref());
@@ -353,6 +362,7 @@ fn map_row(row: RawRow, state: &str) -> Option<Facility> {
         groups,
         lifestyle,
         staff_licenses: Vec::new(),
+        modalities,
         staffing_profile: None,
         state_licenses: Vec::new(),
         reviews: None,
@@ -372,6 +382,7 @@ fn merge_facilities(kept: &mut Facility, other: &Facility) {
     union(&mut kept.settings, &other.settings);
     union(&mut kept.payments, &other.payments);
     union(&mut kept.groups, &other.groups);
+    union(&mut kept.modalities, &other.modalities);
     union(&mut kept.lifestyle.amenities, &other.lifestyle.amenities);
     union(&mut kept.lifestyle.dietary, &other.lifestyle.dietary);
     kept.lifestyle

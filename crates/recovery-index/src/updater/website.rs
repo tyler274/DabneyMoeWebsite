@@ -25,7 +25,7 @@ use crate::schema::{
     Accreditation, AdmissionPolicy, Amenity, DataSource, DietaryOption, ElectronicsPolicy,
     EnrichmentMeta, Facility, FacilityReviews, FoodSituation, MatPolicy, OffsitePassPolicy,
     OutsideItemsPolicy, PetPolicy, ReviewSourceKind, ReviewSourceRecord, ReviewTheme,
-    SmokingPolicy, StaffLicense, VapingPolicy, VisitationPolicy,
+    SmokingPolicy, StaffLicense, TherapyModality, VapingPolicy, VisitationPolicy,
 };
 use crate::updater::cache::{today_utc_iso, CacheMode, DiskCache};
 
@@ -66,6 +66,7 @@ pub struct WebsiteSignals {
     pub blackout_days: Option<u8>,
     pub accreditations: Vec<Accreditation>,
     pub staff_licenses: Vec<StaffLicense>,
+    pub modalities: Vec<TherapyModality>,
     pub review_rating: Option<f32>,
     pub review_count: Option<u32>,
     pub review_sources: Vec<ReviewSourceRecord>,
@@ -90,6 +91,7 @@ impl WebsiteSignals {
             && self.blackout_days.is_none()
             && self.accreditations.is_empty()
             && self.staff_licenses.is_empty()
+            && self.modalities.is_empty()
             && self.review_rating.is_none()
             && self.review_sources.is_empty()
             && self.review_themes.is_empty()
@@ -220,6 +222,14 @@ pub fn apply_website_signals(facility: &mut Facility, signals: &WebsiteSignals) 
     }
     facility.staff_licenses.sort_unstable();
     facility.staff_licenses.dedup();
+
+    for &modality in &signals.modalities {
+        if !facility.modalities.contains(&modality) {
+            facility.modalities.push(modality);
+        }
+    }
+    facility.modalities.sort_unstable();
+    facility.modalities.dedup();
 
     let has_review_signal = signals.review_rating.is_some()
         || !signals.review_sources.is_empty()
@@ -403,6 +413,7 @@ pub fn extract_signals_from_pages(pages: &[CachedWebPage]) -> WebsiteSignals {
     let mut dietary = BTreeSet::new();
     let mut accreditations = BTreeSet::new();
     let mut staff = BTreeSet::new();
+    let mut modalities = BTreeSet::new();
     let mut review_themes = BTreeSet::new();
     let mut food: Option<FoodSituation> = None;
     let mut electronics: Option<ElectronicsPolicy> = None;
@@ -484,6 +495,7 @@ pub fn extract_signals_from_pages(pages: &[CachedWebPage]) -> WebsiteSignals {
             dietary.extend(page_sig.dietary);
             accreditations.extend(page_sig.accreditations);
             staff.extend(page_sig.staff_licenses);
+            modalities.extend(page_sig.modalities);
 
             // Prefer more specific food situation (ChefPrepared > DietitianCatered > Cafeteria > SelfCatered).
             if let Some(f) = page_sig.food {
@@ -545,6 +557,7 @@ pub fn extract_signals_from_pages(pages: &[CachedWebPage]) -> WebsiteSignals {
         blackout_days,
         accreditations: accreditations.into_iter().collect(),
         staff_licenses: staff.into_iter().collect(),
+        modalities: modalities.into_iter().collect(),
         review_rating,
         review_count,
         review_sources,
@@ -791,6 +804,53 @@ pub fn extract_signals_from_text(text: &str) -> WebsiteSignals {
     // Staff licenses (case-sensitive suffix matching on original text to prevent "do" / "MD" state false positives!)
     let staff_licenses = extract_staff_credentials_from_text(text);
 
+    let mut modalities = BTreeSet::new();
+    if re_cbt().is_match(&lower) {
+        modalities.insert(TherapyModality::Cbt);
+    }
+    if re_dbt().is_match(&lower) {
+        modalities.insert(TherapyModality::Dbt);
+    }
+    if re_emdr().is_match(&lower) {
+        modalities.insert(TherapyModality::Emdr);
+    }
+    if re_tms().is_match(&lower) {
+        modalities.insert(TherapyModality::Tms);
+    }
+    if re_art().is_match(&lower) {
+        modalities.insert(TherapyModality::Art);
+    }
+    if re_12step().is_match(&lower) {
+        modalities.insert(TherapyModality::TwelveStep);
+    }
+    if re_act().is_match(&lower) {
+        modalities.insert(TherapyModality::Act);
+    }
+    if re_prolonged_exposure().is_match(&lower) {
+        modalities.insert(TherapyModality::ProlongedExposure);
+    }
+    if re_somatic().is_match(&lower) {
+        modalities.insert(TherapyModality::SomaticExperiencing);
+    }
+    if re_brainspotting().is_match(&lower) {
+        modalities.insert(TherapyModality::Brainspotting);
+    }
+    if re_neurofeedback().is_match(&lower) {
+        modalities.insert(TherapyModality::Neurofeedback);
+    }
+    if re_biofeedback().is_match(&lower) {
+        modalities.insert(TherapyModality::Biofeedback);
+    }
+    if re_psychodynamic().is_match(&lower) {
+        modalities.insert(TherapyModality::Psychodynamic);
+    }
+    if re_motivational_interviewing().is_match(&lower) {
+        modalities.insert(TherapyModality::MotivationalInterviewing);
+    }
+    if re_family_therapy().is_match(&lower) {
+        modalities.insert(TherapyModality::FamilyTherapy);
+    }
+
     WebsiteSignals {
         amenities: amenities.into_iter().collect(),
         food,
@@ -807,6 +867,7 @@ pub fn extract_signals_from_text(text: &str) -> WebsiteSignals {
         blackout_days,
         accreditations: accreditations.into_iter().collect(),
         staff_licenses,
+        modalities: modalities.into_iter().collect(),
         review_rating: None,
         review_count: None,
         review_sources: Vec::new(),
@@ -1480,6 +1541,47 @@ cached_regex!(
     r"\b(achc accredited|accreditation commission for health care)\b"
 );
 
+// Therapy modalities (explicit wording only; never infer from generic "therapy")
+cached_regex!(
+    re_cbt,
+    r"\b(cbt|cognitive[ -]behaviou?ral therapy|cognitive[ -]behaviou?ral treatment)\b"
+);
+cached_regex!(
+    re_dbt,
+    r"\b(dbt|dialectical[ -]behaviou?r(?:al)? therapy)\b"
+);
+cached_regex!(
+    re_emdr,
+    r"\b(emdr|eye movement desensitization(?: and reprocessing)?)\b"
+);
+cached_regex!(re_tms, r"\b(tms|transcranial magnetic stimulation)\b");
+cached_regex!(re_art, r"\b(accelerated resolution therapy)\b");
+cached_regex!(
+    re_12step,
+    r"\b(12[ -]step|twelve[ -]step|12[ -]step facilitation)\b"
+);
+cached_regex!(re_act, r"\b(acceptance and commitment therapy)\b");
+cached_regex!(
+    re_prolonged_exposure,
+    r"\b(prolonged exposure(?: therapy)?)\b"
+);
+cached_regex!(re_somatic, r"\b(somatic experiencing)\b");
+cached_regex!(re_brainspotting, r"\bbrainspotting\b");
+cached_regex!(re_neurofeedback, r"\bneurofeedback\b");
+cached_regex!(re_biofeedback, r"\bbiofeedback\b");
+cached_regex!(
+    re_psychodynamic,
+    r"\b(psychodynamic(?: therapy| psychotherapy)?)\b"
+);
+cached_regex!(
+    re_motivational_interviewing,
+    r"\bmotivational interviewing\b"
+);
+cached_regex!(
+    re_family_therapy,
+    r"\b(family therapy|couples therapy|marriage and family therapy|family counseling|couples counseling)\b"
+);
+
 // JSON-LD script blocks
 cached_regex!(
     re_json_ld,
@@ -1845,5 +1947,22 @@ mod tests {
         assert_eq!(links.len(), 2);
         assert!(links.iter().any(|u| u.contains("/what-to-bring")));
         assert!(links.iter().any(|u| u.contains("/visiting-hours")));
+    }
+
+    #[test]
+    fn website_text_extracts_explicit_therapy_modalities() {
+        let signals = extract_signals_from_text(
+            "We offer CBT, dialectical behavior therapy, EMDR, TMS, and 12-step facilitation. \
+             Family therapy is available on request. Accelerated resolution therapy is offered \
+             for trauma. Generic talk therapy is also available.",
+        );
+        assert!(signals.modalities.contains(&TherapyModality::Cbt));
+        assert!(signals.modalities.contains(&TherapyModality::Dbt));
+        assert!(signals.modalities.contains(&TherapyModality::Emdr));
+        assert!(signals.modalities.contains(&TherapyModality::Tms));
+        assert!(signals.modalities.contains(&TherapyModality::TwelveStep));
+        assert!(signals.modalities.contains(&TherapyModality::FamilyTherapy));
+        assert!(signals.modalities.contains(&TherapyModality::Art));
+        assert!(!signals.modalities.contains(&TherapyModality::Act));
     }
 }

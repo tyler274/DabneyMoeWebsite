@@ -13,7 +13,7 @@ use crate::schema::{
     Accreditation, AdmissionPolicy, Amenity, DataSource, DietaryOption, ElectronicsPolicy,
     EnrichmentMeta, Facility, FacilityReviews, FoodSituation, MatPolicy, NetworkProvider,
     OffsitePassPolicy, OutsideItemsPolicy, PetPolicy, ReviewSourceKind, ReviewSourceRecord,
-    ReviewTheme, SmokingPolicy, StaffLicense, VapingPolicy, VisitationPolicy,
+    ReviewTheme, SmokingPolicy, StaffLicense, TherapyModality, VapingPolicy, VisitationPolicy,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -108,6 +108,10 @@ pub struct FacilityOverride {
     pub staff_licenses: Vec<StaffLicense>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub remove_staff_licenses: Vec<StaffLicense>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub modalities: Vec<TherapyModality>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub remove_modalities: Vec<TherapyModality>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -240,6 +244,17 @@ impl FacilityOverride {
             .retain(|lic| !self.remove_staff_licenses.contains(lic));
         facility.staff_licenses.sort_unstable();
         facility.staff_licenses.dedup();
+
+        for &modality in &self.modalities {
+            if !facility.modalities.contains(&modality) {
+                facility.modalities.push(modality);
+            }
+        }
+        facility
+            .modalities
+            .retain(|modality| !self.remove_modalities.contains(modality));
+        facility.modalities.sort_unstable();
+        facility.modalities.dedup();
 
         let meta = facility
             .enrichment

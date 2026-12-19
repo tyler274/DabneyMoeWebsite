@@ -10,7 +10,7 @@ use std::sync::Arc;
 use crate::schema::{
     AdmissionPolicy, Amenity, CareType, DietaryOption, ElectronicsPolicy, Facility, FoodSituation,
     Group, MatPolicy, NetworkProvider, OffsitePassPolicy, OutsideItemsPolicy, Payment, PetPolicy,
-    ReviewTheme, Setting, SmokingPolicy, StaffLicense, StateCatalog, VapingPolicy,
+    ReviewTheme, Setting, SmokingPolicy, StaffLicense, StateCatalog, TherapyModality, VapingPolicy,
     VisitationPolicy,
 };
 
@@ -85,6 +85,15 @@ impl SearchMode {
             Self::Hybrid => "Hybrid",
             Self::FullText => "Full-Text",
             Self::Semantic => "Vector",
+        }
+    }
+
+    pub fn from_code(code: &str) -> Option<Self> {
+        match code.trim() {
+            "hybrid" => Some(Self::Hybrid),
+            "full-text" => Some(Self::FullText),
+            "semantic" => Some(Self::Semantic),
+            _ => None,
         }
     }
 }
@@ -432,6 +441,22 @@ impl StateSearchIndex {
             for lic in &facility.staff_licenses {
                 index_field(
                     lic.label(),
+                    WEIGHT_POLICY_AMENITY_STAFF,
+                    &mut doc_tf,
+                    &mut hash_tokens,
+                    &mut weighted_len,
+                );
+            }
+            for modality in &facility.modalities {
+                index_field(
+                    modality.label(),
+                    WEIGHT_POLICY_AMENITY_STAFF,
+                    &mut doc_tf,
+                    &mut hash_tokens,
+                    &mut weighted_len,
+                );
+                index_field(
+                    modality.short_label(),
                     WEIGHT_POLICY_AMENITY_STAFF,
                     &mut doc_tf,
                     &mut hash_tokens,
@@ -1612,6 +1637,35 @@ fn embed_facility(
         }
     }
 
+    for modality in &facility.modalities {
+        match modality {
+            TherapyModality::TwelveStep => vec[26] += 2.4,
+            TherapyModality::Tms
+            | TherapyModality::Neurofeedback
+            | TherapyModality::Biofeedback => {
+                vec[28] += 2.2;
+            }
+            TherapyModality::Cbt
+            | TherapyModality::Dbt
+            | TherapyModality::Act
+            | TherapyModality::Psychodynamic
+            | TherapyModality::MotivationalInterviewing
+            | TherapyModality::FamilyTherapy => {
+                vec[32] += 2.2;
+            }
+            TherapyModality::Emdr
+            | TherapyModality::SomaticExperiencing
+            | TherapyModality::Art
+            | TherapyModality::ProlongedExposure
+            | TherapyModality::Brainspotting => {
+                vec[34] += 2.4;
+            }
+        }
+        if matches!(modality, TherapyModality::Dbt) {
+            vec[34] += 1.2;
+        }
+    }
+
     if let Some(prof) = &facility.staffing_profile {
         if prof.dedicated_physicians > 0 {
             vec[58] += 2.4;
@@ -2480,6 +2534,7 @@ mod tests {
             groups: Vec::new(),
             lifestyle: FacilityLifestyle::default(),
             staff_licenses: Vec::new(),
+            modalities: Vec::new(),
             staffing_profile: None,
             state_licenses: Vec::new(),
             reviews: None,

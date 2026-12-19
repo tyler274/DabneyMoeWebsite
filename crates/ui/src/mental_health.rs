@@ -1146,6 +1146,7 @@ pub fn MentalHealthPage() -> impl IntoView {
                 <RecoverySearchSection
                     on_save_care_team=on_save_care_team
                     active=recovery_search_active
+                    initial_search=location.search.get_untracked()
                 />
             </div>
 

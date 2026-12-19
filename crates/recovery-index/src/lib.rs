@@ -56,6 +56,7 @@ mod tests {
                 ..FacilityLifestyle::default()
             },
             staff_licenses,
+            modalities: Vec::new(),
             staffing_profile: None,
             state_licenses: Vec::new(),
             reviews: None,
@@ -665,5 +666,78 @@ mod tests {
         );
         assert_eq!(mat_and_jc.total, 1);
         assert_eq!(mat_and_jc.hits[0].facility.name, "Alpha");
+    }
+
+    #[test]
+    fn samhsa_labels_map_explicit_therapy_modalities_only() {
+        assert_eq!(
+            TherapyModality::from_samhsa_label("Cognitive behavioral therapy"),
+            Some(TherapyModality::Cbt)
+        );
+        assert_eq!(
+            TherapyModality::from_samhsa_label("Dialectical behavior therapy"),
+            Some(TherapyModality::Dbt)
+        );
+        assert_eq!(
+            TherapyModality::from_samhsa_label(
+                "Eye Movement Desensitization and Reprocessing therapy"
+            ),
+            Some(TherapyModality::Emdr)
+        );
+        assert_eq!(
+            TherapyModality::from_samhsa_label("Transcranial Magnetic Stimulation"),
+            Some(TherapyModality::Tms)
+        );
+        assert_eq!(
+            TherapyModality::from_samhsa_label("12-step facilitation"),
+            Some(TherapyModality::TwelveStep)
+        );
+        assert_eq!(
+            TherapyModality::from_samhsa_label("Motivational interviewing"),
+            Some(TherapyModality::MotivationalInterviewing)
+        );
+        assert_eq!(
+            TherapyModality::from_samhsa_label("Couples/family therapy"),
+            Some(TherapyModality::FamilyTherapy)
+        );
+        assert_eq!(
+            TherapyModality::from_samhsa_label("Family counseling"),
+            Some(TherapyModality::FamilyTherapy)
+        );
+        assert_eq!(
+            TherapyModality::from_samhsa_label("Marital/couples counseling"),
+            Some(TherapyModality::FamilyTherapy)
+        );
+        assert_eq!(
+            TherapyModality::from_samhsa_label("Couples counseling"),
+            Some(TherapyModality::FamilyTherapy)
+        );
+        assert_eq!(
+            TherapyModality::from_samhsa_label("Cognitive remediation therapy"),
+            None
+        );
+        assert_eq!(
+            TherapyModality::from_samhsa_label("Family psychoeducation"),
+            None
+        );
+        assert_eq!(
+            TherapyModality::from_samhsa_label(
+                "Domestic violence services, including family or partner"
+            ),
+            None
+        );
+        assert_eq!(
+            TherapyModality::from_samhsa_label("State welfare or child and family services funds"),
+            None
+        );
+        assert_eq!(
+            TherapyModality::from_samhsa_label("Contingency management/motivational incentives"),
+            None
+        );
+        assert_eq!(
+            TherapyModality::from_samhsa_label("Individual psychotherapy"),
+            None
+        );
+        assert_eq!(TherapyModality::from_samhsa_label("Group therapy"), None);
     }
 }

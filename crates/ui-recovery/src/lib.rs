@@ -387,18 +387,560 @@ fn request_browser_location(
 
 /// Parses `?state=CO` from a URL query string if valid.
 pub fn state_from_query(search: &str) -> Option<String> {
+    parse_recovery_query_params(search).state
+}
+
+/// Query keys owned by the recovery finder. Foreign keys such as `tab` and `lang` are preserved.
+const RECOVERY_QUERY_KEYS: &[&str] = &[
+    "state",
+    "q",
+    "mode",
+    "care",
+    "setting",
+    "pay",
+    "modality",
+    "amenity",
+    "food",
+    "dietary",
+    "elec",
+    "smoking",
+    "vaping",
+    "visitation",
+    "passes",
+    "mat",
+    "pets",
+    "admission",
+    "outside",
+    "acc",
+    "staff",
+    "staff_mode",
+    "ded_doc",
+    "network",
+    "state_lic",
+    "provider",
+    "reviews",
+    "enriched",
+    "lat",
+    "lng",
+    "radius",
+    "sort",
+    "page",
+];
+
+/// Shareable recovery-finder filter state, serialized as URL query parameters.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RecoveryUrlParams {
+    pub state: Option<String>,
+    pub q: String,
+    pub mode: SearchMode,
+    pub care: Vec<CareType>,
+    pub settings: Vec<Setting>,
+    pub payments: Vec<Payment>,
+    pub modalities: Vec<TherapyModality>,
+    pub amenities: Vec<Amenity>,
+    pub food: Vec<FoodSituation>,
+    pub dietary: Vec<DietaryOption>,
+    pub electronics: Vec<ElectronicsPolicy>,
+    pub smoking: Vec<SmokingPolicy>,
+    pub vaping: Vec<VapingPolicy>,
+    pub visitation: Vec<VisitationPolicy>,
+    pub offsite_passes: Vec<OffsitePassPolicy>,
+    pub mat: Vec<MatPolicy>,
+    pub pets: Vec<PetPolicy>,
+    pub admission: Vec<AdmissionPolicy>,
+    pub outside_items: Vec<OutsideItemsPolicy>,
+    pub accreditations: Vec<Accreditation>,
+    pub staff: Vec<StaffLicense>,
+    pub staff_mode: StaffMatchMode,
+    pub dedicated_physician: bool,
+    pub shared_network: bool,
+    pub state_licensed: bool,
+    pub provider: Option<String>,
+    pub reviews: bool,
+    pub enriched: bool,
+    pub lat: Option<f64>,
+    pub lng: Option<f64>,
+    pub radius_km: Option<u16>,
+    pub sort: Option<RecoverySort>,
+    pub page: usize,
+}
+
+impl Default for RecoveryUrlParams {
+    fn default() -> Self {
+        Self {
+            state: None,
+            q: String::new(),
+            mode: SearchMode::Hybrid,
+            care: Vec::new(),
+            settings: Vec::new(),
+            payments: Vec::new(),
+            modalities: Vec::new(),
+            amenities: Vec::new(),
+            food: Vec::new(),
+            dietary: Vec::new(),
+            electronics: Vec::new(),
+            smoking: Vec::new(),
+            vaping: Vec::new(),
+            visitation: Vec::new(),
+            offsite_passes: Vec::new(),
+            mat: Vec::new(),
+            pets: Vec::new(),
+            admission: Vec::new(),
+            outside_items: Vec::new(),
+            accreditations: Vec::new(),
+            staff: Vec::new(),
+            staff_mode: StaffMatchMode::Any,
+            dedicated_physician: false,
+            shared_network: false,
+            state_licensed: false,
+            provider: None,
+            reviews: false,
+            enriched: false,
+            lat: None,
+            lng: None,
+            radius_km: None,
+            sort: None,
+            page: 0,
+        }
+    }
+}
+
+fn query_pairs(search: &str) -> Vec<(String, String)> {
     let trimmed = search.trim_start_matches('?');
+    if trimmed.is_empty() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
     for pair in trimmed.split('&') {
-        if let Some((k, v)) = pair.split_once('=') {
-            if k == "state" {
-                let code = v.trim().to_ascii_uppercase();
-                if code.len() == 2 && code.bytes().all(|b| b.is_ascii_uppercase()) {
-                    return Some(code);
-                }
+        if pair.is_empty() {
+            continue;
+        }
+        let (raw_key, raw_val) = pair.split_once('=').unwrap_or((pair, ""));
+        let key = percent_decode_query(raw_key);
+        if key.is_empty() {
+            continue;
+        }
+        out.push((key, percent_decode_query(raw_val)));
+    }
+    out
+}
+
+fn push_codes<T: Copy + PartialEq>(out: &mut Vec<T>, raw: &str, parse: impl Fn(&str) -> Option<T>) {
+    for part in raw.split(',') {
+        let code = part.trim();
+        if code.is_empty() {
+            continue;
+        }
+        if let Some(value) = parse(code) {
+            if !out.contains(&value) {
+                out.push(value);
             }
         }
     }
-    None
+}
+
+fn truthy_flag(raw: &str) -> bool {
+    matches!(
+        raw.trim().to_ascii_lowercase().as_str(),
+        "1" | "true" | "yes" | "on"
+    )
+}
+
+fn join_codes<T: Copy>(values: &[T], code: impl Fn(T) -> &'static str) -> String {
+    values
+        .iter()
+        .copied()
+        .map(code)
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+fn append_param(out: &mut String, key: &str, value: &str) {
+    if !out.is_empty() {
+        out.push('&');
+    }
+    out.push_str(key);
+    out.push('=');
+    out.push_str(&percent_encode_query(value));
+}
+
+/// Parses recovery finder filters from a URL query string.
+///
+/// Multi-value filters accept comma-separated codes or repeated keys. Unknown codes are ignored.
+/// `lat` and `lng` are kept only when both parse and fall inside valid coordinate bounds.
+pub fn parse_recovery_query_params(search: &str) -> RecoveryUrlParams {
+    let mut params = RecoveryUrlParams::default();
+    let mut lat_raw = None;
+    let mut lng_raw = None;
+    for (key, value) in query_pairs(search) {
+        match key.as_str() {
+            "state" => {
+                let code = value.trim().to_ascii_uppercase();
+                if code.len() == 2 && code.bytes().all(|b| b.is_ascii_uppercase()) {
+                    params.state = Some(code);
+                }
+            }
+            "q" => params.q = value,
+            "mode" => {
+                if let Some(mode) = SearchMode::from_code(&value) {
+                    params.mode = mode;
+                }
+            }
+            "care" => push_codes(&mut params.care, &value, CareType::from_code),
+            "setting" => push_codes(&mut params.settings, &value, Setting::from_code),
+            "pay" => push_codes(&mut params.payments, &value, Payment::from_code),
+            "modality" => push_codes(&mut params.modalities, &value, TherapyModality::from_code),
+            "amenity" => push_codes(&mut params.amenities, &value, Amenity::from_code),
+            "food" => push_codes(&mut params.food, &value, FoodSituation::from_code),
+            "dietary" => push_codes(&mut params.dietary, &value, DietaryOption::from_code),
+            "elec" => push_codes(
+                &mut params.electronics,
+                &value,
+                ElectronicsPolicy::from_code,
+            ),
+            "smoking" => push_codes(&mut params.smoking, &value, SmokingPolicy::from_code),
+            "vaping" => push_codes(&mut params.vaping, &value, VapingPolicy::from_code),
+            "visitation" => push_codes(&mut params.visitation, &value, VisitationPolicy::from_code),
+            "passes" => push_codes(
+                &mut params.offsite_passes,
+                &value,
+                OffsitePassPolicy::from_code,
+            ),
+            "mat" => push_codes(&mut params.mat, &value, MatPolicy::from_code),
+            "pets" => push_codes(&mut params.pets, &value, PetPolicy::from_code),
+            "admission" => push_codes(&mut params.admission, &value, AdmissionPolicy::from_code),
+            "outside" => push_codes(
+                &mut params.outside_items,
+                &value,
+                OutsideItemsPolicy::from_code,
+            ),
+            "acc" => push_codes(&mut params.accreditations, &value, Accreditation::from_code),
+            "staff" => push_codes(&mut params.staff, &value, StaffLicense::from_code),
+            "staff_mode" => {
+                if let Some(mode) = StaffMatchMode::from_code(&value) {
+                    params.staff_mode = mode;
+                }
+            }
+            "ded_doc" => params.dedicated_physician = truthy_flag(&value),
+            "network" => params.shared_network = truthy_flag(&value),
+            "state_lic" => params.state_licensed = truthy_flag(&value),
+            "provider" => {
+                let id = value.trim();
+                if !id.is_empty() {
+                    params.provider = Some(id.to_string());
+                }
+            }
+            "reviews" => params.reviews = truthy_flag(&value),
+            "enriched" => params.enriched = truthy_flag(&value),
+            "lat" => lat_raw = Some(value),
+            "lng" => lng_raw = Some(value),
+            "radius" => {
+                if let Ok(radius) = value.trim().parse::<u16>() {
+                    params.radius_km = Some(radius.clamp(MIN_RADIUS_KM, MAX_RADIUS_KM));
+                }
+            }
+            "sort" => params.sort = RecoverySort::from_code(&value),
+            "page" => {
+                if let Ok(page) = value.trim().parse::<usize>() {
+                    params.page = page;
+                }
+            }
+            _ => {}
+        }
+    }
+    if let (Some(lat), Some(lng)) = (lat_raw, lng_raw) {
+        if let Ok(point) = parse_coordinates(&format!("{lat}, {lng}")) {
+            params.lat = Some(point.lat);
+            params.lng = Some(point.lng);
+        }
+    }
+    params
+}
+
+/// Builds a query string from recovery filters, keeping non-recovery parameters from `current_search`.
+///
+/// Default values are omitted. The returned string has no leading `?`.
+pub fn build_recovery_query_string(current_search: &str, params: &RecoveryUrlParams) -> String {
+    let mut out = String::new();
+    for (key, value) in query_pairs(current_search) {
+        if RECOVERY_QUERY_KEYS.iter().any(|owned| *owned == key) {
+            continue;
+        }
+        append_param(&mut out, &key, &value);
+    }
+    if let Some(state) = params.state.as_deref().filter(|code| !code.is_empty()) {
+        append_param(&mut out, "state", state);
+    }
+    if !params.q.trim().is_empty() {
+        append_param(&mut out, "q", params.q.trim());
+    }
+    if params.mode != SearchMode::Hybrid {
+        append_param(&mut out, "mode", params.mode.code());
+    }
+    if !params.care.is_empty() {
+        append_param(&mut out, "care", &join_codes(&params.care, CareType::code));
+    }
+    if !params.settings.is_empty() {
+        append_param(
+            &mut out,
+            "setting",
+            &join_codes(&params.settings, Setting::code),
+        );
+    }
+    if !params.payments.is_empty() {
+        append_param(
+            &mut out,
+            "pay",
+            &join_codes(&params.payments, Payment::code),
+        );
+    }
+    if !params.modalities.is_empty() {
+        append_param(
+            &mut out,
+            "modality",
+            &join_codes(&params.modalities, TherapyModality::code),
+        );
+    }
+    if !params.amenities.is_empty() {
+        append_param(
+            &mut out,
+            "amenity",
+            &join_codes(&params.amenities, Amenity::code),
+        );
+    }
+    if !params.food.is_empty() {
+        append_param(
+            &mut out,
+            "food",
+            &join_codes(&params.food, FoodSituation::code),
+        );
+    }
+    if !params.dietary.is_empty() {
+        append_param(
+            &mut out,
+            "dietary",
+            &join_codes(&params.dietary, DietaryOption::code),
+        );
+    }
+    if !params.electronics.is_empty() {
+        append_param(
+            &mut out,
+            "elec",
+            &join_codes(&params.electronics, ElectronicsPolicy::code),
+        );
+    }
+    if !params.smoking.is_empty() {
+        append_param(
+            &mut out,
+            "smoking",
+            &join_codes(&params.smoking, SmokingPolicy::code),
+        );
+    }
+    if !params.vaping.is_empty() {
+        append_param(
+            &mut out,
+            "vaping",
+            &join_codes(&params.vaping, VapingPolicy::code),
+        );
+    }
+    if !params.visitation.is_empty() {
+        append_param(
+            &mut out,
+            "visitation",
+            &join_codes(&params.visitation, VisitationPolicy::code),
+        );
+    }
+    if !params.offsite_passes.is_empty() {
+        append_param(
+            &mut out,
+            "passes",
+            &join_codes(&params.offsite_passes, OffsitePassPolicy::code),
+        );
+    }
+    if !params.mat.is_empty() {
+        append_param(&mut out, "mat", &join_codes(&params.mat, MatPolicy::code));
+    }
+    if !params.pets.is_empty() {
+        append_param(&mut out, "pets", &join_codes(&params.pets, PetPolicy::code));
+    }
+    if !params.admission.is_empty() {
+        append_param(
+            &mut out,
+            "admission",
+            &join_codes(&params.admission, AdmissionPolicy::code),
+        );
+    }
+    if !params.outside_items.is_empty() {
+        append_param(
+            &mut out,
+            "outside",
+            &join_codes(&params.outside_items, OutsideItemsPolicy::code),
+        );
+    }
+    if !params.accreditations.is_empty() {
+        append_param(
+            &mut out,
+            "acc",
+            &join_codes(&params.accreditations, Accreditation::code),
+        );
+    }
+    if !params.staff.is_empty() {
+        append_param(
+            &mut out,
+            "staff",
+            &join_codes(&params.staff, StaffLicense::code),
+        );
+    }
+    if params.staff_mode != StaffMatchMode::Any {
+        append_param(&mut out, "staff_mode", params.staff_mode.code());
+    }
+    if params.dedicated_physician {
+        append_param(&mut out, "ded_doc", "1");
+    }
+    if params.shared_network {
+        append_param(&mut out, "network", "1");
+    }
+    if params.state_licensed {
+        append_param(&mut out, "state_lic", "1");
+    }
+    if let Some(provider) = params.provider.as_deref().filter(|id| !id.is_empty()) {
+        append_param(&mut out, "provider", provider);
+    }
+    if params.reviews {
+        append_param(&mut out, "reviews", "1");
+    }
+    if params.enriched {
+        append_param(&mut out, "enriched", "1");
+    }
+    if let (Some(lat), Some(lng)) = (params.lat, params.lng) {
+        append_param(&mut out, "lat", &format!("{lat}"));
+        append_param(&mut out, "lng", &format!("{lng}"));
+    }
+    if let Some(radius) = params
+        .radius_km
+        .filter(|radius| *radius != DEFAULT_RADIUS_KM)
+    {
+        append_param(&mut out, "radius", &radius.to_string());
+    }
+    if let Some(sort) = params.sort.filter(|sort| *sort != RecoverySort::Name) {
+        append_param(&mut out, "sort", sort.code());
+    }
+    if params.page > 0 {
+        append_param(&mut out, "page", &params.page.to_string());
+    }
+    out
+}
+
+fn recovery_search_from_location() -> String {
+    #[cfg(any(feature = "hydrate", feature = "csr"))]
+    {
+        if let Some(win) = web_sys::window() {
+            if let Ok(search) = win.location().search() {
+                return search;
+            }
+        }
+    }
+    String::new()
+}
+
+/// Prefer the router-provided query string so SSR and hydration start from the same filters.
+/// Fall back to the live browser URL only when the caller did not pass one (CSR or tests).
+fn recovery_seed_search(initial_search: Option<String>) -> String {
+    initial_search.unwrap_or_else(recovery_search_from_location)
+}
+
+fn recovery_state_code(requested: Option<&str>, known_states: &[String], fallback: &str) -> String {
+    requested
+        .filter(|code| known_states.iter().any(|known| known == code))
+        .unwrap_or(fallback)
+        .to_string()
+}
+
+fn recovery_origin_from_params(params: &RecoveryUrlParams) -> Option<Coordinates> {
+    match (params.lat, params.lng) {
+        (Some(lat), Some(lng)) => Some(Coordinates { lat, lng }),
+        _ => None,
+    }
+}
+
+fn recovery_sort_from_params(
+    params: &RecoveryUrlParams,
+    origin: Option<Coordinates>,
+) -> RecoverySort {
+    params.sort.unwrap_or_else(|| {
+        if origin.is_some() {
+            RecoverySort::Distance
+        } else if !params.q.trim().is_empty() {
+            RecoverySort::Relevance
+        } else {
+            RecoverySort::Name
+        }
+    })
+}
+
+fn recovery_radius_from_params(params: &RecoveryUrlParams) -> u16 {
+    params
+        .radius_km
+        .unwrap_or(DEFAULT_RADIUS_KM)
+        .clamp(MIN_RADIUS_KM, MAX_RADIUS_KM)
+}
+
+#[cfg(any(feature = "hydrate", feature = "csr"))]
+fn copy_text_to_clipboard(text: &str) -> bool {
+    use js_sys::{Function, Reflect};
+    use wasm_bindgen::{JsCast, JsValue};
+    web_sys::window()
+        .and_then(|w| Reflect::get(w.as_ref(), &JsValue::from_str("navigator")).ok())
+        .and_then(|nav| Reflect::get(&nav, &JsValue::from_str("clipboard")).ok())
+        .and_then(|clip| {
+            let write = Reflect::get(&clip, &JsValue::from_str("writeText")).ok()?;
+            let func = write.dyn_ref::<Function>()?;
+            func.call1(&clip, &JsValue::from_str(text)).ok()
+        })
+        .is_some()
+}
+
+#[cfg(any(feature = "hydrate", feature = "csr"))]
+fn sync_recovery_url(params: &RecoveryUrlParams) {
+    let Some(win) = web_sys::window() else {
+        return;
+    };
+    let Ok(current) = win.location().search() else {
+        return;
+    };
+    let next = build_recovery_query_string(&current, params);
+    let current_body = current.trim_start_matches('?');
+    if next == current_body {
+        return;
+    }
+    let path = win
+        .location()
+        .pathname()
+        .unwrap_or_else(|_| "/".to_string());
+    let hash = win.location().hash().unwrap_or_default();
+    let url = if next.is_empty() {
+        format!("{path}{hash}")
+    } else {
+        format!("{path}?{next}{hash}")
+    };
+    let _ = win.history().and_then(|history| {
+        history.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&url))
+    });
+}
+
+#[cfg(any(feature = "hydrate", feature = "csr"))]
+fn share_recovery_url(params: &RecoveryUrlParams) -> Option<String> {
+    let win = web_sys::window()?;
+    let current = win.location().search().ok()?;
+    let next = build_recovery_query_string(&current, params);
+    let origin = win.location().origin().ok()?;
+    let path = win.location().pathname().ok()?;
+    let hash = win.location().hash().unwrap_or_default();
+    Some(if next.is_empty() {
+        format!("{origin}{path}{hash}")
+    } else {
+        format!("{origin}{path}?{next}{hash}")
+    })
 }
 
 /// Interactive Recovery & Mental Health Facility Finder, usable standalone at `/tools/recovery`
@@ -415,6 +957,10 @@ pub fn RecoverySearchSection(
     /// Optional initial two-letter state code (defaults to `"CO"`).
     #[prop(optional)]
     initial_state: Option<String>,
+    /// Query string from the router (`location.search`). Passing this keeps SSR HTML
+    /// aligned with the hydrated finder. When omitted, the client reads `window.location`.
+    #[prop(optional)]
+    initial_search: Option<String>,
 ) -> impl IntoView {
     #[cfg(not(any(feature = "hydrate", feature = "csr")))]
     let _ = active;
@@ -438,9 +984,44 @@ pub fn RecoverySearchSection(
     #[cfg(not(any(feature = "hydrate", feature = "csr")))]
     let _ = &state_versions;
 
-    let default_state = initial_state
-        .filter(|code| index.states.iter().any(|s| s.state == *code))
-        .unwrap_or_else(|| "CO".to_string());
+    let known_states: Vec<String> = index.states.iter().map(|s| s.state.clone()).collect();
+    let fallback_state = recovery_state_code(initial_state.as_deref(), &known_states, "CO");
+
+    // Seed every filter from the same query string on the server and during hydration.
+    let initial_params = parse_recovery_query_params(&recovery_seed_search(initial_search));
+    let default_state = recovery_state_code(
+        initial_params.state.as_deref(),
+        &known_states,
+        &fallback_state,
+    );
+    let initial_origin = recovery_origin_from_params(&initial_params);
+    let initial_coords = initial_origin
+        .map(|pt| format!("{:.4}, {:.4}", pt.lat, pt.lng))
+        .unwrap_or_default();
+    let initial_radius = recovery_radius_from_params(&initial_params);
+    let initial_sort = recovery_sort_from_params(&initial_params, initial_origin);
+    let open_modality_filters = !initial_params.modalities.is_empty();
+    let open_lifestyle_filters = !initial_params.amenities.is_empty()
+        || !initial_params.food.is_empty()
+        || !initial_params.dietary.is_empty()
+        || !initial_params.electronics.is_empty()
+        || !initial_params.smoking.is_empty()
+        || !initial_params.vaping.is_empty()
+        || !initial_params.visitation.is_empty()
+        || !initial_params.offsite_passes.is_empty()
+        || !initial_params.mat.is_empty()
+        || !initial_params.pets.is_empty()
+        || !initial_params.admission.is_empty()
+        || !initial_params.outside_items.is_empty()
+        || !initial_params.accreditations.is_empty();
+    let open_staff_filters = !initial_params.staff.is_empty()
+        || initial_params.dedicated_physician
+        || initial_params.staff_mode != StaffMatchMode::Any;
+    let open_care_filters =
+        !initial_params.settings.is_empty() || !initial_params.payments.is_empty();
+    let open_network_explorer = initial_params.provider.is_some()
+        || initial_params.shared_network
+        || initial_params.state_licensed;
 
     let selected_state = RwSignal::new(default_state);
     let loaded_shards = RwSignal::new(HashMap::<String, StateCatalog>::new());
@@ -450,55 +1031,189 @@ pub fn RecoverySearchSection(
     let reload_tick = RwSignal::new(0u32);
 
     // Query filter signals
-    let search_text = RwSignal::new(String::new());
-    let search_mode = RwSignal::new(SearchMode::Hybrid);
-    let selected_care = RwSignal::new(Vec::<CareType>::new());
-    let selected_settings = RwSignal::new(Vec::<Setting>::new());
-    let selected_payments = RwSignal::new(Vec::<Payment>::new());
-    let selected_amenities = RwSignal::new(Vec::<Amenity>::new());
-    let selected_food = RwSignal::new(Vec::<FoodSituation>::new());
-    let selected_dietary = RwSignal::new(Vec::<DietaryOption>::new());
-    let selected_electronics = RwSignal::new(Vec::<ElectronicsPolicy>::new());
-    let selected_smoking = RwSignal::new(Vec::<SmokingPolicy>::new());
-    let selected_vaping = RwSignal::new(Vec::<VapingPolicy>::new());
-    let selected_visitation = RwSignal::new(Vec::<VisitationPolicy>::new());
-    let selected_offsite_passes = RwSignal::new(Vec::<OffsitePassPolicy>::new());
-    let selected_mat = RwSignal::new(Vec::<MatPolicy>::new());
-    let selected_pets = RwSignal::new(Vec::<PetPolicy>::new());
-    let selected_admission = RwSignal::new(Vec::<AdmissionPolicy>::new());
-    let selected_outside_items = RwSignal::new(Vec::<OutsideItemsPolicy>::new());
-    let selected_accreditations = RwSignal::new(Vec::<Accreditation>::new());
-    let selected_staff = RwSignal::new(Vec::<StaffLicense>::new());
-    let staff_match_mode = RwSignal::new(StaffMatchMode::Any);
-    let only_dedicated_physician = RwSignal::new(false);
-    let only_shared_network = RwSignal::new(false);
-    let only_state_licensed = RwSignal::new(false);
-    let selected_provider_id = RwSignal::new(Option::<String>::None);
-    let only_with_reviews = RwSignal::new(false);
-    let only_enriched = RwSignal::new(false);
+    let search_text = RwSignal::new(initial_params.q);
+    let search_mode = RwSignal::new(initial_params.mode);
+    let selected_care = RwSignal::new(initial_params.care);
+    let selected_settings = RwSignal::new(initial_params.settings);
+    let selected_payments = RwSignal::new(initial_params.payments);
+    let selected_modalities = RwSignal::new(initial_params.modalities);
+    let selected_amenities = RwSignal::new(initial_params.amenities);
+    let selected_food = RwSignal::new(initial_params.food);
+    let selected_dietary = RwSignal::new(initial_params.dietary);
+    let selected_electronics = RwSignal::new(initial_params.electronics);
+    let selected_smoking = RwSignal::new(initial_params.smoking);
+    let selected_vaping = RwSignal::new(initial_params.vaping);
+    let selected_visitation = RwSignal::new(initial_params.visitation);
+    let selected_offsite_passes = RwSignal::new(initial_params.offsite_passes);
+    let selected_mat = RwSignal::new(initial_params.mat);
+    let selected_pets = RwSignal::new(initial_params.pets);
+    let selected_admission = RwSignal::new(initial_params.admission);
+    let selected_outside_items = RwSignal::new(initial_params.outside_items);
+    let selected_accreditations = RwSignal::new(initial_params.accreditations);
+    let selected_staff = RwSignal::new(initial_params.staff);
+    let staff_match_mode = RwSignal::new(initial_params.staff_mode);
+    let only_dedicated_physician = RwSignal::new(initial_params.dedicated_physician);
+    let only_shared_network = RwSignal::new(initial_params.shared_network);
+    let only_state_licensed = RwSignal::new(initial_params.state_licensed);
+    let selected_provider_id = RwSignal::new(initial_params.provider);
+    let only_with_reviews = RwSignal::new(initial_params.reviews);
+    let only_enriched = RwSignal::new(initial_params.enriched);
 
     // Collapsible filter drawers
-    let show_care_filters = RwSignal::new(false);
-    let show_lifestyle_filters = RwSignal::new(false);
-    let show_staff_filters = RwSignal::new(false);
-    let show_network_explorer = RwSignal::new(false);
+    let show_care_filters = RwSignal::new(open_care_filters);
+    let show_lifestyle_filters = RwSignal::new(open_lifestyle_filters);
+    let show_staff_filters = RwSignal::new(open_staff_filters);
+    let show_modality_filters = RwSignal::new(open_modality_filters);
+    let show_network_explorer = RwSignal::new(open_network_explorer);
     let show_all_payments = RwSignal::new(false);
 
     // Distance & geolocation signals
-    let origin = RwSignal::new(Option::<Coordinates>::None);
-    let coords_input = RwSignal::new(String::new());
+    let origin = RwSignal::new(initial_origin);
+    let coords_input = RwSignal::new(initial_coords);
     let coords_error = RwSignal::new(Option::<String>::None);
     let locating = RwSignal::new(false);
-    let radius_km = RwSignal::new(DEFAULT_RADIUS_KM);
-    let sort_mode = RwSignal::new(RecoverySort::Name);
-    let page = RwSignal::new(0usize);
+    let radius_km = RwSignal::new(initial_radius);
+    let sort_mode = RwSignal::new(initial_sort);
+    let page = RwSignal::new(initial_params.page);
 
     // Feedback for 1-click "Save to Care Team"
     let saved_facility_name = RwSignal::new(Option::<String>::None);
+    let share_toast = RwSignal::new(Option::<String>::None);
+
+    // Keep the address bar aligned with the active filters without remounting the finder.
+    #[cfg(any(feature = "hydrate", feature = "csr"))]
+    Effect::new(move |_| {
+        if let Some(vis) = active {
+            if !vis.get() {
+                return;
+            }
+        }
+        let origin_pt = origin.get();
+        let params = RecoveryUrlParams {
+            state: Some(selected_state.get()),
+            q: search_text.get(),
+            mode: search_mode.get(),
+            care: selected_care.get(),
+            settings: selected_settings.get(),
+            payments: selected_payments.get(),
+            modalities: selected_modalities.get(),
+            amenities: selected_amenities.get(),
+            food: selected_food.get(),
+            dietary: selected_dietary.get(),
+            electronics: selected_electronics.get(),
+            smoking: selected_smoking.get(),
+            vaping: selected_vaping.get(),
+            visitation: selected_visitation.get(),
+            offsite_passes: selected_offsite_passes.get(),
+            mat: selected_mat.get(),
+            pets: selected_pets.get(),
+            admission: selected_admission.get(),
+            outside_items: selected_outside_items.get(),
+            accreditations: selected_accreditations.get(),
+            staff: selected_staff.get(),
+            staff_mode: staff_match_mode.get(),
+            dedicated_physician: only_dedicated_physician.get(),
+            shared_network: only_shared_network.get(),
+            state_licensed: only_state_licensed.get(),
+            provider: selected_provider_id.get(),
+            reviews: only_with_reviews.get(),
+            enriched: only_enriched.get(),
+            lat: origin_pt.map(|pt| pt.lat),
+            lng: origin_pt.map(|pt| pt.lng),
+            radius_km: Some(radius_km.get()),
+            sort: Some(sort_mode.get()),
+            page: page.get(),
+        };
+        sync_recovery_url(&params);
+    });
 
     // Side-by-side comparison drawer (up to 4 facilities in the active state)
     let compare_ids = RwSignal::new(Vec::<String>::new());
     let show_compare_drawer = RwSignal::new(false);
+
+    // Back/Forward restores a previous query string without remounting this section.
+    // `replace_state` does not fire `popstate`, so this only runs for history navigation.
+    #[cfg(any(feature = "hydrate", feature = "csr"))]
+    {
+        let known_states_for_pop = known_states.clone();
+        let fallback_state_for_pop = fallback_state.clone();
+        let pop = window_event_listener(leptos::ev::popstate, move |_| {
+            let params = parse_recovery_query_params(&recovery_search_from_location());
+            let next_state = recovery_state_code(
+                params.state.as_deref(),
+                &known_states_for_pop,
+                &fallback_state_for_pop,
+            );
+            if selected_state.get_untracked() != next_state {
+                compare_ids.set(Vec::new());
+                show_compare_drawer.set(false);
+            }
+            selected_state.set(next_state);
+            search_text.set(params.q.clone());
+            search_mode.set(params.mode);
+            selected_care.set(params.care.clone());
+            selected_settings.set(params.settings.clone());
+            selected_payments.set(params.payments.clone());
+            selected_modalities.set(params.modalities.clone());
+            selected_amenities.set(params.amenities.clone());
+            selected_food.set(params.food.clone());
+            selected_dietary.set(params.dietary.clone());
+            selected_electronics.set(params.electronics.clone());
+            selected_smoking.set(params.smoking.clone());
+            selected_vaping.set(params.vaping.clone());
+            selected_visitation.set(params.visitation.clone());
+            selected_offsite_passes.set(params.offsite_passes.clone());
+            selected_mat.set(params.mat.clone());
+            selected_pets.set(params.pets.clone());
+            selected_admission.set(params.admission.clone());
+            selected_outside_items.set(params.outside_items.clone());
+            selected_accreditations.set(params.accreditations.clone());
+            selected_staff.set(params.staff.clone());
+            staff_match_mode.set(params.staff_mode);
+            only_dedicated_physician.set(params.dedicated_physician);
+            only_shared_network.set(params.shared_network);
+            only_state_licensed.set(params.state_licensed);
+            selected_provider_id.set(params.provider.clone());
+            only_with_reviews.set(params.reviews);
+            only_enriched.set(params.enriched);
+            let next_origin = recovery_origin_from_params(&params);
+            origin.set(next_origin);
+            coords_input.set(
+                next_origin
+                    .map(|pt| format!("{:.4}, {:.4}", pt.lat, pt.lng))
+                    .unwrap_or_default(),
+            );
+            coords_error.set(None);
+            radius_km.set(recovery_radius_from_params(&params));
+            sort_mode.set(recovery_sort_from_params(&params, next_origin));
+            page.set(params.page);
+            show_care_filters.set(!params.settings.is_empty() || !params.payments.is_empty());
+            show_lifestyle_filters.set(
+                !params.amenities.is_empty()
+                    || !params.food.is_empty()
+                    || !params.dietary.is_empty()
+                    || !params.electronics.is_empty()
+                    || !params.smoking.is_empty()
+                    || !params.vaping.is_empty()
+                    || !params.visitation.is_empty()
+                    || !params.offsite_passes.is_empty()
+                    || !params.mat.is_empty()
+                    || !params.pets.is_empty()
+                    || !params.admission.is_empty()
+                    || !params.outside_items.is_empty()
+                    || !params.accreditations.is_empty(),
+            );
+            show_staff_filters.set(
+                !params.staff.is_empty()
+                    || params.dedicated_physician
+                    || params.staff_mode != StaffMatchMode::Any,
+            );
+            show_modality_filters.set(!params.modalities.is_empty());
+            show_network_explorer
+                .set(params.provider.is_some() || params.shared_network || params.state_licensed);
+        });
+        on_cleanup(move || pop.remove());
+    }
 
     // Load selected state shard through in-memory cache -> Cache Storage -> versioned fetch
     #[cfg(any(feature = "hydrate", feature = "csr"))]
@@ -653,6 +1368,18 @@ pub fn RecoverySearchSection(
         counts
     });
 
+    let modality_counts = Memo::new(move |_| {
+        let mut counts = HashMap::<TherapyModality, usize>::new();
+        if let Some(cat) = active_catalog.get() {
+            for f in &cat.facilities {
+                for &modality in &f.modalities {
+                    *counts.entry(modality).or_default() += 1;
+                }
+            }
+        }
+        counts
+    });
+
     let lifestyle_filter_count = Memo::new(move |_| {
         selected_amenities.with(Vec::len)
             + selected_food.with(Vec::len)
@@ -690,6 +1417,7 @@ pub fn RecoverySearchSection(
         selected_care.with(Vec::len)
             + selected_settings.with(Vec::len)
             + selected_payments.with(Vec::len)
+            + selected_modalities.with(Vec::len)
             + lifestyle_filter_count.get()
             + selected_staff.with(Vec::len)
             + usize::from(only_dedicated_physician.get())
@@ -711,6 +1439,7 @@ pub fn RecoverySearchSection(
             care: selected_care.get(),
             settings: selected_settings.get(),
             payments: selected_payments.get(),
+            modalities: selected_modalities.get(),
             amenities: selected_amenities.get(),
             food: selected_food.get(),
             dietary: selected_dietary.get(),
@@ -745,6 +1474,7 @@ pub fn RecoverySearchSection(
         selected_care.set(Vec::new());
         selected_settings.set(Vec::new());
         selected_payments.set(Vec::new());
+        selected_modalities.set(Vec::new());
         selected_amenities.set(Vec::new());
         selected_food.set(Vec::new());
         selected_dietary.set(Vec::new());
@@ -770,6 +1500,7 @@ pub fn RecoverySearchSection(
         coords_input.set(String::new());
         coords_error.set(None);
         sort_mode.set(RecoverySort::Name);
+        radius_km.set(DEFAULT_RADIUS_KM);
         page.set(0);
     };
 
@@ -993,6 +1724,7 @@ pub fn RecoverySearchSection(
                         type="search"
                         placeholder=move || t(locale.get(), Msg::RecoverySearchPlaceholder)
                         prop:value=move || search_text.get()
+                        value=move || search_text.get()
                         on:input=move |ev| {
                             let next = event_target_value(&ev);
                             let has_text = !next.trim().is_empty();
@@ -1105,6 +1837,7 @@ pub fn RecoverySearchSection(
                             type="text"
                             placeholder="Lat, Lng (optional)"
                             prop:value=move || coords_input.get()
+                            value=move || coords_input.get()
                             on:input=move |ev| coords_input.set(event_target_value(&ev))
                             on:keydown=move |ev| {
                                 if ev.key() == "Enter" {
@@ -1135,11 +1868,11 @@ pub fn RecoverySearchSection(
                             }
                             class="min-h-[38px] rounded-lg border border-white/15 bg-slate-900 px-2.5 py-1 text-xs text-white focus:border-cyan-400 focus:outline-none"
                         >
-                            <option value="16">"Within 10 mi (16 km)"</option>
-                            <option value="40">"Within 25 mi (40 km)"</option>
-                            <option value="80">"Within 50 mi (80 km)"</option>
-                            <option value="161">"Within 100 mi (161 km)"</option>
-                            <option value="402">"Within 250 mi (402 km)"</option>
+                            <option value="16" selected=move || radius_km.get() == 16>"Within 10 mi (16 km)"</option>
+                            <option value="40" selected=move || radius_km.get() == 40>"Within 25 mi (40 km)"</option>
+                            <option value="80" selected=move || radius_km.get() == 80>"Within 50 mi (80 km)"</option>
+                            <option value="161" selected=move || radius_km.get() == 161>"Within 100 mi (161 km)"</option>
+                            <option value="402" selected=move || radius_km.get() == 402>"Within 250 mi (402 km)"</option>
                         </select>
                         <button
                             type="button"
@@ -1164,6 +1897,98 @@ pub fn RecoverySearchSection(
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2">
+                    <button
+                        type="button"
+                        on:click=move |_| {
+                            #[cfg(any(feature = "hydrate", feature = "csr"))]
+                            {
+                                let origin_pt = origin.get_untracked();
+                                let params = RecoveryUrlParams {
+                                    state: Some(selected_state.get_untracked()),
+                                    q: search_text.get_untracked(),
+                                    mode: search_mode.get_untracked(),
+                                    care: selected_care.get_untracked(),
+                                    settings: selected_settings.get_untracked(),
+                                    payments: selected_payments.get_untracked(),
+                                    modalities: selected_modalities.get_untracked(),
+                                    amenities: selected_amenities.get_untracked(),
+                                    food: selected_food.get_untracked(),
+                                    dietary: selected_dietary.get_untracked(),
+                                    electronics: selected_electronics.get_untracked(),
+                                    smoking: selected_smoking.get_untracked(),
+                                    vaping: selected_vaping.get_untracked(),
+                                    visitation: selected_visitation.get_untracked(),
+                                    offsite_passes: selected_offsite_passes.get_untracked(),
+                                    mat: selected_mat.get_untracked(),
+                                    pets: selected_pets.get_untracked(),
+                                    admission: selected_admission.get_untracked(),
+                                    outside_items: selected_outside_items.get_untracked(),
+                                    accreditations: selected_accreditations.get_untracked(),
+                                    staff: selected_staff.get_untracked(),
+                                    staff_mode: staff_match_mode.get_untracked(),
+                                    dedicated_physician: only_dedicated_physician.get_untracked(),
+                                    shared_network: only_shared_network.get_untracked(),
+                                    state_licensed: only_state_licensed.get_untracked(),
+                                    provider: selected_provider_id.get_untracked(),
+                                    reviews: only_with_reviews.get_untracked(),
+                                    enriched: only_enriched.get_untracked(),
+                                    lat: origin_pt.map(|pt| pt.lat),
+                                    lng: origin_pt.map(|pt| pt.lng),
+                                    radius_km: Some(radius_km.get_untracked()),
+                                    sort: Some(sort_mode.get_untracked()),
+                                    page: page.get_untracked(),
+                                };
+                                if let Some(url) = share_recovery_url(&params) {
+                                    if copy_text_to_clipboard(&url) {
+                                        share_toast.set(Some(
+                                            "Search link copied. Anyone with the link sees these filters.".to_string(),
+                                        ));
+                                    } else {
+                                        share_toast.set(Some(
+                                            "Could not copy automatically. The address bar already has this search.".to_string(),
+                                        ));
+                                    }
+                                } else {
+                                    share_toast.set(Some(
+                                        "Share links are available in your browser after page load.".to_string(),
+                                    ));
+                                }
+                            }
+                            #[cfg(not(any(feature = "hydrate", feature = "csr")))]
+                            {
+                                share_toast.set(Some(
+                                    "Share links are available in your browser after page load.".to_string(),
+                                ));
+                            }
+                        }
+                        class="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-3.5 py-1.5 text-xs font-semibold text-emerald-100 transition hover:bg-emerald-500/25"
+                    >
+                        "Share Search"
+                    </button>
+
+                    <button
+                        type="button"
+                        aria-expanded=move || show_modality_filters.get().to_string()
+                        on:click=move |_| show_modality_filters.update(|open| *open = !*open)
+                        class=move || {
+                            if selected_modalities.with(|v| !v.is_empty()) || show_modality_filters.get() {
+                                "inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-fuchsia-400/50 bg-fuchsia-500/15 px-3.5 py-1.5 text-xs font-semibold text-fuchsia-100 transition hover:bg-fuchsia-500/25"
+                            } else {
+                                "inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.04] px-3.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-white/30 hover:text-white"
+                            }
+                        }
+                    >
+                        {move || {
+                            let count = selected_modalities.with(Vec::len);
+                            let arrow = if show_modality_filters.get() { "▲" } else { "▼" };
+                            if count > 0 {
+                                format!("Therapy Modalities ({count}) {arrow}")
+                            } else {
+                                format!("Therapy Modalities {arrow}")
+                            }
+                        }}
+                    </button>
+
                     <button
                         type="button"
                         aria-expanded=move || show_lifestyle_filters.get().to_string()
@@ -1334,6 +2159,71 @@ pub fn RecoverySearchSection(
                     }
                 })
             }}
+
+            {move || {
+                share_toast.get().map(|msg| {
+                    view! {
+                        <p
+                            role="status"
+                            aria-live="polite"
+                            class="rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3.5 py-2 text-xs text-emerald-100"
+                        >
+                            {msg}
+                        </p>
+                    }
+                })
+            }}
+
+            // Drawer: evidence-based therapy modalities (AND: facility must offer every selected modality)
+            <Show when=move || show_modality_filters.get()>
+                <div class="space-y-3 rounded-xl border border-fuchsia-400/25 bg-slate-950/75 p-4">
+                    <div class="flex flex-wrap items-baseline justify-between gap-2">
+                        <p class="text-xs font-semibold uppercase tracking-wider text-fuchsia-300">
+                            "Therapy Modalities"
+                        </p>
+                        <p class="text-[11px] text-slate-400">
+                            "Selecting more than one requires the facility to offer every selected modality"
+                        </p>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5" role="group" aria-label="Therapy modalities">
+                        {TherapyModality::ALL
+                            .iter()
+                            .copied()
+                            .map(|modality| {
+                                let is_on = move || selected_modalities.with(|v| v.contains(&modality));
+                                view! {
+                                    <button
+                                        type="button"
+                                        aria-pressed=move || is_on().to_string()
+                                        title=modality.label()
+                                        on:click=move |_| {
+                                            toggle_vec(selected_modalities, modality);
+                                            page.set(0);
+                                        }
+                                        class=move || {
+                                            if is_on() {
+                                                "min-h-[32px] rounded-full border border-fuchsia-400/60 bg-fuchsia-500/20 px-2.5 py-1 text-xs font-semibold text-fuchsia-100 transition"
+                                            } else {
+                                                "min-h-[32px] rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-xs text-slate-300 transition hover:border-white/25 hover:text-white"
+                                            }
+                                        }
+                                    >
+                                        {move || {
+                                            let count = modality_counts
+                                                .with(|m| m.get(&modality).copied().unwrap_or(0));
+                                            if count > 0 {
+                                                format!("{} ({count})", modality.short_label())
+                                            } else {
+                                                modality.short_label().to_string()
+                                            }
+                                        }}
+                                    </button>
+                                }
+                            })
+                            .collect_view()}
+                    </div>
+                </div>
+            </Show>
 
             // Drawer 1: Amenities, Food, Electronic Devices & Policies (Everything aside from the care)
             <Show when=move || show_lifestyle_filters.get()>
@@ -2750,6 +3640,23 @@ fn render_comparison_table(facilities: Vec<Facility>) -> impl IntoView {
                 .collect(),
         ),
         (
+            "Therapy Modalities",
+            facilities
+                .iter()
+                .map(|f| {
+                    if f.modalities.is_empty() {
+                        "None listed".to_string()
+                    } else {
+                        f.modalities
+                            .iter()
+                            .map(|m| m.short_label())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    }
+                })
+                .collect(),
+        ),
+        (
             "Reviews & CMS Quality",
             facilities
                 .iter()
@@ -3094,6 +4001,7 @@ fn render_facility_card(
     let website = f.safe_website().map(str::to_string);
     let maps = f.maps_href();
     let care_badges = f.care.clone();
+    let modality_badges = f.modalities.clone();
     let setting_badges: Vec<&'static str> = f.settings.iter().map(|s| s.label()).collect();
     let payment_badges: Vec<&'static str> = f.payments.iter().map(|p| p.label()).collect();
     let group_badges: Vec<&'static str> = f.groups.iter().map(|g| g.label()).collect();
@@ -3240,6 +4148,26 @@ fn render_facility_card(
                         })
                         .collect_view()}
                 </div>
+
+                {(!modality_badges.is_empty()).then(|| {
+                    view! {
+                        <div class="flex flex-wrap gap-1.5" aria-label="Therapy modalities">
+                            {modality_badges
+                                .into_iter()
+                                .map(|modality| {
+                                    view! {
+                                        <span
+                                            class="rounded-full border border-fuchsia-400/35 bg-fuchsia-500/15 px-2 py-0.5 text-[11px] font-medium text-fuchsia-100"
+                                            title=modality.label()
+                                        >
+                                            {modality.short_label()}
+                                        </span>
+                                    }
+                                })
+                                .collect_view()}
+                        </div>
+                    }
+                })}
 
                 // State Facility Licensing (official state registry records)
                 {(!state_licenses.is_empty()).then(|| {
@@ -4094,12 +5022,62 @@ mod tests {
         assert!(html.contains("tel:988"));
         assert!(html.contains("Amenities, Food, Devices &amp; Policies"));
         assert!(html.contains("Staff Licenses"));
+        assert!(html.contains("Therapy Modalities"));
+        assert!(html.contains("Share Search"));
         assert!(html.contains("100% On-Device Search"));
         assert!(html.contains("Direct Facility Lines"));
         assert!(html.contains("Zero Lead Brokers"));
         assert!(html.contains("Hybrid (Text + Vector)"));
         assert!(html.contains("Full-Text"));
         assert!(html.contains("Vector"));
+    }
+
+    #[test]
+    fn recovery_search_ssr_seeds_filters_from_initial_search() {
+        let html = view! {
+            <RecoverySearchSection initial_search="?state=CA&q=Denver&modality=cbt".to_string() />
+        }
+        .to_html();
+        assert!(html.contains("California"));
+        assert!(
+            html.contains("Denver"),
+            "seeded query missing from SSR html; keyword snippet: {}",
+            html.find("recovery-keyword-input")
+                .map(|i| html[i.saturating_sub(40)..(i + 420).min(html.len())].to_string())
+                .unwrap_or_else(|| "input missing".to_string())
+        );
+        assert!(html.contains("Therapy Modalities (1)"));
+        // The state list still includes Colorado; the seeded selection must be California.
+        assert!(html.contains("CA - California"));
+    }
+
+    #[test]
+    fn recovery_search_ssr_seeds_location_radius_from_initial_search() {
+        let html = view! {
+            <RecoverySearchSection initial_search="?state=CO&lat=39.7392&lng=-104.9903&radius=40".to_string() />
+        }
+        .to_html();
+        assert!(
+            html.contains("39.7392"),
+            "seeded coordinates missing from SSR html; coords snippet: {}",
+            html.find("recovery-coords")
+                .map(|i| html[i.saturating_sub(40)..(i + 280).min(html.len())].to_string())
+                .unwrap_or_else(|| "coords input missing".to_string())
+        );
+        let radius_html = html
+            .find("recovery-radius")
+            .map(|i| html[i..(i + 900).min(html.len())].to_string())
+            .unwrap_or_else(|| "radius select missing".to_string());
+        assert!(
+            radius_html.contains("value=\"40\" selected")
+                || radius_html.contains("selected value=\"40\"")
+                || radius_html.contains("value=\"40\" selected=\"\""),
+            "seeded radius missing from SSR html; radius snippet: {radius_html}"
+        );
+        assert!(
+            !radius_html.contains("value=\"80\" selected"),
+            "default radius should not stay selected when the URL asks for 40 km; radius snippet: {radius_html}"
+        );
     }
 
     #[test]
@@ -4115,5 +5093,86 @@ mod tests {
         assert!(html.contains("Phones &amp; Laptops"));
         assert!(html.contains("Initial Blackout"));
         assert!(html.contains("Direct Phone (No Brokers)"));
+        assert!(html.contains("Therapy Modalities"));
+    }
+
+    #[test]
+    fn recovery_url_round_trips_filters_and_keeps_foreign_params() {
+        let parsed = parse_recovery_query_params(
+            "?tab=recovery&lang=es&state=ca&q=Denver&mode=semantic&care=mh&modality=cbt,dbt&modality=emdr&pay=medicaid&staff_mode=all&ded_doc=1&lat=39.7392&lng=-104.9903&radius=40&sort=distance&page=2",
+        );
+        assert_eq!(parsed.state.as_deref(), Some("CA"));
+        assert_eq!(parsed.q, "Denver");
+        assert_eq!(parsed.mode, SearchMode::Semantic);
+        assert_eq!(parsed.care, vec![CareType::MentalHealth]);
+        assert_eq!(
+            parsed.modalities,
+            vec![
+                TherapyModality::Cbt,
+                TherapyModality::Dbt,
+                TherapyModality::Emdr
+            ]
+        );
+        assert_eq!(parsed.payments, vec![Payment::Medicaid]);
+        assert_eq!(parsed.staff_mode, StaffMatchMode::All);
+        assert!(parsed.dedicated_physician);
+        assert_eq!(parsed.radius_km, Some(40));
+        assert_eq!(parsed.sort, Some(RecoverySort::Distance));
+        assert_eq!(parsed.page, 2);
+        assert!(parsed.lat.is_some());
+        assert!(parsed.lng.is_some());
+
+        let built = build_recovery_query_string("?tab=recovery&lang=es&state=CO&q=old", &parsed);
+        assert!(built.contains("tab=recovery"));
+        assert!(built.contains("lang=es"));
+        assert!(!built.contains("q=old"));
+        assert!(built.contains("state=CA"));
+        assert!(
+            built.contains("modality=cbt%2Cdbt%2Cemdr") || built.contains("modality=cbt,dbt,emdr")
+        );
+        let again = parse_recovery_query_params(&built);
+        assert_eq!(again.state, parsed.state);
+        assert_eq!(again.q, parsed.q);
+        assert_eq!(again.mode, parsed.mode);
+        assert_eq!(again.modalities, parsed.modalities);
+        assert_eq!(again.page, parsed.page);
+        assert_eq!(
+            state_from_query("?state=tx&tab=recovery").as_deref(),
+            Some("TX")
+        );
+    }
+
+    #[test]
+    fn modality_filter_requires_every_selected_therapy() {
+        let raw = include_str!("../../../public/recovery/CO.json");
+        let mut catalog: StateCatalog = serde_json::from_str(raw).expect("CO.json parses cleanly");
+        assert!(catalog.facilities.len() >= 2);
+        for facility in &mut catalog.facilities {
+            facility.modalities.clear();
+        }
+        catalog.facilities[0].modalities = vec![TherapyModality::Cbt, TherapyModality::Dbt];
+        catalog.facilities[1].modalities = vec![TherapyModality::Cbt];
+        let both = search_catalog(
+            &catalog,
+            &RecoveryQuery {
+                modalities: vec![TherapyModality::Cbt, TherapyModality::Dbt],
+                radius_km: DEFAULT_RADIUS_KM,
+                ..RecoveryQuery::default()
+            },
+        );
+        assert_eq!(both.total, 1);
+        assert!(both.hits[0]
+            .facility
+            .modalities
+            .contains(&TherapyModality::Dbt));
+        let cbt_only = search_catalog(
+            &catalog,
+            &RecoveryQuery {
+                modalities: vec![TherapyModality::Cbt],
+                radius_km: DEFAULT_RADIUS_KM,
+                ..RecoveryQuery::default()
+            },
+        );
+        assert_eq!(cbt_only.total, 2);
     }
 }

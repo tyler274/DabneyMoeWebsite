@@ -11,7 +11,8 @@ use std::process::ExitCode;
 use recovery_index::schema::{
     Accreditation, AdmissionPolicy, Amenity, DietaryOption, ElectronicsPolicy, FoodSituation,
     MatPolicy, OffsitePassPolicy, OutsideItemsPolicy, PetPolicy, ProviderRole, ReviewTheme,
-    SmokingPolicy, StaffArrangement, StaffLicense, VapingPolicy, VisitationPolicy, WellnessRole,
+    SmokingPolicy, StaffArrangement, StaffLicense, TherapyModality, VapingPolicy, VisitationPolicy,
+    WellnessRole,
 };
 use recovery_index::updater::cache::CacheMode;
 use recovery_index::updater::llm::{LlmBackend, LlmConfig};
@@ -80,6 +81,7 @@ COMMANDS:
             [--food CODE] [--add-dietary CODE]... [--remove-dietary CODE]...
             [--electronics CODE] [--smoking CODE] [--vaping CODE]
             [--add-staff CODE]... [--remove-staff CODE]...
+            [--add-modality CODE]... [--remove-modality CODE]...
             [--notes TEXT] [--evidence-url URL]... [--verify]
 
   add-provider
@@ -99,7 +101,7 @@ COMMANDS:
             [--state ST]
 
   codes     Print all valid enum codes for amenities, food, dietary, electronics, smoking,
-            vaping, and staff licenses.
+            vaping, therapy modalities, and staff licenses.
 
   outreach-plan
             Select residential/inpatient facilities with missing policies, discover publicly listed
@@ -594,6 +596,24 @@ fn cmd_set(args: &[String]) -> Result<(), UpdaterError> {
                     opts.remove_staff.push(v);
                 }
             }
+            "--add-modality" => {
+                for code in next_val(&mut it, "--add-modality")?.split(',') {
+                    let v = TherapyModality::from_code(code).ok_or_else(|| {
+                        UpdaterError::Usage(format!(
+                            "Unknown therapy modality `{code}`. Run `recovery-index codes` for valid codes."
+                        ))
+                    })?;
+                    opts.add_modalities.push(v);
+                }
+            }
+            "--remove-modality" => {
+                for code in next_val(&mut it, "--remove-modality")?.split(',') {
+                    let v = TherapyModality::from_code(code).ok_or_else(|| {
+                        UpdaterError::Usage(format!("Unknown therapy modality `{code}`."))
+                    })?;
+                    opts.remove_modalities.push(v);
+                }
+            }
             "--notes" => opts.notes = Some(next_val(&mut it, "--notes")?.to_string()),
             "--evidence-url" => {
                 opts.evidence_urls
@@ -820,6 +840,10 @@ fn print_codes() {
     println!("\nAccreditations (--add-accreditation):");
     for v in Accreditation::ALL {
         println!("  {:22} {}", v.code(), v.label());
+    }
+    println!("\nTherapy modalities (--add-modality):");
+    for v in TherapyModality::ALL {
+        println!("  {:26} {}", v.code(), v.label());
     }
     println!("\nReview themes:");
     for v in ReviewTheme::ALL {

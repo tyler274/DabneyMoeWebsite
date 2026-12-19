@@ -1048,6 +1048,7 @@ mod tests {
             groups: Vec::new(),
             lifestyle: FacilityLifestyle::default(),
             staff_licenses: Vec::new(),
+            modalities: Vec::new(),
             staffing_profile: None,
             state_licenses: Vec::new(),
             reviews: None,
