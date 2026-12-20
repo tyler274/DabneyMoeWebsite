@@ -558,6 +558,8 @@ jobs:
           nix build .#serverImage
           # `result` is a symlink into the Nix store; -L dereferences it.
           cp -L result server-image.tar.gz
+      - name: Check packaged studio files and WASM MIME on loopback
+        run: bash scripts/vtuber/smoke-image.sh
       # Under act the upload-artifact action is skipped (protocol mismatch), but
       # with `.actrc --bind` the tarball above is written straight to the host
       # workspace for local `docker load` smoke tests.
