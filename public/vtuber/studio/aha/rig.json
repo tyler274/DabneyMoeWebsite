@@ -1,0 +1,247 @@
+{
+  "up": "+Y",
+  "front": "+Z",
+  "left": "+X",
+  "bindWorldTranslationMm": {
+    "neutral": {},
+    "mouth": {
+      "JawdnEnd_M": [
+        0,
+        -6,
+        0
+      ],
+      "lipLower_M": [
+        0,
+        -11,
+        0
+      ],
+      "lipUpper_M": [
+        0,
+        2,
+        0
+      ],
+      "lipLower_00_L": [
+        0,
+        -10,
+        0
+      ],
+      "lipUpper_00_L": [
+        0,
+        2,
+        0
+      ],
+      "lipLower_01_L": [
+        0,
+        -5.5,
+        0
+      ],
+      "lipUpper_01_L": [
+        0,
+        1.1,
+        0
+      ],
+      "lipLower_00_R": [
+        0,
+        -10,
+        0
+      ],
+      "lipUpper_00_R": [
+        0,
+        2,
+        0
+      ],
+      "lipLower_01_R": [
+        0,
+        -5.5,
+        0
+      ],
+      "lipUpper_01_R": [
+        0,
+        1.1,
+        0
+      ]
+    },
+    "smile": {
+      "lipConner_L": [
+        5,
+        6,
+        0
+      ],
+      "lipLower_00_L": [
+        3,
+        2,
+        0
+      ],
+      "lipUpper_00_L": [
+        3,
+        2,
+        0
+      ],
+      "lipLower_01_L": [
+        3,
+        5,
+        0
+      ],
+      "lipUpper_01_L": [
+        3,
+        5,
+        0
+      ],
+      "lipConner_R": [
+        -5,
+        6,
+        0
+      ],
+      "lipLower_00_R": [
+        -3,
+        2,
+        0
+      ],
+      "lipUpper_00_R": [
+        -3,
+        2,
+        0
+      ],
+      "lipLower_01_R": [
+        -3,
+        5,
+        0
+      ],
+      "lipUpper_01_R": [
+        -3,
+        5,
+        0
+      ]
+    },
+    "blink": {
+      "eyeup_inn_L": [
+        0,
+        -10,
+        1
+      ],
+      "eyedn_inn_L": [
+        0,
+        4,
+        1
+      ],
+      "eyeup_M_L": [
+        0,
+        -14,
+        1
+      ],
+      "eyedn_M_L": [
+        0,
+        5,
+        1
+      ],
+      "eyeup_out_L": [
+        0,
+        -10,
+        1
+      ],
+      "eyedn_out_L": [
+        0,
+        4,
+        1
+      ],
+      "eyeup_inn_R": [
+        0,
+        -10,
+        1
+      ],
+      "eyedn_inn_R": [
+        0,
+        4,
+        1
+      ],
+      "eyeup_M_R": [
+        0,
+        -14,
+        1
+      ],
+      "eyedn_M_R": [
+        0,
+        5,
+        1
+      ],
+      "eyeup_out_R": [
+        0,
+        -10,
+        1
+      ],
+      "eyedn_out_R": [
+        0,
+        4,
+        1
+      ]
+    },
+    "brow": {
+      "eyebrow_Inn_L": [
+        0,
+        6,
+        0
+      ],
+      "brow_Inn_L": [
+        0,
+        6,
+        0
+      ],
+      "eyebrow_Mid_L": [
+        0,
+        6,
+        0
+      ],
+      "brow_Mid_L": [
+        0,
+        6,
+        0
+      ],
+      "eyebrow_Out_L": [
+        0,
+        6,
+        0
+      ],
+      "brow_Out_L": [
+        0,
+        6,
+        0
+      ],
+      "eyebrow_Inn_R": [
+        0,
+        6,
+        0
+      ],
+      "brow_Inn_R": [
+        0,
+        6,
+        0
+      ],
+      "eyebrow_Mid_R": [
+        0,
+        6,
+        0
+      ],
+      "brow_Mid_R": [
+        0,
+        6,
+        0
+      ],
+      "eyebrow_Out_R": [
+        0,
+        6,
+        0
+      ],
+      "brow_Out_R": [
+        0,
+        6,
+        0
+      ]
+    },
+    "turn": {}
+  },
+  "bindWorldYawDegrees": {
+    "turn": {
+      "Head_M": 25
+    }
+  }
+}

@@ -1,0 +1,36 @@
+[package]
+name = "vtuber-studio"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+glam = "0.33.2"
+serde_json = "1"
+serde = { version = "1", features = ["derive"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+anyhow = "1"
+ayagami = { git = "https://github.com/AyagamiDev/ayagami", rev = "0d1d7aa3efe57b1b363b72e672e353c52a9c15d6" }
+ayagami-render = { git = "https://github.com/AyagamiDev/ayagami", rev = "0d1d7aa3efe57b1b363b72e672e353c52a9c15d6" }
+wgpu = { version = "29", features = ["webgl"] }
+gltf = { version = "1.4", default-features = false, features = ["names", "utils"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+bytemuck = { version = "1", features = ["derive"] }
+serde-wasm-bindgen = "0.6"
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = ["HtmlCanvasElement"] }
+zip = { version = "8.6", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+gltf = { version = "1.4", default-features = false, features = ["names", "utils"] }
+
+[profile.release]
+opt-level = 3
+strip = true
