@@ -1048,10 +1048,6 @@ pub fn Footer() -> impl IntoView {
                             {move || t(locale.get(), Msg::FooterPrivacy)}
                         </A>
                         <span class="text-slate-700">"·"</span>
-                        <A href="/community-policy" attr:class="hover:text-slate-300">
-                            {move || t(locale.get(), Msg::FooterCommunityPolicy)}
-                        </A>
-                        <span class="text-slate-700">"·"</span>
                         <A href="/clinical" attr:class="hover:text-slate-300">
                             {move || t(locale.get(), Msg::ToolClinicalSuite)}
                         </A>
