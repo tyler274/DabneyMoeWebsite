@@ -443,6 +443,14 @@ pub fn VoiceLabPage() -> impl IntoView {
                 <a href="https://github.com/tyler274/voice-lab/releases/tag/v1">"Download recordings and measurements (v1)"</a>
                 <a href="https://github.com/tyler274/voice-lab/tree/405aaebe903ed74113e088046658fdcb3a37bf41">"Experiment code and methods"</a>
             </nav>
+            {use_context::<crate::VoiceRuntimeAvailable>().unwrap_or_default().0.then(|| view! {
+            <section class="max-w-3xl space-y-3 rounded-2xl border border-white/15 bg-slate-900/70 p-6">
+                <h2 class="text-2xl font-semibold text-white">"Try local speech generation"</h2>
+                <p>"Experimental OmniVoice Q8_0 on your GPU, separate from the recorded CUDA trials. Requires desktop WebGPU with shader-f16, JSPI, shared WASM memory and several GB of free memory. You select a 1.35 GB GGUF locally. No prompt or audio uploads."</p>
+                <p>"Model weights: CC BY-NC, noncommercial use only. "<a class="text-cyan-300 underline" rel="external noreferrer" href="https://huggingface.co/k2-fsa/OmniVoice/tree/3fc979d1cd72492cd679c5ac2611e0d7ac047ba1">"Model terms"</a></p>
+                <a class="inline-block rounded-lg bg-cyan-300 px-4 py-2 font-semibold text-slate-950" rel="external noreferrer" href="/tools/voice-lab/local">"Opt in and check this device"</a>
+            </section>
+            })}
         </div>
         <Footer />
     }

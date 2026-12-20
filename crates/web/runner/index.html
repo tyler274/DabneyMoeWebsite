@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Local speech | Voice Lab</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="page.js"></script>
+</head>
+<body><main>
+<a href="/tools/voice-lab#listen">Back to recorded comparisons</a>
+<h1>Local speech</h1>
+<p>Experimental OmniVoice Q8_0 with the Aha reference. Requires WebGPU with shader-f16, JSPI, shared WASM memory and several GB of free memory. The browser may run out of memory even after checks pass.</p>
+<p>Use the <a rel="noreferrer" href="https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/6cfb9fb92f11caa4c99665eff95f9ed44daad818/OmniVoice-GGUF/omnivoice-q8_0.gguf">pinned GGUF (1,350,296,096 bytes)</a> from Hugging Face. <a rel="noreferrer" href="https://huggingface.co/k2-fsa/OmniVoice/tree/3fc979d1cd72492cd679c5ac2611e0d7ac047ba1">OmniVoice weights: CC BY-NC</a>, noncommercial use only. Do not impersonate others.</p>
+<p>Local research comparison only. The Aha reference and generated examples do not grant permission to reuse the voice or recordings. <a href="notices.txt">Runtime and recording notices</a></p>
+<p>Generation loads audio.cpp and a verified reference from this site. Your file, text and generated audio stay in this tab. Clear before leaving a shared device.</p>
+<noscript>JavaScript is required to generate speech.</noscript>
+<fieldset disabled id="inputs">
+<label for="model">Local Q8_0 model</label><input id="model" type="file" accept=".gguf">
+<label for="prompt">One short English sentence (120 characters max)</label>
+<textarea id="prompt" maxlength="120" rows="3" autocomplete="off" spellcheck="false" autocorrect="off"></textarea>
+<button id="run">Generate locally</button>
+</fieldset>
+<button id="cancel" disabled>Cancel</button> <button id="clear">Clear</button>
+<p id="status" role="status">Checking this device...</p>
+<audio hidden controls id="audio" aria-label="Generated speech"></audio>
+</main></body></html>

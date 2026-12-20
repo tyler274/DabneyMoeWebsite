@@ -32,6 +32,7 @@ base64 = { workspace = true, optional = true }
 http = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
+sha2 = { version = "0.10", optional = true }
 clinical-workspace = { workspace = true, features = ["ssr"], optional = true }
 # Hardened global allocator for the SSR server (`secure` => -DMI_SECURE:
 # guard pages, encrypted free lists, randomized allocation, double-free
@@ -71,5 +72,6 @@ ssr = [
   "dep:http",
   "dep:serde",
   "dep:serde_json",
+  "dep:sha2",
   "dep:clinical-workspace",
 ]
