@@ -142,31 +142,70 @@ fn replay(run: Replay) -> impl IntoView {
 struct Player {
     audio: NodeRef<html::Audio>,
     status: RwSignal<&'static str>,
+    request: StoredValue<(u64, &'static str)>,
 }
 
+const IDLE: &str = "Choose a clip to listen.";
+#[cfg(any(target_arch = "wasm32", test))]
+const FAILED: &str = "Audio unavailable. Press the clip button to retry or choose another clip.";
+
 impl Player {
+    // A new selection can reuse the same URL, including an A-B-A switch.
+    fn select(self, label: &'static str) -> u64 {
+        let id = self.request.get_value().0.wrapping_add(1);
+        self.request.set_value((id, label));
+        self.status.set(label);
+        id
+    }
+
     fn reset(self) {
+        self.select(IDLE);
         #[cfg(target_arch = "wasm32")]
         if let Some(audio) = self.audio.get_untracked() {
             let _ = audio.pause();
             let _ = audio.remove_attribute("src");
             audio.load();
         }
-        self.status.set("Choose a clip to listen.");
     }
 
     fn play(self, path: &str, label: &'static str) {
+        let id = self.select(label);
         #[cfg(target_arch = "wasm32")]
         if let Some(audio) = self.audio.get_untracked() {
+            use wasm_bindgen::JsCast;
+            use wasm_bindgen_futures::{spawn_local, JsFuture};
+
             audio.set_src(&format!("/voice-lab/{path}"));
-            if audio.play().is_err() {
-                self.status.set("Press play in the audio controls.");
-                return;
-            }
+            // Call play inside the user gesture; only await its result later.
+            let result = audio.play();
+            spawn_local(async move {
+                let outcome = match result {
+                    Ok(promise) => JsFuture::from(promise).await,
+                    Err(error) => Err(error),
+                };
+                let Err(error) = outcome else { return };
+                if !error
+                    .dyn_ref::<web_sys::DomException>()
+                    .is_some_and(|e| e.name() == "AbortError")
+                {
+                    self.failed(id);
+                }
+            });
         }
         #[cfg(not(target_arch = "wasm32"))]
-        let _ = path;
-        self.status.set(label);
+        let _ = (path, id);
+    }
+
+    #[cfg(any(target_arch = "wasm32", test))]
+    fn failed(self, id: u64) {
+        // Navigation disposes the request along with the listening section.
+        if self
+            .request
+            .try_get_value()
+            .is_some_and(|current| current.0 == id)
+        {
+            self.status.set(FAILED);
+        }
     }
 }
 
@@ -177,8 +216,13 @@ fn Listening(lines: Vec<Line>, reference: Reference) -> impl IntoView {
     let pair = RwSignal::new(0usize);
     let revealed = RwSignal::new(false);
     let audio = NodeRef::<html::Audio>::new();
-    let status = RwSignal::new("Choose a clip to listen.");
-    let player = Player { audio, status };
+    let status = RwSignal::new(IDLE);
+    let request = StoredValue::new((0, IDLE));
+    let player = Player {
+        audio,
+        status,
+        request,
+    };
     let lines = StoredValue::new(lines);
     let select = move |signal: RwSignal<usize>, value: String| {
         if let Ok(index) = value.parse() {
@@ -191,7 +235,7 @@ fn Listening(lines: Vec<Line>, reference: Reference) -> impl IntoView {
     view! {
         <section id="listen" class="scroll-mt-24 rounded-3xl border border-cyan-300/25 bg-slate-900/80 p-5 sm:p-8">
             <h2 class="text-2xl font-semibold text-white">"Which take sounds closer?"</h2>
-            <p class="mt-2">"Compare two first takes, level-matched to -26 LUFS. Listen for timing and expression before revealing the engines. Your choices stay on this page."</p>
+            <p class="mt-2">"Each line has three engine pairs, each presented in both A/B orders. Compare first takes level-matched to -26 LUFS. Listen for timing and expression before revealing the engines. Your choices stay on this page."</p>
             <div class="my-5 flex flex-wrap gap-4">
                 <label class="flex flex-col gap-1">"Line"
                     <select class="rounded-lg border border-white/20 bg-slate-950 p-3" on:change=move |ev| select(line,event_target_value(&ev))>
@@ -200,7 +244,7 @@ fn Listening(lines: Vec<Line>, reference: Reference) -> impl IntoView {
                 </label>
                 <label class="flex flex-col gap-1">"Blind pair"
                     <select class="rounded-lg border border-white/20 bg-slate-950 p-3" on:change=move |ev| select(pair,event_target_value(&ev))>
-                        {lines.with_value(|all| (0..all[0].pairs.len()).map(|i|view!{<option value=i>{format!("Pair {}", i+1)}</option>}).collect_view())}
+                        {lines.with_value(|all| (0..all[0].pairs.len()).map(|i|view!{<option value=i>{format!("Pair {}, order {}", i/2+1, i%2+1)}</option>}).collect_view())}
                     </select>
                 </label>
             </div>
@@ -217,7 +261,21 @@ fn Listening(lines: Vec<Line>, reference: Reference) -> impl IntoView {
                 }).collect_view()}
             </div>
             <p class="my-3 text-sm" role="status">{move || status.get()}</p>
-            <audio node_ref=player.audio controls preload="none" class="w-full" aria-label="Selected Voice Lab clip" on:error=move |_|status.set("Audio unavailable. Try another clip.")></audio>
+            <audio node_ref=player.audio controls preload="none" class="w-full" aria-label="Selected Voice Lab clip"
+                on:playing=move |_| {
+                    if let Some((_, label)) = request.try_get_value() {
+                        status.set(label);
+                    }
+                }
+                on:error=move |_| {
+                    #[cfg(target_arch = "wasm32")]
+                    if audio.try_get_untracked().flatten().and_then(|a| a.error())
+                        .is_some_and(|error| error.code() != web_sys::MediaError::MEDIA_ERR_ABORTED)
+                    {
+                        status.set(FAILED);
+                    }
+                }
+            ></audio>
             <p class="my-3 text-sm">"Tab to a button, then press Enter or Space. Use the player to pause or seek."</p>
             <button
                 type="button"
@@ -239,6 +297,33 @@ fn Listening(lines: Vec<Line>, reference: Reference) -> impl IntoView {
 mod tests {
     use super::*;
     use leptos_router::location::RequestUrl;
+
+    #[test]
+    fn only_the_current_play_request_can_report_failure() {
+        let owner = Owner::new();
+        let player = owner.with(|| Player {
+            audio: NodeRef::new(),
+            status: RwSignal::new(IDLE),
+            request: StoredValue::new((0, IDLE)),
+        });
+        let first = player.select("A");
+        let second = player.select("B");
+        let current = player.select("A");
+        player.failed(first);
+        player.failed(second);
+        assert_eq!(player.status.get_untracked(), "A");
+        player.failed(current);
+        assert_eq!(player.status.get_untracked(), FAILED);
+        let retry = player.select("A");
+        assert_eq!(player.status.get_untracked(), "A");
+        player.reset();
+        player.failed(retry);
+        assert_eq!(player.status.get_untracked(), IDLE);
+        let last = player.select("B");
+        owner.cleanup();
+        player.failed(last);
+        assert!(player.status.try_get_untracked().is_none());
+    }
 
     #[test]
     fn release_cohorts_and_blind_key_match_the_experiment() {
@@ -297,6 +382,8 @@ mod tests {
                 "1.441 s",
                 "1.622 s",
                 "49 of 97 late · 0 underruns",
+                "Pair 1, order 1",
+                "Pair 3, order 2",
                 "Reveal engines",
                 "preload=\"none\"",
             ] {
