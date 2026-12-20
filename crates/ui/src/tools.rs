@@ -127,6 +127,15 @@ pub const TOOLS_LINKS: &[NavMenuLink] = &[
         external: true,
     },
     NavMenuLink {
+        href: "/tools/voice-lab",
+        label: "Voice Lab",
+        msg: None,
+        subtitle: Some("Blind listening and live conversion delays"),
+        section: None,
+        column: 1,
+        external: false,
+    },
+    NavMenuLink {
         href: "/hunt-os",
         label: "HuntOS (Reignbow Arbiter)",
         msg: Some(Msg::ToolHuntOs),
