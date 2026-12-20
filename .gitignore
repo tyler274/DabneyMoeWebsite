@@ -5,6 +5,13 @@
 # Local recovery-index API/website fetch cache
 /.cache
 
+# Developer checkouts and local configuration
+/.worktrees/
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
 
 # Leptos / Trunk build output
 /dist
