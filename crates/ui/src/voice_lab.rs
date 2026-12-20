@@ -427,7 +427,7 @@ pub fn VoiceLabPage() -> impl IntoView {
                 <p class="font-semibold uppercase tracking-widest text-cyan-300">"Aha / Nihilux · RTX 4090"</p>
                 <h1 class="my-4 text-5xl font-bold tracking-tight text-white sm:text-6xl">"Voice Lab"</h1>
                 <p class="text-xl">"Standalone OmniVoice started speaking first on complete lines. Chatterbox Turbo led when text arrived in clauses. Which sounds more like the speaker?"</p>
-                <nav class="mt-5 flex flex-wrap gap-5 text-cyan-300 underline underline-offset-4" aria-label="Voice Lab sections"><a href="#listen">"Listen blind"</a><a href="#live">"Explore live delay"</a></nav>
+                <nav class="mt-5 flex flex-wrap gap-5 text-cyan-300 underline underline-offset-4" aria-label="Voice Lab sections"><a href="#listen">"Listen blind"</a><a href="#live">"Explore live delay"</a><a href=crate::vtuber::STUDIO_HREF rel="external" on:click=crate::vtuber::open_studio>"Open VTuber Studio"</a></nav>
             </header>
             <section>
                 <h2 class="text-2xl font-semibold text-white">"Time to first speech"</h2>
