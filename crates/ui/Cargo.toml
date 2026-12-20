@@ -40,6 +40,8 @@ web-sys = { version = "0.3", optional = true, features = [
   "FocusOptions",
   "Geolocation",
   "Headers",
+  "HtmlAudioElement",
+  "HtmlMediaElement",
   "HtmlCanvasElement",
   "HtmlElement",
   "HtmlInputElement",
