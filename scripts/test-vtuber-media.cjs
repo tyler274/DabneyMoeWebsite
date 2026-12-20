@@ -150,6 +150,9 @@ async function test() {
       await page.evaluate(() => { gain.gain.value = 0.2; });
       await until(() => pose.active && pose.open > 0.5 && pose.form < -0.3);
       if (!loss) await page.evaluate(async () => {
+        // Let both MediaRecorder and the worklet receive the first tone.
+        // The mouth analyser can react before a single capture packet arrives.
+        await new Promise(resolve => setTimeout(resolve, 300));
         // Force a discontinuity in the actual selected track, not the renderer.
         await gain.context.suspend();
         await new Promise(resolve => setTimeout(resolve, 400));
