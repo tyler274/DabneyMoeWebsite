@@ -3,12 +3,22 @@
 # mismatch cannot overwrite the evidence or accidentally ship new output.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-export CARGO_BUILD_JOBS=4 CARGO_PROFILE_DEV_DEBUG=0
+export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-4} CARGO_PROFILE_DEV_DEBUG=0
 export VT_SEED=${VT_SEED:-513} VT_CASES=${VT_CASES:-256}
 mkdir -p target/failures
 printf 'VT_SEED=%s VT_CASES=%s\n' "$VT_SEED" "$VT_CASES" | tee target/failures/replay.txt
 (cd public/vtuber/studio/aha && sha256sum --strict -c SHA256SUMS)
-python3 scripts/test_ci_scope.py
+python3 - <<'PY'
+from pathlib import Path
+
+studio = Path('public/vtuber/studio')
+for path in [studio / 'renderer.js', studio / 'renderer_bg.wasm', *(studio / 'aha').iterdir()]:
+    data = path.read_bytes()
+    for prefix in (b'/home/', b'/Users/', b'/root/', b'/nix/store/', b'/tmp/', b'\\Users\\', bytes(Path.cwd())):
+        if prefix in data:
+            raise SystemExit(f'Local path in {path}: {prefix!r}')
+PY
+python3 -B scripts/test_ci_scope.py
 bash scripts/run-verus.sh
 (
   cd crates/vtuber-studio

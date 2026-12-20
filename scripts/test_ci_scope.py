@@ -20,6 +20,16 @@ class ScopeTests(unittest.TestCase):
             with patch('ci_scope.changed_paths', return_value=([path], None)):
                 self.assertEqual(ci_scope.select('push', {})[:3], (expected,) * 3)
 
+    def test_required_status_fails_closed(self):
+        from pathlib import Path
+        workflow = Path('.github/workflows/ci.yml').read_text()
+        status = workflow.split('\n  test:\n')[1].split('\n  workspace-tests:\n')[0]
+        self.assertIn('name: Test suite\n', status)
+        self.assertIn("if: always() && needs.scope.outputs.build != 'false'", status)
+        self.assertIn('needs: [scope, workspace-tests, vtuber]', status)
+        for job in ('scope', 'workspace-tests', 'vtuber'):
+            self.assertIn("test '${{ needs." + job + ".result }}' = success", status)
+
     def test_deploy_requires_gate(self):
         from pathlib import Path
         workflow = Path('.github/workflows/ci.yml').read_text()

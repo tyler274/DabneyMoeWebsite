@@ -452,9 +452,22 @@ jobs:
           path: src-tauri/gen/android/app/build/outputs/bundle/**/*.aab
           if-no-files-found: warn
           retention-days: 7
-  # Test suite.
+  # Keep both suites parallel. The required status must fail, not skip, when
+  # either suite fails or never runs on a build change.
   test:
     name: Test suite
+    needs: [scope, workspace-tests, vtuber]
+    if: always() && needs.scope.outputs.build != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require workspace and renderer verification
+        run: |
+          test '${{ needs.scope.result }}' = success
+          test '${{ needs.workspace-tests.result }}' = success
+          test '${{ needs.vtuber.result }}' = success
+  workspace-tests:
+    name: Workspace tests
     needs: [scope, build-ci-image]
     if: needs.scope.outputs.build == 'true'
     runs-on: ubuntu-latest
