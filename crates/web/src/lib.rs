@@ -2086,14 +2086,19 @@ mod tests {
             )
             .await
             .unwrap();
-        assert!(redirect.status().is_redirection());
-        assert_eq!(
-            redirect
-                .headers()
-                .get(header::LOCATION)
-                .and_then(|v| v.to_str().ok()),
-            Some("/vtuber/demo/")
-        );
+        assert_eq!(redirect.status(), StatusCode::PERMANENT_REDIRECT);
+        assert_eq!(redirect.headers()[header::LOCATION], "/vtuber/demo/");
+        let head = app
+            .clone()
+            .oneshot(
+                Request::head("/vtuber/demo?lang=en")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(head.status(), StatusCode::PERMANENT_REDIRECT);
+        assert_eq!(head.headers()[header::LOCATION], "/vtuber/demo/?lang=en");
 
         let fetch = |uri: String| {
             let app = app.clone();
@@ -2141,6 +2146,9 @@ mod tests {
         );
         for name in assets {
             let asset = fetch(format!("/vtuber/demo/{name}")).await;
+            if name.ends_with(".wasm") {
+                assert_eq!(asset.headers()[header::CONTENT_TYPE], "application/wasm");
+            }
             assert_eq!(
                 asset
                     .headers()
@@ -2165,7 +2173,8 @@ mod tests {
             "LICENSE-MIT.txt",
             "LICENSE-APACHE.txt",
         ] {
-            fetch(format!("/vtuber/demo/{notice}")).await;
+            let response = fetch(format!("/vtuber/demo/{notice}")).await;
+            assert_eq!(response.headers()[header::CACHE_CONTROL], "no-cache");
         }
         let notice = std::fs::read_to_string(demo_dir.join("NOTICE.txt")).unwrap();
         for text in [

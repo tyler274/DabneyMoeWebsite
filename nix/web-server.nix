@@ -29,8 +29,8 @@ let
   ];
 
   # Filter the source tree for Rust/WASM/Tailwind compilation so changes to
-  # static assets under `public/` (other than `public/recovery/index.json`,
-  # which `crates/ui` embeds via `include_str!`), docs, infra, or CI scripts
+  # static assets under `public/` (except the two embedded JSON inputs
+  # listed below), docs, infra, or CI scripts
   # never invalidate the compiled server derivation.
   rustSrc = pkgs.lib.cleanSourceWith {
     inherit src;
@@ -57,6 +57,8 @@ let
             pkgs.lib.hasPrefix "public/" rel
             && rel != "public/recovery"
             && rel != "public/recovery/index.json"
+            && rel != "public/voice-lab"
+            && rel != "public/voice-lab/snapshot.json"
           );
       in
       !isTopExcluded && !isPublicExcluded && pkgs.lib.cleanSourceFilter path type;

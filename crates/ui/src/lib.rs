@@ -35,6 +35,7 @@ pub mod privacy;
 pub mod recovery_search;
 pub mod sections;
 pub mod tools;
+mod voice_lab;
 pub mod vtuber;
 
 use leptos::prelude::*;
@@ -147,6 +148,10 @@ pub fn AppWithMode(mode: AppShellMode) -> impl IntoView {
                     <Route path=StaticSegment("ownership") view=ownership::OwnershipReportPage />
                     <Route path=StaticSegment("community-policy") view=CommunityPolicyPage />
                     <Route path=StaticSegment("vtuber") view=vtuber::VtuberPage />
+                    <Route
+                        path=(StaticSegment("tools"), StaticSegment("voice-lab"))
+                        view=voice_lab::VoiceLabPage
+                    />
                     <Route
                         path=(StaticSegment("tools"), StaticSegment("recovery"))
                         view=recovery_search::RecoveryToolPage
