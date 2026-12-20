@@ -1,0 +1,12 @@
+MediaPipe Tasks Vision, Google and The MediaPipe Authors
+@mediapipe/tasks-vision 0.10.35, Apache License 2.0 (LICENSE.txt)
+https://www.npmjs.com/package/@mediapipe/tasks-vision/v/0.10.35
+Unmodified vision_bundle.mjs, vision_wasm_module_internal.js and .wasm.
+
+Google MediaPipe Face Landmarker, float16 bundle version 1, Apache License 2.0 (LICENSE.txt)
+https://huggingface.co/litert-community/MediaPipe-FaceLandmarker
+https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker
+https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
+Unmodified model for on-device face detection, landmark and blendshape estimation.
+
+The project script scripts/stage-vtuber-tracking.py pins the upstream downloads by SHA-256.

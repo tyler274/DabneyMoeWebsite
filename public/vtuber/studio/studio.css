@@ -1,0 +1,22 @@
+:root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#0a1020;color:#f4f6ff;accent-color:#60e2d0}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{max-width:1440px;margin:auto;padding:clamp(1rem,3vw,3rem)}
+header,footer,.readout{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;color:#aebed5;font-size:.9rem}
+footer{justify-content:flex-start;margin-top:2rem}
+a,code,output,[role=status]{color:#80ebdb;overflow-wrap:anywhere}
+h1{font-size:clamp(2rem,4vw,3.25rem);line-height:1.1;margin:1.5rem 0 .5rem;letter-spacing:-.045em}
+h2{font-size:1.25rem;margin:1.35rem 0 .65rem}h2:first-child{margin-top:0}
+p{color:#bfcae0;margin:.5rem 0 1rem}p:empty{display:none}
+.desk{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(20rem,1fr);gap:1.2rem;align-items:start;margin-top:1.5rem}
+.stage{display:grid;gap:.9rem}
+section,canvas{border:1px solid #2b3955;border-radius:1rem;background:#121c30;overflow-wrap:anywhere}
+section{padding:clamp(1rem,2vw,1.5rem)}
+canvas,video,audio{display:block;width:100%;height:auto}canvas{aspect-ratio:16/9;background:#1a2136}video,audio{margin:.75rem 0}video{max-height:20rem}
+button,input,select{font:inherit;max-width:100%;margin:.25rem .25rem .25rem 0;vertical-align:middle}
+button,select,input[type=file]::file-selector-button{background:#23324c;color:inherit;border:1px solid #485b79;border-radius:.65rem;padding:.6rem .85rem;cursor:pointer}
+button:hover:enabled,button[aria-pressed=true]{background:#80ebdb;color:#071e22;border-color:#80ebdb}
+button:disabled,input:disabled,select:disabled{opacity:.52;cursor:not-allowed}
+label{display:block;margin-top:.7rem;font-weight:550}label input,label select{margin-left:.5rem}input[type=file],select{display:block;margin-left:0}input[type=range]{width:min(55%,22rem)}
+:focus-visible{outline:3px solid #ffcd74;outline-offset:4px}section a{display:inline-block;margin:.4rem .75rem .4rem 0}
+@media(max-width:850px){.desk{grid-template-columns:1fr}header span{display:none}}

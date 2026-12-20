@@ -46,6 +46,7 @@ let
             "anubis"
             "rawPics"
             "scripts"
+            "crates/vtuber-studio"
             ".github"
             ".devcontainer"
             ".githooks"
@@ -273,6 +274,17 @@ let
       chmod -R u+w "$out/share/site"
       cp -r ${publicAssets}/. "$out/share/site/"
       cp -r ${compiled}/share/voice-runtime/. "$out/share/voice-runtime/"
+      cd "$out/share/site/vtuber"
+      for asset in demo/{index.html,COPYRIGHT.txt,LICENSE-APACHE.txt,LICENSE-MIT.txt,NOTICE.txt} \
+        demo/ayagami-demo-*.{js,wasm,wasm.module.js} \
+        studio/{index.html,studio.css,studio.js,renderer.js,renderer_bg.wasm} \
+        studio/aha/{aha.glb,rig.json,credits.txt,SHA256SUMS} \
+        studio/media/{media.js,capture.js,flac-worker.js,libflac.min.wasm.js,libflac.min.wasm.wasm,codec-licenses.txt} \
+        studio/tracking/{tracking.js,pose.js,worker.js} \
+        studio/tracking/vendor/{LICENSE.txt,NOTICE.txt,face_landmarker.task,vision_bundle.mjs,vision_wasm_module_internal.js,vision_wasm_module_internal.wasm}; do
+        test -s "$asset" || { echo "Missing VTuber asset: $asset" >&2; exit 1; }
+      done
+      (cd studio/aha && sha256sum -c SHA256SUMS)
     '';
 
   # The release SSR build: `$out/bin/web` (server binary) plus

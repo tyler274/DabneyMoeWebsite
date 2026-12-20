@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VTuber Studio | dabney.moe</title>
+  <link rel="stylesheet" href="./studio.css">
+  <script type="module" src="./studio.js"></script>
+</head>
+<body>
+<header><a href="/vtuber">&larr; Studio overview</a><span>dabney.moe / tools</span></header>
+<main>
+  <h1>VTuber Studio</h1>
+  <p>Preview Aha or open your own Live2D ZIP. Devices are optional. Only the avatar and converted voice are recorded, never webcam footage. Nothing is uploaded.</p>
+  <div class="desk">
+    <div class="stage">
+      <canvas width="1280" height="720" aria-label="Avatar preview"></canvas>
+      <div class="readout"><span id="state" role="status">Loading renderer...</span><output id="rate">720p</output></div>
+      <section>
+        <h2>Avatar</h2>
+        <button id="aha" aria-pressed="true">Aha &middot; 3D</button>
+        <button id="live" aria-pressed="false" disabled>Ayagami &middot; Live2D</button>
+        <label>Local Live2D ZIP <input type="file" accept=".zip,application/zip" id="archive" disabled></label>
+        <label>Zoom <input id="zoom" type="range" min="0.35" max="2.25" step="0.05" value="1"></label>
+        <label>Preview expression <select id="pose">
+          <option value="">Follow inputs</option><option value="turn">Head turn</option><option value="gaze">Look right</option><option value="wink">Left wink</option><option value="blink">Blink</option><option value="brow">Raise brows</option><option value="smile">Smile</option><option value="open">Open mouth</option>
+        </select></label>
+      </section>
+      <section><h2>Face tracking</h2><div id="tracking"></div><p role="status" id="tracking-status"></p></section>
+    </div>
+    <section><div id="media"></div><p role="status" id="media-status"></p></section>
+  </div>
+</main>
+<footer>
+  <a href="/tools/voice-lab">Voice Lab</a>
+  <a href="../demo/">Model-free viewer</a>
+  <a href="./aha/credits.txt">Aha credits</a>
+  <a href="../demo/NOTICE.txt">Ayagami notices</a>
+  <a href="./tracking/vendor/NOTICE.txt">Tracking notices</a>
+  <a href="./media/codec-licenses.txt">Audio licenses</a>
+</footer>
+</body>
+</html>

@@ -45,6 +45,14 @@ jobs:
           HAIR_BACKEND: webgl2
           HAIR_SKIP_BENCH: '1'
         run: node scripts/test-vtuber-hair.cjs
+      - name: Exercise synthetic media, tracking and isolated faults
+        env:
+          NODE_PATH: ${{ github.workspace }}/scripts/vtuber/node_modules
+        run: |
+          node scripts/vtuber/properties.mjs
+          node scripts/vtuber/chaos.cjs
+          node scripts/test-vtuber-tracking.mjs
+          node scripts/test-vtuber-media.cjs
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

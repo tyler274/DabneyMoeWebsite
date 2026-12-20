@@ -91,9 +91,8 @@ where
     router.route("/ownership.json", axum::routing::get(ownership_json))
 }
 
-/// Mount the self-hosted Ayagami model viewer, a static Trunk build that
-/// `scripts/sync-ayagami-demo.sh` writes to `public/vtuber/demo`, under
-/// `/vtuber/demo/`. The build's asset URLs are absolute under that prefix.
+/// Mount the model-free Trunk viewer and the standalone recording studio
+/// under separate `/vtuber/demo/` and `/vtuber/studio/` roots.
 #[cfg(feature = "ssr")]
 pub fn mount_vtuber_demo_static<S>(router: axum::Router<S>, site_root: &str) -> axum::Router<S>
 where
@@ -107,12 +106,16 @@ where
     let demo_dir = PathBuf::from(site_root).join("vtuber/demo");
 
     let redirect_demo_root = |req: axum::extract::Request, next: Next| async move {
-        if matches!(*req.method(), Method::GET | Method::HEAD)
-            && req.uri().path() == ui::vtuber::DEMO_HREF.trim_end_matches('/')
+        if let Some(root) = [ui::vtuber::DEMO_HREF, ui::vtuber::STUDIO_HREF]
+            .into_iter()
+            .find(|root| {
+                matches!(*req.method(), Method::GET | Method::HEAD)
+                    && req.uri().path() == root.trim_end_matches('/')
+            })
         {
             let target = match req.uri().query() {
-                Some(q) if !q.is_empty() => format!("{}?{q}", ui::vtuber::DEMO_HREF),
-                _ => ui::vtuber::DEMO_HREF.to_string(),
+                Some(q) if !q.is_empty() => format!("{root}?{q}"),
+                _ => root.to_string(),
             };
             return Redirect::permanent(&target).into_response();
         }
@@ -124,7 +127,14 @@ where
         .layer(from_fn(vtuber_demo_headers))
         .layer(tower_http::compression::CompressionLayer::new());
 
+    let studio = axum::Router::new()
+        .fallback_service(tower_http::services::ServeDir::new(
+            PathBuf::from(site_root).join("vtuber/studio"),
+        ))
+        .layer(from_fn(vtuber_demo_headers))
+        .layer(tower_http::compression::CompressionLayer::new());
     router
+        .nest_service(ui::vtuber::STUDIO_HREF.trim_end_matches('/'), studio)
         .nest_service(ui::vtuber::DEMO_HREF.trim_end_matches('/'), demo_service)
         .layer(from_fn(redirect_demo_root))
 }
@@ -141,9 +151,10 @@ async fn vtuber_demo_headers(
 
     req.headers_mut().remove(header::IF_MODIFIED_SINCE);
     req.headers_mut().remove(header::IF_UNMODIFIED_SINCE);
-    let content_hashed = [".js", ".wasm"]
-        .iter()
-        .any(|extension| req.uri().path().ends_with(extension));
+    let content_hashed = req.uri().path().starts_with("/ayagami-demo-")
+        && [".js", ".wasm"]
+            .iter()
+            .any(|extension| req.uri().path().ends_with(extension));
 
     let mut resp = next.run(req).await;
     resp.headers_mut().remove(header::LAST_MODIFIED);
@@ -1998,7 +2009,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn vtuber_demo_page_is_server_rendered_without_a_character() {
+    async fn vtuber_studio_landing_links_both_apps_without_loading_them() {
         use leptos::prelude::LeptosOptions;
         use leptos_axum::LeptosRoutes;
 
@@ -2028,7 +2039,10 @@ mod tests {
             .replace("&#39;", "'")
             .replace("&amp;", "&");
         for text in [
-            "Model viewer demo",
+            "VTuber Studio",
+            "href=\"/vtuber/studio/\"",
+            "href=\"/tools/voice-lab\"",
+            "https://github.com/tyler274/DabneyMoeWebsite/blob/main/docs/vtuber-hair.md",
             "The viewer ships with no model and no character.",
             "href=\"/vtuber/demo/\"",
             "href=\"https://github.com/AyagamiDev/ayagami\"",
@@ -2051,6 +2065,9 @@ mod tests {
                 "character or résumé copy leaked onto the demo page: {banned}"
             );
         }
+        for asset in ["studio.js", "renderer_bg.wasm", "aha.glb", "ayagami-demo-"] {
+            assert!(!html.contains(asset), "eagerly loaded {asset}");
+        }
         let article = html
             .split("<article")
             .nth(1)
@@ -2066,8 +2083,8 @@ mod tests {
         let link = ui::tools::TOOLS_LINKS
             .iter()
             .find(|link| link.href == "/vtuber")
-            .expect("tools menu links to the model viewer demo");
-        assert_eq!(link.label, "Model viewer demo");
+            .expect("tools menu links to the studio landing page");
+        assert_eq!(link.label, "VTuber Studio");
     }
 
     #[tokio::test]
@@ -2120,6 +2137,60 @@ mod tests {
             }
         };
 
+        let redirect = app
+            .clone()
+            .oneshot(
+                Request::head("/vtuber/studio?test=1")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(redirect.status(), StatusCode::PERMANENT_REDIRECT);
+        assert_eq!(
+            redirect.headers()[header::LOCATION],
+            "/vtuber/studio/?test=1"
+        );
+        for name in [
+            "",
+            "studio.js",
+            "studio.css",
+            "renderer.js",
+            "renderer_bg.wasm",
+            "aha/aha.glb",
+            "aha/rig.json",
+            "aha/credits.txt",
+            "aha/SHA256SUMS",
+            "tracking/tracking.js",
+            "tracking/pose.js",
+            "tracking/worker.js",
+            "tracking/vendor/vision_bundle.mjs",
+            "tracking/vendor/vision_wasm_module_internal.js",
+            "tracking/vendor/vision_wasm_module_internal.wasm",
+            "tracking/vendor/face_landmarker.task",
+            "tracking/vendor/NOTICE.txt",
+            "tracking/vendor/LICENSE.txt",
+            "media/media.js",
+            "media/capture.js",
+            "media/flac-worker.js",
+            "media/libflac.min.wasm.js",
+            "media/libflac.min.wasm.wasm",
+            "media/codec-licenses.txt",
+        ] {
+            let asset = fetch(format!("/vtuber/studio/{name}")).await;
+            assert_eq!(asset.headers()[header::CACHE_CONTROL], "no-cache");
+            if name.ends_with(".wasm") {
+                assert_eq!(asset.headers()[header::CONTENT_TYPE], "application/wasm");
+            } else if name.ends_with(".js") || name.ends_with(".mjs") {
+                assert!(
+                    asset.headers()[header::CONTENT_TYPE]
+                        .to_str()
+                        .unwrap()
+                        .contains("javascript"),
+                    "{name}"
+                );
+            }
+        }
         let index = fetch("/vtuber/demo/".to_owned()).await;
         assert_eq!(
             index

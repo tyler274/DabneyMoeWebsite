@@ -28,6 +28,33 @@ mutants = {
 }
 
 
+# Translate only this restricted sequence of JS integer guards and returns.
+# No JS coercions: production supplies numeric state/event and a boolean owner.
+media = Path('public/vtuber/studio/media/media.js').read_text()
+steps = re.findall(r'function recordingStep\(state, event, current\) \{\n(.*?)\n\}', media, re.S)
+if len(steps) != 1 or media.count('recordingStep(') != 3:
+    sys.exit('Missing recording policy or production call')
+source += '\npub fn recording_step(state: u32, event: u32, current: bool) -> u32 {\n'
+for line in steps[0].splitlines():
+    guard = re.fullmatch(r'  if \((!current|(?:state === [0-3] && )?event === [0-3])\) return (state|[0-3]);', line)
+    if guard:
+        condition, value = guard.groups()
+        source += 'if ' + condition.replace('===', '==') + ' { return ' + value + '; }\n'
+    elif line != '  return state;':
+        sys.exit(f'Unsupported recording policy: {line}')
+if not steps[0].endswith('  return state;') or steps[0].count('  return state;') != 1:
+    sys.exit('Missing recording fallback')
+source += 'state\n}\n'
+contracts['recording_step'] = '''!current ==> out == state,
+        state <= 3 ==> out <= 3,
+        current ==> out == if event == 3 { 3 }
+            else if state == 0 && event == 0 { 1 }
+            else if state == 1 && event == 1 { 2 }
+            else if state == 2 && event == 2 { 3 }
+            else { state }'''
+mutants['recording_step'] = ('if !current { return state; }', 'if current { return state; }')
+
+
 def check(body, name):
     if re.search(r'#|!\s*[({\[]|\b(assume\w*|admit|axiom|external\w*|unsafe|uninterp|broadcast|proof|spec|requires|ensures|include|mod)\b', body):
         sys.exit('Unchecked construct in policy')
