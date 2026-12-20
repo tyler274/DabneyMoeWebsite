@@ -3,14 +3,12 @@ use glam::{Mat4, Quat, Vec3};
 
 // The torso is stationary in Aha's model space. Each side's grid stores
 // outward garment depth in metres, from the waist to the neckline.
-const WIDTH: usize = 401;
-const HEIGHT: usize = 321;
+use crate::policy::{COLUMNS, HEIGHT, ROWS, WIDTH, bilinear, cell, tile};
 const CELL: f32 = 0.001;
 const BOTTOM: f32 = 1.10;
 const EDGE_SLOPE: f32 = 1.5;
 const TILE: usize = 10;
-const COLUMNS: usize = WIDTH.div_ceil(TILE);
-const ROWS: usize = HEIGHT.div_ceil(TILE);
+const _: () = assert!(COLUMNS == WIDTH.div_ceil(TILE) && ROWS == HEIGHT.div_ceil(TILE));
 
 #[derive(Default)]
 struct Garment(Vec<f32>);
@@ -39,7 +37,7 @@ impl Garment {
                 let s = w.cross(v).z / det;
                 let t = u.cross(w).z / det;
                 if s >= 0. && t >= 0. && s + t <= 1. {
-                    let d = &mut self.0[y * WIDTH + x];
+                    let d = &mut self.0[cell(x, y)];
                     *d = d.max(a.z + s * u.z + t * v.z);
                 }
             }
@@ -92,7 +90,7 @@ impl Garment {
         let (x, y) = Self::grid(p);
         let x = x.clamp(0., (WIDTH - 2) as f32);
         let y = y.clamp(0., (HEIGHT - 2) as f32);
-        let i = y as usize * WIDTH + x as usize;
+        let i = bilinear(x as usize, y as usize);
         let row = |j| self.0[j] + x.fract() * (self.0[j + 1] - self.0[j]);
         row(i) + y.fract() * (row(i + WIDTH) - row(i))
     }
@@ -192,7 +190,7 @@ impl Contact {
                                     for x in
                                         x0 as usize / TILE..=(x1 as usize / TILE).min(COLUMNS - 1)
                                     {
-                                        triangles[y * COLUMNS + x].push(t);
+                                        triangles[tile(x, y)].push(t);
                                     }
                                 }
                             }
@@ -279,7 +277,7 @@ impl Contact {
         if !(0.0..WIDTH as f32).contains(&x) || !(0.0..HEIGHT as f32).contains(&y) {
             return None;
         }
-        self.triangles[y as usize / TILE * COLUMNS + x as usize / TILE]
+        self.triangles[tile(x as usize / TILE, y as usize / TILE)]
             .iter()
             .filter_map(|&[a, b, c]| {
                 let (u, v, w) = (b - a, c - a, p - a);

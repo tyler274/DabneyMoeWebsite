@@ -1,6 +1,9 @@
 #![cfg(any(target_arch = "wasm32", test))]
 use serde::Deserialize;
 mod hair;
+mod policy;
+#[cfg(test)]
+mod resilience;
 mod rig;
 
 #[cfg(test)]

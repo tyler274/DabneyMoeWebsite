@@ -1,0 +1,46 @@
+name: VTuber verification
+on:
+  workflow_call:
+  schedule:
+    - cron: '17 5 * * *'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CARGO_BUILD_JOBS: '4'
+      VT_SEED: ${{ github.event_name == 'schedule' && github.run_number || '513' }}
+      VT_CASES: ${{ github.event_name == 'schedule' && '8192' || '256' }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: DeterminateSystems/nix-installer-action@v22
+        with:
+          use-flakehub: false
+      - name: Install pinned compiler for Verus
+        run: nix develop -c rustup toolchain install 1.100.1 --profile minimal --no-self-update
+      - name: Verify contracts, mutations, native tests, WASM lint and byte parity
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: nix develop -c bash scripts/verify-renderer.sh
+      - name: Install locked browser fixtures
+        run: |
+          npm ci --prefix scripts/vtuber --ignore-scripts --no-audit
+          scripts/vtuber/node_modules/.bin/playwright-core install --with-deps --only-shell chromium
+      - name: Check hair attachment in software WebGL2, not hardware FPS
+        env:
+          NODE_PATH: ${{ github.workspace }}/scripts/vtuber/node_modules
+          HAIR_BACKEND: webgl2
+          HAIR_SKIP_BENCH: '1'
+        run: node scripts/test-vtuber-hair.cjs
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: vtuber-failures-${{ github.run_id }}
+          path: |
+            target/failures/
+            crates/vtuber-studio/target/failures/
+          retention-days: 7

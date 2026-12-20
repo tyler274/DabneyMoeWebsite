@@ -1,5 +1,5 @@
 use super::AvatarFrame;
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result};
 use ayagami::{
     file::ParsedModel,
     meta,
@@ -35,11 +35,8 @@ impl Live {
             let file = archive.by_path(path)?;
             let mut bytes = Vec::new();
             file.take(budget + 1).read_to_end(&mut bytes)?;
-            ensure!(
-                bytes.len() as u64 <= budget,
-                "Model exceeds 256 MiB unpacked"
-            );
-            budget -= bytes.len() as u64;
+            budget = crate::policy::debit(budget, bytes.len() as u64)
+                .context("Model exceeds 256 MiB unpacked")?;
             Ok(bytes)
         };
         let info: meta::Model3 = serde_json::from_slice(&read(path.clone())?)?;

@@ -29,6 +29,7 @@ web-sys = { version = "0.3", features = ["HtmlCanvasElement"] }
 zip = { version = "8.6", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
+zip = { version = "8.6", default-features = false, features = ["deflate"] }
 gltf = { version = "1.4", default-features = false, features = ["names", "utils"] }
 
 [profile.release]

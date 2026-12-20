@@ -82,6 +82,20 @@ fn attached(hair: &Hair, matrices: &[Mat4; 400]) {
 }
 
 #[test]
+fn seeded_attachment_with_irregular_frame_times() {
+    let (mut next, cases) = crate::resilience::campaign();
+    let mut hair = aha();
+    let mut time = 0.;
+    for _ in 0..cases {
+        time += [0., 7., 16., 33., 64., 501.][next() as usize % 6];
+        let mut angle = || (next() as f32 / u32::MAX as f32 - 0.5) * 1.2;
+        let head = Quat::from_euler(glam::EulerRot::YXZ, angle(), angle(), angle());
+        let matrices = frame(&mut hair, time, head);
+        attached(&hair, &matrices);
+    }
+}
+
+#[test]
 fn turn_and_settle() {
     let mut reference = None;
     for fps in [30, 60, 90, 120, 144] {

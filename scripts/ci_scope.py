@@ -62,6 +62,9 @@ TAURI_FILES = {
 
 
 def skippable(path):
+    # Packaged notices and fixture inputs are release assets even in Markdown.
+    if path.startswith(("public/vtuber/", "crates/vtuber-studio/", "scripts/vtuber/")):
+        return False
     return path.endswith(".md") or path.startswith(SKIP_PREFIXES) or path in SKIP_FILES
 
 
