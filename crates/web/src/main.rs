@@ -57,7 +57,7 @@ async fn main() {
         );
     }
 
-    let runtime = voice_runner::runtime(addr);
+    let runtime = voice_runner::runtime();
     let available = ui::VoiceRuntimeAvailable(runtime.is_some());
     let site_routes = web::mount_ownership_json(web::mount_legacy_redirects(
         web::mount_removed_pages(Router::new()),

@@ -1,13 +1,13 @@
-"""Offline, local proof only. From the website root:
+"""Offline provisioning for dabney.moe. From the website root:
 
 nix develop --command python crates/web/runner/stage.py VL3 VL1 --emscripten ROOT
 
 VL3: output of rebuild.py with the path-remapped OmniVoice build.
 VL1: extracted v1 release root or the original voice-lab-v1.zip.
 ROOT: Emscripten 6.0.9 share/emscripten directory used for the build.
-Mount only the staged output read-only for local testing. A separate decision is
-required before public serving. Staging does not download weights, rebuild the
-engine, certify legal compliance or authorize redistribution.
+Use --output crates/web/runner/runtime for an initial package. For verification,
+rebuild into a new directory and compare with the embedded release via test_stage.py.
+Staging does not download weights, rebuild the engine or grant reuse rights.
 """
 import argparse
 import hashlib
@@ -140,6 +140,8 @@ def notices(lab, emscripten):
         'v1/NOTICE.txt: Aha / Nihilux recordings, excerpts, transcripts and generated examples are\n'
         'included with permission for this comparison. No general license to reuse\n'
         'the voice or recordings is granted. No model weights are included.',
+        'Separate permission for dabney.moe: visitors may generate their own text in Aha’s voice\n'
+        'using this website. This does not grant general reuse rights or change the v1 terms.',
         'No model weights included. OmniVoice weights: CC BY-NC, noncommercial only.\n'
         'https://huggingface.co/k2-fsa/OmniVoice/blob/3fc979d1cd72492cd679c5ac2611e0d7ac047ba1/README.md',
         f'audio.cpp https://github.com/0xShug0/audio.cpp/tree/{ENGINE}',
@@ -180,11 +182,12 @@ def notices(lab, emscripten):
             body = package.read('emdawnwebgpu_pkg/' + name).decode()
             sections.extend([name, '\n'.join(body.splitlines()[:count])])
     sections.extend(controller_notices())
-    text = '\n\n'.join(section.replace('\r\n', '\n').strip() for section in sections) + '\n'
+    text = '\n\n'.join(section.replace('\r\n', '\n').strip() for section in sections)
+    text = '\n'.join(line.rstrip() for line in text.split('\n')) + '\n'
     # Pin the assembled result too: omissions, moved excerpts or changed license
     # discovery must trigger review even if each remaining input is authentic.
     return checked(text.encode('utf-8'),
-                   '398f679eae8c0c1f77092347206e06b2a061dc4f189dbdd1c4979a8bf0300c97',
+                   '135964b3c26b2f7568a437cec19d8f178b4e70e006a225d6c4eaffe68f8fe7c9',
                    'runtime notice inventory')
 
 
@@ -237,7 +240,7 @@ def stage(lab, release, emscripten, output):
                 raise ValueError(f'Unexpected build path in {name}')
             (out / name).write_bytes(data)
         out.rename(output)
-    print('Local staging complete. Public serving requires separate approval.')
+    print('Verified five-file Voice Lab bundle for dabney.moe. No weights included.')
 
 
 if __name__ == '__main__':

@@ -71,6 +71,7 @@ WORKDIR /app
 COPY --from=builder /src/target/release/web /app/web
 COPY --from=builder /src/target/release/hash.txt /app/hash.txt
 COPY --from=builder /src/target/site /app/site
+COPY --from=builder /src/crates/web/runner/runtime /app/voice-runtime
 
 ENV LEPTOS_OUTPUT_NAME=dabney \
     LEPTOS_HASH_FILES=true \
@@ -78,6 +79,7 @@ ENV LEPTOS_OUTPUT_NAME=dabney \
     LEPTOS_SITE_PKG_DIR=pkg \
     LEPTOS_SITE_ADDR=0.0.0.0:8080 \
     LEPTOS_ENV=PROD \
+    VOICE_RUNTIME_DIR=/app/voice-runtime \
     RUST_LOG=info \
     SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
 

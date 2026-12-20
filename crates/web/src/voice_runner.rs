@@ -1,8 +1,15 @@
 //! Separate document and worker policy. Never wrap the Leptos router in these headers.
-use axum::{body::Bytes, middleware, response::Html, routing::get, Router};
+use axum::{
+    body::Bytes,
+    http::StatusCode,
+    middleware,
+    response::{Html, IntoResponse},
+    routing::get,
+    Router,
+};
 use http::{header::CONTENT_TYPE, HeaderValue};
 use sha2::{Digest, Sha256};
-use std::{net::SocketAddr, path::Path};
+use std::path::Path;
 
 const CSP: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; worker-src 'self' blob:; connect-src 'self'; media-src blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
@@ -30,7 +37,7 @@ const FILES: [(&str, &str, &str); 5] = [
     (
         "notices.txt",
         "text/plain; charset=utf-8",
-        "398f679eae8c0c1f77092347206e06b2a061dc4f189dbdd1c4979a8bf0300c97",
+        "135964b3c26b2f7568a437cec19d8f178b4e70e006a225d6c4eaffe68f8fe7c9",
     ),
 ];
 
@@ -52,29 +59,23 @@ fn verified(dir: &Path) -> Option<Runtime> {
         .collect()
 }
 
-pub fn runtime(addr: SocketAddr) -> Option<Runtime> {
+pub fn runtime() -> Option<Runtime> {
     let dir = std::env::var_os("VOICE_RUNTIME_DIR")?;
-    // For local proof only. No runtime is provisioned in the public image.
-    if addr.ip().is_loopback() {
-        if let Some(bundle) = verified(Path::new(&dir)) {
-            return Some(bundle);
-        }
+    if let Some(bundle) = verified(Path::new(&dir)) {
+        return Some(bundle);
     }
-    tracing::warn!("Voice generation requires a loopback listener and verified runtime");
+    tracing::warn!("Voice generation requires a verified runtime");
     None
 }
 
 pub fn routes(runtime: Option<Runtime>) -> Router {
-    let document = if runtime.is_some() {
-        include_str!("../runner/index.html")
-    } else {
-        r#"<!doctype html><html lang="en"><meta charset="utf-8"><title>Voice Lab</title><p>Local generation is not installed. <a href="/tools/voice-lab#listen">Listen to recorded comparisons</a></p></html>"#
-    };
-    let mut router = Router::new().route(
-        "/tools/voice-lab/local",
-        get(move || async move { Html(document) }),
-    );
+    let mut router = Router::new();
     if let Some(mut files) = runtime {
+        let document = include_str!("../runner/index.html");
+        router = router.route(
+            "/tools/voice-lab/local",
+            get(move || async move { Html(document) }),
+        );
         files.extend([
             (
                 "page.js",
@@ -96,6 +97,21 @@ pub fn routes(runtime: Option<Runtime>) -> Router {
             router = router.route(
                 &format!("/tools/voice-lab/{name}"),
                 get(move || async move { ([(CONTENT_TYPE, mime)], data) }),
+            );
+        }
+    } else {
+        router = router.route(
+            "/tools/voice-lab/local",
+            get(|| async { StatusCode::NOT_FOUND.into_response() }),
+        );
+        for name in FILES
+            .iter()
+            .map(|f| f.0)
+            .chain(["page.js", "worker.js", "style.css"])
+        {
+            router = router.route(
+                &format!("/tools/voice-lab/{name}"),
+                get(|| async { StatusCode::NOT_FOUND.into_response() }),
             );
         }
     }
@@ -131,18 +147,48 @@ mod tests {
     use axum::{body::Body, http::Request};
     use tower::ServiceExt;
 
+    fn copy_runtime(dir: &Path) {
+        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("runner/runtime");
+        for (name, _, _) in FILES {
+            std::fs::copy(src.join(name), dir.join(name)).unwrap();
+        }
+    }
+
     #[tokio::test]
     async fn disabled_runner_exposes_no_runtime_or_worker() {
         let router = routes(None);
-        for name in FILES
-            .iter()
-            .map(|f| f.0)
-            .chain(["page.js", "worker.js", "model.gguf"])
-        {
+        for name in FILES.iter().map(|f| f.0).chain([
+            "local",
+            "page.js",
+            "worker.js",
+            "style.css",
+            "model.gguf",
+        ]) {
             let req = Request::get(format!("/tools/voice-lab/{name}"))
                 .body(Body::empty())
                 .unwrap();
             assert_eq!(router.clone().oneshot(req).await.unwrap().status(), 404);
+        }
+    }
+
+    #[tokio::test]
+    async fn verified_runtime_serves_generation_routes() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("runner/runtime");
+        let bundle = verified(&dir).expect("committed runtime must verify");
+        let router = routes(Some(bundle));
+        for name in ["local", "notices.txt", "controller.wasm", "page.js"] {
+            let req = Request::get(format!("/tools/voice-lab/{name}"))
+                .body(Body::empty())
+                .unwrap();
+            let response = router.clone().oneshot(req).await.unwrap();
+            assert_eq!(response.status(), 200, "{name}");
+            assert_eq!(
+                response
+                    .headers()
+                    .get("cross-origin-opener-policy")
+                    .unwrap(),
+                "same-origin"
+            );
         }
     }
 
@@ -153,6 +199,27 @@ mod tests {
         for (name, _, _) in FILES {
             std::fs::write(dir.join(name), b"unverified").unwrap();
         }
+        assert!(verified(&dir).is_none());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn tampered_notices_are_refused() {
+        let dir = std::env::temp_dir().join(format!("voice-tamper-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        copy_runtime(&dir);
+        assert!(verified(&dir).is_some());
+        std::fs::write(dir.join("notices.txt"), b"tampered notices").unwrap();
+        assert!(verified(&dir).is_none());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn oversized_runtime_file_is_refused() {
+        let dir = std::env::temp_dir().join(format!("voice-oversize-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        copy_runtime(&dir);
+        std::fs::write(dir.join("notices.txt"), vec![0u8; 8_000_001]).unwrap();
         assert!(verified(&dir).is_none());
         std::fs::remove_dir_all(dir).unwrap();
     }
