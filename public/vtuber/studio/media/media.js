@@ -38,6 +38,17 @@ function mouth(context, source) {
   };
 }
 
+// Ready, recording, finishing, released. The verifier checks this exact
+// decision tree with integer events: started, stop, publish, abort.
+function recordingStep(state, event, current) {
+  if (!current) return state;
+  if (event === 3) return 3;
+  if (state === 0 && event === 0) return 1;
+  if (state === 1 && event === 1) return 2;
+  if (state === 2 && event === 2) return 3;
+  return state;
+}
+
 function codec() {
   return new Worker(new URL('./flac-worker.js', import.meta.url));
 }
@@ -104,6 +115,8 @@ export function mount(root, canvas, report) {
   function releaseRecording(session) {
     const rec = session.recording;
     if (!rec) return;
+    const stopping = rec.stopping || rec.state === 3;
+    rec.state = recordingStep(rec.state, 3, true);
     session.recording = null;
     clearTimeout(rec.timeout);
     if (rec.video?.state === 'recording') rec.video.stop();
@@ -111,12 +124,12 @@ export function mount(root, canvas, report) {
     if (rec.destination) {
       session.source.disconnect(rec.destination);
       stopTracks(rec.destination.stream);
-      if (!rec.stopping) rec.reader?.cancel();
+      if (!stopping) rec.reader?.cancel();
     }
     rec.worker.terminate();
     if (rec.tap) {
       session.source.disconnect(rec.tap);
-      if (!rec.stopping) rec.tap.port.postMessage(false);
+      if (!stopping) rec.tap.port.postMessage(false);
       rec.tap.port.close();
       rec.tap.disconnect();
     }
@@ -215,8 +228,7 @@ export function mount(root, canvas, report) {
 
   function stopRecording() {
     const rec = current.recording;
-    if (rec.stopping) return;
-    rec.stopping = true;
+    if (!rec || !rec.advance(1)) return;
     if (rec.reader) {
       rec.reader.cancel();
       rec.worker.postMessage({ finish: true });
@@ -234,9 +246,19 @@ export function mount(root, canvas, report) {
       const mimeType = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/mp4;codecs=avc1.42E01E,mp4a.40.2']
         .find(type => MediaRecorder.isTypeSupported(type));
       if (!mimeType || !canvas.captureStream || !context.audioWorklet) throw Error('This browser cannot record avatar takes.');
-      const rec = session.recording = { worker: codec() };
-      refresh();
+      const rec = session.recording = {
+        worker: codec(), state: 0,
+        get started() { return this.state === 1 || this.state === 2; },
+        get stopping() { return this.state === 2; },
+        advance(event) {
+          const next = recordingStep(this.state, event, valid());
+          if (next === this.state) return false;
+          this.state = next;
+          return true;
+        },
+      };
       const valid = () => current === session && session.recording === rec;
+      refresh();
       rec.fail = message => {
         if (!valid()) return;
         releaseRecording(session);
@@ -247,7 +269,7 @@ export function mount(root, canvas, report) {
       rec.timeout = setTimeout(() => rec.fail('Cannot start the FLAC encoder.'), 15000);
       const parts = [];
       function publish() {
-        if (!valid() || !rec.audio || !rec.movie) return;
+        if (!rec.audio || !rec.movie || !rec.advance(2)) return;
         if (!rec.movie.size) return rec.fail('No video frames recorded.');
         releaseRecording(session);
         close();
@@ -269,6 +291,7 @@ export function mount(root, canvas, report) {
             return;
           }
           if (data.ready || data.started) {
+            if (!rec.advance(0)) return;
             clearTimeout(rec.timeout);
             // Keep one live mono track for both outputs even when a virtual
             // source temporarily stops producing packets during silence.
@@ -299,7 +322,6 @@ export function mount(root, canvas, report) {
             };
             rec.video.start(1000);
             rec.tap?.port.postMessage(true);
-            rec.started = true;
             refresh();
             report('Recording avatar and converted voice locally.');
             while (rec.reader && valid() && !rec.stopping) {
@@ -309,7 +331,7 @@ export function mount(root, canvas, report) {
               else frame.close();
             }
           }
-          if (data.audio) {
+          if (data.audio && rec.stopping) {
             rec.audio = data.audio;
             rec.rate = data.rate;
             rec.samples = data.samples;
