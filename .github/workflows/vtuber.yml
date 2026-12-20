@@ -29,7 +29,9 @@ jobs:
       - name: Install locked browser fixtures
         run: |
           npm ci --prefix scripts/vtuber --ignore-scripts --no-audit
-          scripts/vtuber/node_modules/.bin/playwright-core install --with-deps --only-shell chromium
+          scripts/vtuber/node_modules/.bin/playwright-core install --with-deps --no-shell chromium
+          echo "VT_BROWSER=$(node -p 'require("./scripts/vtuber/node_modules/playwright-core").chromium.executablePath()')" >> "$GITHUB_ENV"
+          echo "CHROMIUM=$PWD/scripts/vtuber/chromium.sh" >> "$GITHUB_ENV"
       - name: Check hair attachment in software WebGL2, not hardware FPS
         env:
           NODE_PATH: ${{ github.workspace }}/scripts/vtuber/node_modules
