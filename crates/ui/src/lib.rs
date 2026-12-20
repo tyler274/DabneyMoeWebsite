@@ -78,6 +78,9 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
     }
 }
 
+#[derive(Clone, Copy, Default)]
+pub struct VoiceRuntimeAvailable(pub bool);
+
 /// Root application component for the dabney.moe web server and browser hydration.
 #[component]
 pub fn App() -> impl IntoView {
@@ -91,6 +94,10 @@ pub fn AppWithMode(mode: AppShellMode) -> impl IntoView {
     provide_consent_context();
     i18n::provide_i18n_context();
     provide_context(mode);
+    // Serialize just the availability bit at the root so client-side navigation agrees with SSR.
+    let available =
+        SharedValue::new(|| use_context::<VoiceRuntimeAvailable>().unwrap_or_default().0);
+    provide_context(VoiceRuntimeAvailable(*available));
 
     let is_demo_app = mode == AppShellMode::ClinicalDemoApp;
 

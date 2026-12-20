@@ -1,0 +1,12 @@
+body { color-scheme: dark; margin: 0; background: #020617; color: #cbd5e1; font: 1rem/1.55 system-ui, sans-serif; }
+main { margin: auto; max-width: 40rem; padding: 2rem 1.25rem; }
+a, #status { color: #67e8f9; }
+h1, label { color: white; }
+fieldset { min-width: 0; margin: 1.5rem 0 1rem; padding: 1rem; border: 1px solid #475569; border-radius: 1rem; background: #0f172a; }
+label, input, textarea { display: block; }
+input, textarea, audio { box-sizing: border-box; width: 100%; margin: .5rem 0 1rem; }
+textarea, button, input { font: inherit; }
+textarea { padding: .5rem; resize: vertical; }
+button { border: none; border-radius: .5rem; padding: .5rem 1rem; cursor: pointer; }
+#run { background: #67e8f9; color: #020617; font-weight: bold; }
+button:disabled { opacity: .5; cursor: not-allowed; }

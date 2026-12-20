@@ -238,6 +238,11 @@ let
             install -Dm644 ${builtins.dirOf binPath}/hash.txt "$out/bin/hash.txt"
             mkdir -p "$out/share"
             cp -r target/site "$out/share/site"
+            mkdir -p "$out/share/voice-runtime"
+            for name in controller.wasm audiocpp_cli.js audiocpp_cli.wasm target.wav notices.txt; do
+              test -f "crates/web/runner/runtime/$name"
+              install -Dm644 "crates/web/runner/runtime/$name" "$out/share/voice-runtime/$name"
+            done
             runHook postInstall
           '';
 
@@ -261,12 +266,13 @@ let
       );
     in
     pkgs.runCommand (if staticMusl then "dabney-web-static" else "dabney-web") { } ''
-      mkdir -p "$out/bin" "$out/share/site"
+      mkdir -p "$out/bin" "$out/share/site" "$out/share/voice-runtime"
       ln -s ${compiled}/bin/web "$out/bin/web"
       ln -s ${compiled}/bin/hash.txt "$out/bin/hash.txt"
       cp -r ${compiled}/share/site/. "$out/share/site/"
       chmod -R u+w "$out/share/site"
       cp -r ${publicAssets}/. "$out/share/site/"
+      cp -r ${compiled}/share/voice-runtime/. "$out/share/voice-runtime/"
     '';
 
   # The release SSR build: `$out/bin/web` (server binary) plus
@@ -309,6 +315,7 @@ let
           "LEPTOS_SITE_PKG_DIR=pkg"
           "LEPTOS_SITE_ADDR=0.0.0.0:8080"
           "LEPTOS_ENV=PROD"
+          "VOICE_RUNTIME_DIR=${server}/share/voice-runtime"
           "SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt"
         ];
         ExposedPorts = {
