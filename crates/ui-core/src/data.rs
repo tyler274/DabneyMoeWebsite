@@ -40,15 +40,13 @@ pub struct Project {
 pub const PROFILE_PHOTO: &str = "/photos/tyler-dunes.jpg";
 pub const ABOUT_PHOTO: &str = "/photos/tyler-travel.png";
 
-pub const TAGLINE: &str = "Independent software engineer & freelance contractor";
+pub const TAGLINE: &str = "Rust systems engineer · GPU computing · Founding engineer";
 
-pub const SUMMARY: &str = "Caltech-trained software engineer specializing in Rust, GPU \
-computing, and high-performance systems. Previously Coda Health's Founding Senior \
-Software Engineer (Oct–Nov 2026), where I built their platform to MVP before focusing on \
-my own vision, including my long-running Dabney.moe side project (2016–Present) and its \
-Curie local-first Rust clinical suite, HuntOS, plus Elysian Studio, ElyMalloc, and ElyLD \
-in safe Rust. I take projects from first commit to production deployment and am available \
-for freelance and contract work.";
+pub const SUMMARY: &str = "I work on the code that boots a machine, discovers its devices, \
+links its programs, and allocates their memory. I build Rust libraries that C programs can \
+call and use formal verification to check allocator arithmetic and wire formats. As a founding \
+engineer, I built Coda Health's clinical MVP in under two months and launched voice agent \
+pilots at two U.S. clinical networks with Tivara.";
 
 pub const ABOUT: &str = "When I'm not shipping systems code, you'll find me behind a camera \
 or exploring somewhere new. I bring the same curiosity I have for travel and culture to \
@@ -104,6 +102,93 @@ pub const SERVICES: &[Service] = &[
 ];
 
 pub const PROJECTS: &[Project] = &[
+    Project {
+        name: "moss kernel",
+        blurb: "In my fork of this Linux-compatible Rust kernel, I added device discovery \
+                behind nested PCIe switches, support for multiple NVMe controllers, and \
+                USB input decoding. My focus is x86-64 workstation bring-up.",
+        tags: &["Rust", "Kernel development", "PCIe", "NVMe", "USB"],
+        href: "https://github.com/tyler274/moss-kernel",
+        demo_href: None,
+        icon: None,
+    },
+    Project {
+        name: "Sprout UEFI bootloader",
+        blurb: "I extended Edera's Sprout bootloader with a read-only ZFS reader from moss. \
+                The first stage starts on the FAT32 EFI system partition and can read ZFS \
+                before the kernel starts.",
+        tags: &["Rust", "UEFI", "ZFS", "Bootloaders"],
+        href: "https://github.com/tyler274/sprout",
+        demo_href: None,
+        icon: None,
+    },
+    Project {
+        name: "NixOS live USB and installer",
+        blurb: "I built a hybrid UEFI image with a moss demo and a declarative ZFS installer. \
+                Automated checks boot the image with QEMU and OVMF and exercise the installer \
+                against virtual disks.",
+        tags: &["NixOS", "QEMU", "OVMF", "ZFS"],
+        href: "https://github.com/tyler274/nixos",
+        demo_href: None,
+        icon: None,
+    },
+    Project {
+        name: "ElyLD",
+        blurb: "My fork of the Wild ELF linker can link the x86-64 Linux kernel and glibc \
+                for a bootable system. A QEMU test boots the kernel and checks that init \
+                runs. Incremental links patch the existing binary in place.",
+        tags: &["Rust", "ELF", "Linux kernel", "glibc", "QEMU"],
+        href: "https://github.com/tyler274/ElyLD",
+        demo_href: None,
+        icon: None,
+    },
+    Project {
+        name: "ElyMalloc",
+        blurb: "My Rust allocator exposes the mimalloc v3 C ABI to C callers. It's been \
+                stable as the primary system allocator on my own devices since September 2026. \
+                I used Kani for bounded checks of size classes and padding arithmetic.",
+        tags: &["Rust", "C ABI", "mimalloc", "NixOS", "Kani"],
+        href: "https://github.com/tyler274/ElyMalloc",
+        demo_href: None,
+        icon: None,
+    },
+    Project {
+        name: "gssproxy",
+        blurb: "My Rust rewrite calls the MIT Kerberos and GSSAPI C libraries through a \
+                foreign function interface (FFI). For the XDR/gssx codec, I used Kani \
+                to check round trips and panic-free decoding of bounded byte strings.",
+        tags: &["Rust", "C", "FFI", "Kerberos", "Formal verification"],
+        href: "https://github.com/tyler274/gssproxy",
+        demo_href: None,
+        icon: None,
+    },
+    Project {
+        name: "Irontomb",
+        blurb: "A local-first project board for the browser and desktop. I built atomic \
+                saves in IndexedDB, SQLite storage for desktop, and portable backups so \
+                a workspace can move between them. An MCP server lets agents update issues.",
+        tags: &[
+            "Rust",
+            "Leptos",
+            "WebAssembly",
+            "Tauri",
+            "IndexedDB",
+            "SQLite",
+        ],
+        href: "https://github.com/tyler274/irontomb",
+        demo_href: None,
+        icon: None,
+    },
+    Project {
+        name: "agent-board",
+        blurb: "A Rust library, CLI, and MCP server for agents sharing a workspace. \
+                Agents leave messages in durable inboxes and claim resources with atomic \
+                leases. One local SQLite file holds the state between runs.",
+        tags: &["Rust", "SQLite", "Concurrency", "MCP", "CLI"],
+        href: "https://github.com/tyler274/agent-board",
+        demo_href: None,
+        icon: None,
+    },
     Project {
         name: "Curie (Dabney.moe Clinical)",
         blurb: "Clean-room local-first Rust, WebAssembly, and native Android (APK/F-Droid) \
@@ -168,26 +253,6 @@ pub const PROJECTS: &[Project] = &[
         demo_href: None,
         icon: None,
     },
-    Project {
-        name: "ElyMalloc",
-        blurb: "Pure-Rust drop-in for Microsoft mimalloc v3.5.2. Ships the C ABI and SONAME \
-                (libmimalloc.so.3, mi_*), always-on MI_SECURE mitigations, WASM GlobalAlloc, \
-                Kani proofs, and a first-class NixOS malloc provider.",
-        tags: &["Rust", "allocators", "mimalloc", "NixOS", "WASM"],
-        href: "https://github.com/tyler274/ElyMalloc",
-        demo_href: None,
-        icon: None,
-    },
-    Project {
-        name: "ElyLD",
-        blurb: "GNU-ld-compatible incremental ELF linker, forked from Wild. --incremental \
-                patches an existing output in place. Links Linux kernel vmlinux and glibc \
-                DSOs, and runs as a NixOS stdenv linker.",
-        tags: &["Rust", "ELF", "linkers", "Linux kernel", "NixOS"],
-        href: "https://github.com/tyler274/ElyLD",
-        demo_href: None,
-        icon: None,
-    },
 ];
 
 pub const EXPERIENCE: &[Role] = &[
@@ -197,15 +262,13 @@ pub const EXPERIENCE: &[Role] = &[
         title: "Founding Senior Software Engineer",
         period: "October 2026 – November 2026",
         points: &[
-            "Built Coda Health's full-stack Rust clinical platform to MVP in under two months \
-             before moving on to focus on my own vision: clinician and patient web apps, \
-             Axum backend services, multi-tenant PostgreSQL with vector search, real-time \
-             event streaming, privacy-preserving push notifications, and Apple Health / \
-             Android Health Connect bridges.",
-            "Engineered the platform's tool-calling AI assistant, local semantic search, \
-             medical document extraction pipeline, health-portal and browser integrations, \
-             and synchronized care workflows backed by TLA+ formal models, PostgreSQL \
-             crash-recovery suites, Android emulator tests, and automated browser verification.",
+            "Built the clinical MVP in under two months. I connected clinician and patient \
+             apps to Rust and Axum services, multi-tenant PostgreSQL, real-time event streams, \
+             Apple Health, and Android Health Connect.",
+            "Modeled care workflow synchronization in TLA+. Tested the implementation \
+             with PostgreSQL crash recovery scenarios, Android emulators, and browser automation.",
+            "Built a tool-calling AI assistant with local semantic search, medical document \
+             extraction, and health portal integrations.",
             "Automated reproducible Nix containers, Google Cloud infrastructure in OpenTofu \
              (Cloud Run, Kubernetes, Cloud SQL, secrets management), OpenTelemetry and \
              Datadog observability, and Firecracker-sandboxed CI.",
@@ -217,10 +280,9 @@ pub const EXPERIENCE: &[Role] = &[
         title: "Founding Software Engineer",
         period: "May 2025 – Aug 2025",
         points: &[
-            "Owned end-to-end development and launched the product pilots of AI voice agents \
-             for patient intake and scheduling across two U.S. clinical networks.",
-            "Full-stack development plus operations and infrastructure management in \
-             TypeScript, React, and Node.js.",
+            "Launched voice agent pilots for patient intake and scheduling at two U.S. clinical networks.",
+            "Built the clinician interface in React and TypeScript, wrote the Node.js APIs, \
+             and operated the pilot infrastructure.",
         ],
     },
     Role {
@@ -229,15 +291,10 @@ pub const EXPERIENCE: &[Role] = &[
         title: "Independent Contractor",
         period: "Oct 2024 – Present",
         points: &[
-            "Building the Elysian systems stack in safe Rust: Elysian Studio (AGPL rewrite \
-             of Bambu Studio with wgpu Vulkan slicing and open LAN printer I/O), ElyMalloc \
-             (pure-Rust mimalloc v3 drop-in with always-on MI_SECURE mitigations and a \
-             NixOS malloc provider), and ElyLD (GNU-ld-compatible incremental ELF linker \
-             for Linux vmlinux, glibc DSOs, and NixOS stdenv).",
-            "Leading a from-scratch Rust rewrite of gssproxy, the GSSAPI/Kerberos proxy \
-             daemon and its mechglue interposer: a memory-safe, drop-in replacement across \
-             a multi-crate workspace, with FFI to MIT krb5/GSSAPI and Kani formal \
-             verification of the security-critical XDR/gssx wire codec.",
+            "Extended the moss kernel and Sprout bootloader in Rust. Built NixOS image \
+             tests with QEMU and added incremental ELF linking to ElyLD.",
+            "Built Irontomb for local project tracking and agent-board for coordination \
+             between agents. Both expose MCP tools backed by SQLite.",
             "Built custom software for clients leveraging Rust, Python, C++, and GPU \
              acceleration, and designed the core systems for the independent game Rummage.",
         ],
@@ -369,7 +426,11 @@ pub const SKILLS: &[SkillGroup] = &[
             "DevOps & infrastructure",
             "High-performance computing",
             "Cross-platform apps (Dioxus, Tauri, Leptos/WASM)",
-            "LLM agent harnesses",
+            "Kernel development (PCIe, NVMe, USB)",
+            "UEFI boot and ZFS storage",
+            "Virtualization (QEMU, Firecracker)",
+            "Local-first storage (SQLite, IndexedDB)",
+            "Agent coordination (MCP, resource leases)",
             "Formal verification (TLA+, Kani)",
             "OpenTelemetry / Datadog",
             "Memory allocators",
