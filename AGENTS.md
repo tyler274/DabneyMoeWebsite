@@ -47,6 +47,7 @@ Every PR must include a `## Proof of Functionality` section tied to the exact co
 
 Use the relevant in-repo skill when executing its workflow:
 
-- `concise-pr-with-proof`: scoping concise single-concern PRs and writing commit-pinned Proof of Functionality sections.
+- `linear-delivery` and `pr-with-evidence`: link Linear issues, branch names, commits, review and merge evidence. Import both from [agent-skills](https://github.com/tyler274/agent-skills) at the revision in `.agents/agent-skills.lock`. Update the lock and skills together through a PR, not by editing the imported copies.
+- `concise-pr-with-proof`: apply the website-specific gates and commit-pinned Proof of Functionality format in addition to the shared workflow.
 - `recovery-indexing`: operating `recovery-index`, enriching facility policies/CMS metrics/state licenses, and verifying shard integrity.
 - `facility-policy-outreach`: drafting operator-approved policy clarification emails from `tp@dabney.moe` and ingesting replies into verified overrides.
