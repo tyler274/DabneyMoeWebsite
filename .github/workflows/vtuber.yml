@@ -32,6 +32,13 @@ jobs:
           scripts/vtuber/node_modules/.bin/playwright-core install --with-deps --no-shell chromium
           echo "VT_BROWSER=$(node -p 'require("./scripts/vtuber/node_modules/playwright-core").chromium.executablePath()')" >> "$GITHUB_ENV"
           echo "CHROMIUM=$PWD/scripts/vtuber/chromium.sh" >> "$GITHUB_ENV"
+      - name: Allow the Chromium sandbox on Ubuntu 24.04
+        run: |
+          # Ubuntu 24.04 blocks unprivileged user namespaces, and Playwright's
+          # Chromium then aborts instead of starting sandboxed.
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            echo 0 | sudo tee /proc/sys/kernel/apparmor_restrict_unprivileged_userns >/dev/null
+          fi
       - name: Check hair attachment in software WebGL2, not hardware FPS
         env:
           NODE_PATH: ${{ github.workspace }}/scripts/vtuber/node_modules
