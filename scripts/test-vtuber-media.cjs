@@ -155,7 +155,9 @@ async function test() {
         await new Promise(resolve => setTimeout(resolve, 300));
         // Force a discontinuity in the actual selected track, not the renderer.
         await gain.context.suspend();
-        await new Promise(resolve => setTimeout(resolve, 400));
+        // The source bridge can drain queued packets for several render
+        // quanta after suspend. Require the same decoded 350 ms silence.
+        await new Promise(resolve => setTimeout(resolve, 650));
         await gain.context.resume();
       });
       await page.evaluate(() => { tone.frequency.value = 2000; });
