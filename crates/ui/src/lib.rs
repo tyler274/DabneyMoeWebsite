@@ -21,7 +21,6 @@ pub use ui_core::{
 pub mod android_download;
 pub mod clinical;
 pub mod commissions;
-pub mod community_policy;
 pub mod diabetes_panel;
 pub mod hunt_os;
 pub mod investor_demo;
@@ -44,7 +43,6 @@ use leptos_router::StaticSegment;
 
 use analytics::{AnalyticsHead, AnalyticsRuntime};
 use commissions::{ArtworkPage, LapidaryPage, SongsPage};
-use community_policy::CommunityPolicyPage;
 use consent::{provide_consent_context, ConsentBanner};
 use privacy::PrivacyPage;
 use tools::InvestmentAccountPage;
@@ -144,7 +142,6 @@ pub fn AppWithMode(mode: AppShellMode) -> impl IntoView {
                     <Route path=StaticSegment("diabetes") view=diabetes_panel::DiabetesPanelPage />
                     <Route path=StaticSegment("mental-health") view=mental_health::MentalHealthPage />
                     <Route path=StaticSegment("ownership") view=ownership::OwnershipReportPage />
-                    <Route path=StaticSegment("community-policy") view=CommunityPolicyPage />
                     <Route
                         path=(StaticSegment("tools"), StaticSegment("recovery"))
                         view=recovery_search::RecoveryToolPage
