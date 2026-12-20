@@ -67,8 +67,11 @@ async fn main() {
     .layer(RequestBodyLimitLayer::new(8 * 1024))
     .with_state(leptos_options.clone());
 
-    let app = web::mount_dux_static(
-        web::mount_clinical_api_routes(Router::new(), clinical_api_proxy),
+    let app = web::mount_vtuber_demo_static(
+        web::mount_dux_static(
+            web::mount_clinical_api_routes(Router::new(), clinical_api_proxy),
+            &leptos_options.site_root,
+        ),
         &leptos_options.site_root,
     )
     .merge(site_routes)

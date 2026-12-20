@@ -136,6 +136,15 @@ pub const TOOLS_LINKS: &[NavMenuLink] = &[
         external: false,
     },
     NavMenuLink {
+        href: "/vtuber",
+        label: "Model viewer demo",
+        msg: None,
+        subtitle: Some("Rust WebAssembly puppet viewer, no bundled model"),
+        section: None,
+        column: 1,
+        external: false,
+    },
+    NavMenuLink {
         href: "/tools/investment-account",
         label: "Investment Account Calculator",
         msg: Some(Msg::ToolPortfolio),
