@@ -184,9 +184,9 @@ impl Player {
                     Err(error) => Err(error),
                 };
                 let Err(error) = outcome else { return };
-                if !error
+                if error
                     .dyn_ref::<web_sys::DomException>()
-                    .is_some_and(|e| e.name() == "AbortError")
+                    .is_none_or(|e| e.name() != "AbortError")
                 {
                     self.failed(id);
                 }
