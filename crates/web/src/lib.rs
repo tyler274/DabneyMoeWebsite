@@ -471,7 +471,7 @@ mod tests {
         assert!(!html.contains("/community-activity"));
         assert!(html.contains("href=\"/community-policy\""));
         let head = html.split("</head>").next().expect("document head");
-        assert!(head.contains("Tyler Port - Freelance Software Engineer"));
+        assert!(head.contains("Tyler Port | Rust Systems Engineer and Founding Engineer"));
         assert!(head.contains("https://dabney.moe/photos/tyler-dunes.jpg"));
         assert!(!head.contains("mnnaz05"));
     }

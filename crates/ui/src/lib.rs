@@ -178,28 +178,28 @@ pub fn AppWithMode(mode: AppShellMode) -> impl IntoView {
 #[component]
 fn OwnerMetadata() -> impl IntoView {
     view! {
-        <Title text="Tyler Port - Freelance Software Engineer" />
+        <Title text="Tyler Port | Rust Systems Engineer and Founding Engineer" />
         <Meta
             name="description"
-            content="Tyler Port is a Caltech-trained software engineer and former Founding Senior Software Engineer at Coda Health (built platform to MVP), specializing in Rust, GPU computing, and high-performance systems."
+            content="Tyler Port works on Rust kernels, UEFI bootloaders, GPU computing, and local-first tools. Former founding engineer at Coda Health and Tivara."
         />
         <Meta name="author" content="Tyler Alamo Port" />
         <Link rel="canonical" href="https://dabney.moe/" />
         <Meta property="og:type" content="website" />
-        <Meta property="og:title" content="Tyler Port - Freelance Software Engineer" />
+        <Meta property="og:title" content="Tyler Port | Rust Systems Engineer and Founding Engineer" />
         <Meta
             property="og:description"
-            content="Former Founding Senior Software Engineer at Coda Health (built platform to MVP). Rust, GPU computing, and high-performance systems. Available for freelance and contract work."
+            content="Rust kernel and bootloader work, GPU computing, Irontomb, and agent-board. Former founding engineer at Coda Health and Tivara."
         />
         <Meta property="og:url" content="https://dabney.moe/" />
         <Meta property="og:site_name" content="dabney.moe" />
         <Meta property="og:image" content="https://dabney.moe/photos/tyler-dunes.jpg" />
         <Meta name="twitter:card" content="summary_large_image" />
         <Meta name="twitter:image" content="https://dabney.moe/photos/tyler-dunes.jpg" />
-        <Meta name="twitter:title" content="Tyler Port - Freelance Software Engineer" />
+        <Meta name="twitter:title" content="Tyler Port | Rust Systems Engineer and Founding Engineer" />
         <Meta
             name="twitter:description"
-            content="Former Founding Senior Software Engineer at Coda Health (built platform to MVP). Rust, GPU computing, and high-performance systems. Available for freelance and contract work."
+            content="Rust kernel and bootloader work, GPU computing, Irontomb, and agent-board. Former founding engineer at Coda Health and Tivara."
         />
     }
 }
