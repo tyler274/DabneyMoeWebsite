@@ -71,6 +71,13 @@ jobs:
             echo "::warning::CI scope selection failed; running every job."
             printf 'build=true\ndesktop=true\nandroid=true\n' >> "$GITHUB_OUTPUT"
           fi
+  # The standalone renderer has its own lockfile, outside the CI vendor image.
+  vtuber:
+    needs: [scope]
+    if: needs.scope.outputs.build == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/vtuber.yml
   # Bootstrap the CI base image when it doesn't already exist.
   #
   # On GitHub Actions the job checks whether the Cargo.lock-pinned image tag is
@@ -445,9 +452,22 @@ jobs:
           path: src-tauri/gen/android/app/build/outputs/bundle/**/*.aab
           if-no-files-found: warn
           retention-days: 7
-  # Test suite.
+  # Keep both suites parallel. The required status must fail, not skip, when
+  # either suite fails or never runs on a build change.
   test:
     name: Test suite
+    needs: [scope, workspace-tests, vtuber]
+    if: always() && needs.scope.outputs.build != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require workspace and renderer verification
+        run: |
+          test '${{ needs.scope.result }}' = success
+          test '${{ needs.workspace-tests.result }}' = success
+          test '${{ needs.vtuber.result }}' = success
+  workspace-tests:
+    name: Workspace tests
     needs: [scope, build-ci-image]
     if: needs.scope.outputs.build == 'true'
     runs-on: ubuntu-latest
@@ -571,8 +591,8 @@ jobs:
     # succeeded. Each result is checked explicitly: a failed, cancelled or
     # skipped gate (for example a docs-only change, where `scope` skips the
     # builds) must skip the deploy rather than let it run.
-    needs: [scope, format, clippy, test, build-image]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.scope.outputs.build == 'true' && needs.format.result == 'success' && needs.clippy.result == 'success' && needs.test.result == 'success' && needs.build-image.result == 'success' }}
+    needs: [scope, format, clippy, test, build-image, vtuber]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.scope.outputs.build == 'true' && needs.format.result == 'success' && needs.clippy.result == 'success' && needs.test.result == 'success' && needs.build-image.result == 'success' && needs.vtuber.result == 'success' }}
     # Main runs are no longer cancelled by the next push, so two deploys can
     # overlap. Run them one at a time.
     concurrency:
