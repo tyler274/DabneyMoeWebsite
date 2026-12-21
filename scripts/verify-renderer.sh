@@ -18,7 +18,7 @@ for path in [studio / 'renderer.js', studio / 'renderer_bg.wasm', *(studio / 'ah
         if prefix in data:
             raise SystemExit(f'Local path in {path}: {prefix!r}')
 PY
-cargo test --offline -p site-cli ci_scope
+cargo test --locked -p site-cli ci_scope
 bash scripts/run-verus.sh
 (
   cd applets/vtuber/crates/vtuber-studio
