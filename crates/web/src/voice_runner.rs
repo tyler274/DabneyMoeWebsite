@@ -189,6 +189,13 @@ mod tests {
                     .unwrap(),
                 "same-origin"
             );
+            if name == "local" {
+                let body = axum::body::to_bytes(response.into_body(), 16_384)
+                    .await
+                    .unwrap();
+                let html = String::from_utf8(body.to_vec()).unwrap();
+                assert!(html.contains("src=\"page.js\" data-cfasync=\"false\""));
+            }
         }
     }
 
