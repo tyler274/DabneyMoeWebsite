@@ -27,6 +27,11 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "linux": {
+      "deb": {
+        "recommends": ["gstreamer1.0-plugins-base", "gstreamer1.0-plugins-good", "gstreamer1.0-libav"]
+      }
+    },
     "category": "Business",
     "shortDescription": "Tyler Port - freelance software engineer.",
     "longDescription": "Tyler Port's resume and freelance software engineering portfolio - Rust, GPU computing, and high-performance systems.",

@@ -4,6 +4,42 @@ const stopTracks = stream => stream?.getTracks().forEach(track => track.stop());
 const audioChanged = () => document.dispatchEvent(new Event('studio-audio-change'));
 const neutral = { active: false, open: 0, form: 0 };
 
+export function mouth(context, source) {
+  const analyser = context.createAnalyser();
+  analyser.fftSize = 1024;
+  analyser.smoothingTimeConstant = 0;
+  source.connect(analyser);
+  const wave = new Float32Array(analyser.fftSize);
+  const spectrum = new Float32Array(analyser.frequencyBinCount);
+  const hz = context.sampleRate / analyser.fftSize;
+  let open = 0, form = 0, last = 0;
+  return now => {
+    analyser.getFloatTimeDomainData(wave);
+    let energy = 0;
+    for (const x of wave) energy += x * x;
+    const rms = Math.sqrt(energy / wave.length);
+    // Compress quiet consonants and the initial attack of converted speech
+    // without opening the jaw on a silent virtual channel.
+    const target = Math.sqrt(Math.min(1, Math.max(0, (rms - 0.008) * 10)));
+    let shape = 0;
+    if (target) {
+      analyser.getFloatFrequencyData(spectrum);
+      let low = 0, high = 0;
+      for (let i = Math.ceil(200 / hz); i * hz < 3500 && i < spectrum.length; i++) {
+        const power = 10 ** (spectrum[i] / 10);
+        if (i * hz < 900) low += power;
+        else high += power;
+      }
+      shape = (high - low) / (high + low + 1e-10);
+    }
+    const dt = Math.max(0, now - last);
+    last = now;
+    open += (target - open) * (1 - Math.exp(-dt / (target > open ? 15 : 60)));
+    form += (shape - form) * (1 - Math.exp(-dt / 45));
+    return open < 0.01 ? neutral : { active: true, open, form };
+  };
+}
+
 // Ready, recording, finishing, released. The verifier checks this exact
 // decision tree with integer events: started, stop, publish, abort.
 function recordingStep(state, event, current) {
@@ -13,6 +49,11 @@ function recordingStep(state, event, current) {
   if (state === 1 && event === 1) return 2;
   if (state === 2 && event === 2) return 3;
   return state;
+}
+
+export function videoType() {
+  return ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/mp4;codecs=avc1.42E01E,mp4a.40.2']
+    .find(type => globalThis.MediaRecorder?.isTypeSupported(type));
 }
 
 function codec() {
@@ -365,6 +406,13 @@ export function mount(root, canvas, report) {
       const pose = current && !destroyed ? controls.sample(now) ?? neutral : neutral;
       if (level.value !== pose.open) level.value = pose.open;
       return pose;
+    },
+    stopLive() {
+      if (pending || current?.recording) return false;
+      video.pause();
+      close();
+      report('');
+      return true;
     },
     destroy() {
       if (destroyed) return;

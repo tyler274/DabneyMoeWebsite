@@ -150,3 +150,6 @@ body:has(#media[data-recording=true]) .led { background: #ff838d; box-shadow: 0 
   button, .file { min-height: 40px }
   .file { align-content: center }
 }
+#studio-mode { margin: 12px 0 }
+#bard { margin-top: var(--gap) }
+#show:fullscreen { object-fit: contain; border: 0; border-radius: 0; background: #000 }

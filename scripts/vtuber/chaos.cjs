@@ -30,7 +30,10 @@ async function run(browser, round) {
           free() { window.freed++; }
         }` });
       if (name === 'aha/aha.glb') return route.fulfill({body: 'synthetic'});
-      if (['index.html', 'studio.css', 'studio.js', 'renderer_bg.wasm', 'tracking/tracking.js', 'tracking/pose.js', 'media/media.js'].includes(name)) {
+      if (['index.html', 'studio.css', 'studio.js', 'renderer_bg.wasm', 'tracking/tracking.js', 'tracking/pose.js',
+          'media/media.js', 'media/capture.js', 'media/flac-worker.js', 'media/libflac.min.wasm.js',
+          'media/libflac.min.wasm.wasm', 'media/bard.js', 'media/performance.js', 'media/stage.js',
+          'media/follow.js', 'media/show-capture.js'].includes(name)) {
         return route.fulfill({ path: path.join(base, name) });
       }
     }
