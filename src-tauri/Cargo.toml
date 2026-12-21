@@ -23,3 +23,17 @@ tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
 serde = { workspace = true }
 serde_json = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.18"
+sha2 = "0.10"
+webkit2gtk = { version = "2", features = ["v2_38"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+tempfile = "3"
+
+[build-dependencies.cc]
+version = "1"
+
+[build-dependencies.pkg-config]
+version = "0.3"

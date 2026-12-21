@@ -13,7 +13,8 @@ const server = http.createServer((req, res) => {
   }
   if (!/^\/[\w.-]+\.(js|wasm)$/.test(req.url)) return res.writeHead(404).end();
   res.setHeader('Content-Type', req.url.endsWith('.wasm') ? 'application/wasm' : 'text/javascript');
-  fs.createReadStream(path.join(__dirname, '../public/vtuber/studio/media', req.url)).pipe(res);
+  const dir = ['/renderer.js', '/renderer_bg.wasm'].includes(req.url) ? '' : 'media';
+  fs.createReadStream(path.join(__dirname, '../public/vtuber/studio', dir, req.url)).pipe(res);
 });
 
 async function test() {
@@ -73,6 +74,7 @@ async function test() {
       console.log('Timestamped FLAC gap and exact samples passed');
     });
     await page.evaluate(async () => {
+      await (await import('/renderer.js')).default();
       const { mount } = await import('/media.js');
       const canvas = document.querySelector('canvas'), ctx = canvas.getContext('2d');
       const synth = new AudioContext();
@@ -82,17 +84,22 @@ async function test() {
       tone.start();
       let calls = 0;
       const deviceId = 'virtual', label = 'nihilux_123';
-      navigator.mediaDevices.enumerateDevices = async () => [
-        { kind: 'audioinput', deviceId: 'raw', label: 'Real mic' }, { kind: 'audioinput', deviceId, label }];
+      window.audioChanges = [];
+      document.addEventListener('studio-audio-change', () => audioChanges.push(window.studio.getAudioStream()?.id ?? null));
+      navigator.mediaDevices.enumerateDevices = async () => window.hiddenNames ? [] : [
+        { kind: 'audioinput', deviceId: 'default', label: 'Default' },
+        { kind: 'audioinput', deviceId: 'communications', label: 'Calls' },
+        { kind: 'audioinput', deviceId: 'loop', label: 'Dabney VTuber Mic' },
+        { kind: 'audioinput', deviceId: 'raw', label: 'Synthetic mic' }, { kind: 'audioinput', deviceId, label }];
       navigator.mediaDevices.getUserMedia = async ({ audio }) => {
-        if (audio.deviceId.exact !== deviceId) throw Error('Raw fallback');
+        if (audio === true || audio.deviceId.exact !== (window.callTest ? 'raw' : deviceId)) throw Error('Raw fallback');
         if (window.denied) throw new DOMException('Denied', 'NotAllowedError');
         calls++;
         const dest = synth.createMediaStreamDestination();
         gain.connect(dest);
         const [track] = dest.stream.getAudioTracks();
-        Object.defineProperty(track, 'label', { value: label });
-        track.getSettings = () => ({ deviceId: window.wrong ? 'raw' : deviceId });
+        Object.defineProperty(track, 'label', { value: window.callTest ? 'Synthetic mic' : label });
+        track.getSettings = () => ({ deviceId: window.wrong ? 'raw' : audio.deviceId.exact });
         window.track = track;
         return dest.stream;
       };
@@ -195,6 +202,7 @@ async function test() {
           }
           if (gap / voice.sampleRate < 0.35) throw Error('Missing microphone interruption between tones');
           if ((samples.length - last) / voice.sampleRate < 0.45) throw Error('Recording ended before Stop');
+          console.log('Decoded movie and FLAC durations (s)', decoded.duration, voice.duration);
           if (Math.abs(decoded.duration - voice.duration) > 0.15) throw Error('Audio tracks have different durations');
         }
         const pixel = document.createElement('canvas').getContext('2d');
@@ -212,6 +220,44 @@ async function test() {
       await click('stop-replay');
       await until(() => !pose.active);
     }
+    await page.evaluate(() => { window.callTest = true; window.hiddenNames = true; audioChanges.length = 0; });
+    await click('call-route');
+    await click('list-mics');
+    await until(() => !document.querySelector('#allow-labels').hidden);
+    await page.evaluate(() => { window.hiddenNames = false; });
+    await click('list-mics');
+    assert.deepEqual(await page.locator('option').evaluateAll(options => options.map(o => o.value)), ['', 'raw']);
+    await page.selectOption('#converted-mic', 'raw');
+    await click('connect-mic');
+    await until(() => studio.getAudioStream()?.getAudioTracks()[0] === track);
+    assert.equal(await page.isDisabled('#converted-route'), true);
+    assert.equal(await page.isDisabled('#record-take'), true);
+    await page.evaluate(() => {
+      const button = document.querySelector('#record-take');
+      button.disabled = false;
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      button.disabled = true;
+      if (document.querySelector('#take-state').value === 'Starting') throw Error('Consent bypass');
+      gain.gain.value = 0.25;
+    });
+    await until(() => pose.open > 0.5);
+    await click('record-consent');
+    await click('record-take');
+    await until(() => statusText.includes('Recording unconverted'));
+    await page.waitForTimeout(600);
+    await click('finish-take');
+    await until(() => statusText.includes('take ready') && !studio.getAudioStream());
+    assert.equal(await page.isChecked('#record-consent'), false);
+    await click('replay-take');
+    await until(() => pose.active && statusText.includes('Replaying unconverted') && !studio.getAudioStream());
+    await click('stop-replay');
+    assert.equal(await page.evaluate(() => audioChanges.length === 2 && !!audioChanges[0] && audioChanges[1] === null), true);
+    await click('connect-mic');
+    await until(() => !!studio.getAudioStream());
+    assert.equal(await page.isDisabled('#record-take'), true);
+    await click('disconnect-mic');
+    await click('converted-route');
+    await page.evaluate(() => { window.callTest = false; });
     await connect();
     await click('record-take');
     await until(() => !document.querySelector('#finish-take').disabled);

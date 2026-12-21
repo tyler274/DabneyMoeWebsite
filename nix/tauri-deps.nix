@@ -20,7 +20,7 @@ let
     dbus
     # `Requires.private` of the gtk `.pc` files that aren't propagated.
     zlib
-  ];
+  ] ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.pipewire ];
 
   # The gtk/webkit `.pc` files declare transitive `Requires:` (pango ->
   # harfbuzz, gdk -> zlib, ...). Close over propagated build inputs so

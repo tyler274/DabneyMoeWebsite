@@ -18,7 +18,8 @@ const path = require('node:path');
       const file = new URL(route.request().url()).pathname.slice(1);
       if (!file) return route.fulfill({ contentType: 'text/html', body: '<canvas width="1280" height="720"></canvas>' });
       if (!['renderer.js', 'renderer_bg.wasm', 'aha/aha.glb'].includes(file)) return route.abort();
-      return route.fulfill({path: path.join(__dirname, '../public/vtuber/studio', file)});
+      const dir = file.startsWith('renderer') && process.env.VT_RENDERER_DIR || path.join(__dirname, '../public/vtuber/studio');
+      return route.fulfill({path: path.join(dir, file)});
     });
     await page.goto(process.env.HAIR_SKIP_BENCH ? 'http://localhost/?proof' : 'http://localhost/');
     const result = await page.evaluate(async backend => {
@@ -26,36 +27,22 @@ const path = require('node:path');
       const {default: init, Studio} = await import('/renderer.js');
       await init();
       const canvas = document.querySelector('canvas');
-      let oblique = false, rear = false, rotated = 0, palette, capturePalette = false;
-      // Rotate the orthographic view, not the avatar or its collision geometry.
+      let oblique = false, rear = false, palette, capturePalette = false;
+      // Observe only. Rotating just the palette would leave projected cloth
+      // vertices in the front view and invalidate the silhouette check.
       const write = globalThis.GPUQueue?.prototype.writeBuffer;
       const upload = WebGL2RenderingContext.prototype.bufferSubData;
-      function rotate(data) {
-        if (oblique && data.byteLength === 400 * 64) {
-          rotated++;
-          const m = new Float32Array(data.buffer, data.byteOffset, data.byteLength / 4).slice();
-          const angle = rear ? Math.PI : 0.95;
-          const c = Math.cos(angle), s = Math.sin(angle), scale = 2 / (0.64 * 16 / 9);
-          for (let i = 0; i < m.length; i += 4) {
-            const x = m[i] / scale, z = (0.5 * m[i+3] - m[i+2]) * 6;
-            m[i] = (c*x + s*z) * scale;
-            if (rear) {
-              // Fit the entire 1.4 m cascade into the rear proof, not just the collar.
-              m[i] *= 0.64 / 1.8;
-              m[i+1] = (m[i+1]*0.32 + (1.362-0.95)*m[i+3]) / 0.9;
-            }
-            m[i+2] = 0.5*m[i+3] - (c*z - s*x)/6;
-          }
-          if (capturePalette) palette = Array.from(m);
-          data = new Uint8Array(m.buffer);
+      function observe(data) {
+        if (capturePalette && data.byteLength === 400 * 64) {
+          palette = Array.from(new Float32Array(data.buffer, data.byteOffset, data.byteLength / 4));
         }
         return data;
       }
       WebGL2RenderingContext.prototype.bufferSubData = function(target, offset, data, ...args) {
-        return upload.call(this, target, offset, rotate(data), ...args);
+        return upload.call(this, target, offset, observe(data), ...args);
       };
       if (write) GPUQueue.prototype.writeBuffer = function(buffer, offset, data, ...args) {
-        return write.call(this, buffer, offset, rotate(data), ...args);
+        return write.call(this, buffer, offset, observe(data), ...args);
       };
       const renderer = await Studio.create(canvas);
       const gl = canvas.getContext('webgl2');
@@ -70,8 +57,16 @@ const path = require('node:path');
       sheet.width = 3 * 420; sheet.height = 2 * 500;
       const ctx = sheet.getContext('2d', {willReadFrequently: true});
       let tick = 0;
+      // Use Aha's full-dress framing so the cascade and hem both fit.
+      const rearHeight = 1.8;
       const draw = pose => {
-        if (!renderer.frame(++tick * 1000 / 60, pose, {}, 1)) throw Error('No frame');
+        const viewYaw = rear ? 180 : oblique ? 0.95 * 180 / Math.PI : 0;
+        if (capturePalette) palette = null;
+        if (!renderer.frame(++tick * 1000 / 60, {...pose, viewYaw}, {}, rear ? 0.64 / rearHeight : 1)) throw Error('No frame');
+        if (capturePalette && !palette) throw Error('Missing skinning palette');
+        if (capturePalette && Math.abs(palette[117*16+2] - Math.sin(0.95)/6) > 1e-5) {
+          throw Error('Expected an oblique view of the stationary chest');
+        }
       };
       function capture(i, label) {
         const x = i % 3 * 420, y = Math.floor(i / 3) * 500;
@@ -164,7 +159,7 @@ const path = require('node:path');
       const fps = [];
       if (write) GPUQueue.prototype.writeBuffer = write;
       WebGL2RenderingContext.prototype.bufferSubData = upload;
-      if (!rotated) throw Error('Oblique view did not intercept the skinning palette');
+      rear = oblique = false;
       for (let run=0; run<5 && !location.search; run++) {
         const start = performance.now(); let frames = 0;
         while (performance.now()-start < 1000) {

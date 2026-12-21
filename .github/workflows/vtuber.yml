@@ -53,6 +53,9 @@ jobs:
           node scripts/vtuber/chaos.cjs
           node scripts/test-vtuber-tracking.mjs
           node scripts/test-vtuber-media.cjs
+          node scripts/test-vtuber-workspace.cjs
+          node scripts/test-vtuber-models.cjs
+          node scripts/test-vtuber-cloth.cjs
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

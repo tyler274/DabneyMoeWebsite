@@ -516,6 +516,8 @@ jobs:
             cargo test -p ui-core -p ui-cgm -p ui-byok-llm -p ui-recovery -p ui --features ssr
             cargo test -p web --features ssr
             cargo test -p dabney-app
+            GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1 xvfb-run -a cargo test -p dabney-app --test studio_sync -- --ignored
+            python3 scripts/test-studio-streams.py
             cargo test -p dabney-app --features health-connect
             cargo test -p forge-linear-sync
             cargo test -p forge

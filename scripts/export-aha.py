@@ -90,8 +90,9 @@ with tempfile.TemporaryDirectory() as tmp:
                'bindWorldTranslationMm': checks['poses'](),
                'bindWorldYawDegrees': {'turn': {'Head_M': 25}}}
     rig.write_text(json.dumps(mapping, indent=2) + '\n')
+    cloth = checks['cloth_asset'](glb, write=True)
     (OUT / 'SHA256SUMS').write_text(''.join(
         f'{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n'
-        for path in [glb, rig, OUT / 'credits.txt']))
+        for path in [glb, rig, OUT / 'credits.txt', cloth]))
     if proof:
         checks['validate'](glb, proof[0])

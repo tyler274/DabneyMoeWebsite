@@ -116,6 +116,10 @@ def select(event_name, event):
         return False, False, False, "only documentation, terraform/ or selfhost/ changed"
     if any(tauri_input(path) for path in paths):
         return True, True, True, "change includes Tauri desktop/Android build inputs"
+    # The dedicated Linux window embeds public/vtuber via generate_context!.
+    # It is not compiled into the Android application.
+    if any(path.startswith(("public/vtuber/", "crates/vtuber-studio/")) for path in paths):
+        return True, True, False, "change affects the bundled Linux studio"
     return True, False, False, "change is web-only and cannot affect Tauri desktop or Android"
 
 

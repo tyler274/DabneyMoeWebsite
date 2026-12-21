@@ -9,8 +9,16 @@ pub mod local_llm;
 #[cfg(feature = "health-connect")]
 pub mod personal_vault;
 
+#[cfg(target_os = "linux")]
+mod studio;
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(target_os = "linux")]
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--studio")) {
+        return studio::run();
+    }
+
     let builder = tauri::Builder::default().plugin(tauri_plugin_opener::init());
 
     #[cfg(all(

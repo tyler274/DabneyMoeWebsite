@@ -36,6 +36,8 @@ use contact::Contact;
 pub struct Hair {
     contact: Contact,
     strands: Vec<Strand>,
+    chest: Option<usize>,
+    local: Vec<Mat4>,
     last: Option<(f64, Quat)>,
     remainder: f64,
     simulated: Quat,
@@ -49,10 +51,15 @@ impl Hair {
         glb: &gltf::Gltf,
         bones: impl Iterator<Item = (usize, &'a str, Option<usize>, Vec3)>,
     ) -> Self {
+        let mut hair = Self::default();
         let bones: Vec<_> = bones
+            .inspect(|&(joint, name, ..)| {
+                if name == "Chest_M" {
+                    hair.chest = Some(joint);
+                }
+            })
             .filter(|(_, name, ..)| name.starts_with("Hair"))
             .collect();
-        let mut hair = Self::default();
         for &(joint, name, parent, root) in &bones {
             let parent = hair.strands.iter().position(|s| Some(s.joint) == parent);
             let (frequency, inertia, max_swing, tip) = if name.starts_with("HairF") {
@@ -140,8 +147,24 @@ impl Hair {
         }
     }
 
+    #[cfg(test)]
     pub fn apply(&mut self, now: f64, head: Quat, palette: &mut [Mat4]) {
+        self.apply_with_fabric(now, head, palette, &[]);
+    }
+
+    /// `fabric` is the final world-space garment surface, before camera projection.
+    pub fn apply_with_fabric(
+        &mut self,
+        now: f64,
+        head: Quat,
+        palette: &mut [Mat4],
+        fabric: &[[Vec3; 3]],
+    ) {
         self.advance(now, head);
+        // The authored drape, neckline and shoulder guides turn with Chest_M.
+        let chest = self.chest.map_or(Mat4::IDENTITY, |i| palette[i]);
+        let inverse = chest.inverse();
+        let head_local = Quat::from_mat4(&chest).normalize().inverse() * head;
         for s in &self.strands {
             let base = palette[s.joint];
             let parent = s.parent.map_or(base, |p| palette[self.strands[p].joint]);
@@ -161,12 +184,14 @@ impl Hair {
             if s.support == Support::Back && s.parent.is_some() {
                 // Let the upper lengths slide back behind the shoulders rather
                 // than carrying the scalp's forward displacement down the chain.
-                let drift = (s.root.z - pivot.z).min(0.);
-                direction.z += (drift / s.length).max(-0.32);
+                let drift = (s.root.z - inverse.transform_point3(pivot).z).min(0.);
+                direction += chest.z_axis.truncate() * (drift / s.length).max(-0.32);
                 direction = direction.normalize();
             }
             if s.support == Support::Chest {
-                let mut delta = self.contact.target(s, pivot, head) - pivot;
+                let local_pivot = inverse.transform_point3(pivot);
+                let mut delta =
+                    chest.transform_point3(self.contact.target(s, local_pivot, head_local)) - pivot;
                 delta.y = -((s.length * s.length - delta.x * delta.x - delta.z * delta.z).max(0.))
                     .sqrt()
                     .max(0.45 * s.length);
@@ -183,23 +208,32 @@ impl Hair {
                 direction = head
                     * (s.axis + lag * 0.25 + Vec3::new(s.root.x.signum(), 0., 0.6) * (bend * 0.15))
                         .normalize();
-                let end = pivot + direction * s.length;
-                direction.z += (1.42 - end.y).max(0.) * 0.75 / s.length;
+                let end = inverse.transform_point3(pivot + direction * s.length);
+                direction += chest.z_axis.truncate() * ((1.42 - end.y).max(0.) * 0.75 / s.length);
                 direction = direction.normalize();
             }
             let end = pivot + direction * s.length;
+            let local_end = inverse.transform_point3(end);
             // Aha bind-space metres. The skull follows the head, while the neck
             // and shoulder capsules stay with the torso. Never push authored
             // neutral points outward if a lock starts inside a proxy.
-            if end.y > 1.22 {
+            if local_end.y > 1.22 {
                 let bind_end = s.root + s.axis * s.length;
                 let skull = Vec3::new(0., 1.507, 0.005);
                 let neck = |v: Vec3| Vec3::new(0., v.y.clamp(1.34, 1.445), -0.009);
                 let shoulder = |v: Vec3| Vec3::new(v.x.clamp(-0.115, 0.115), 1.321, -0.01);
                 for (center, bind_center, radius) in [
                     (base.transform_point3(skull), skull, 0.087_f32),
-                    (neck(end), neck(bind_end), 0.056),
-                    (shoulder(end), shoulder(bind_end), 0.071),
+                    (
+                        chest.transform_point3(neck(local_end)),
+                        neck(bind_end),
+                        0.056,
+                    ),
+                    (
+                        chest.transform_point3(shoulder(local_end)),
+                        shoulder(bind_end),
+                        0.071,
+                    ),
                 ] {
                     let separation = pivot + direction * s.length - center;
                     let clearance = radius.min(bind_end.distance(bind_center));
@@ -215,6 +249,18 @@ impl Hair {
             let rotation = Quat::from_scaled_axis(swing) * follow;
             palette[s.joint] = Mat4::from_rotation_translation(rotation, pivot - rotation * s.root);
         }
-        self.contact.solve(&self.strands, palette, head);
+        // Sample blended vertices in chest space without round-tripping any
+        // skinning matrices owned by the body, face or cloth solvers.
+        self.local.clear();
+        self.local.extend(palette.iter().map(|m| inverse * *m));
+        self.contact
+            .solve(&self.strands, &mut self.local, head_local);
+        if !fabric.is_empty() {
+            self.contact
+                .solve_fabric(&self.strands, &mut self.local, inverse, fabric);
+        }
+        for s in &self.strands {
+            palette[s.joint] = chest * self.local[s.joint];
+        }
     }
 }

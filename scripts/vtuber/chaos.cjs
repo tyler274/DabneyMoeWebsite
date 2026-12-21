@@ -16,8 +16,13 @@ async function run(browser, round) {
     const req = route.request(), url = new URL(req.url());
     if (url.origin === 'http://localhost' && req.method() === 'GET' && !url.search) {
       const name = url.pathname.slice(1) || 'index.html';
+      // Keep the Leptos workspace, tracking and audio controls real. Only the
+      // GPU renderer and optional model library are synthetic.
+      if (name === 'workspace-wasm.js') return route.fulfill({path: path.join(base, 'renderer.js')});
+      if (name === 'avatars.js') return route.fulfill({contentType: 'text/javascript', body: 'export function mountAvatars() {}'});
       if (name === 'renderer.js') return route.fulfill({ contentType: 'text/javascript', body: `
-        export default async function init() {}
+        export { default } from './workspace-wasm.js';
+        export * from './workspace-wasm.js';
         export class Studio {
           static create() { return new Studio(); }
           load_aha() {} load_live() {} frame() { return true; }
@@ -25,8 +30,9 @@ async function run(browser, round) {
           free() { window.freed++; }
         }` });
       if (name === 'aha/aha.glb') return route.fulfill({body: 'synthetic'});
-      if (['index.html', 'studio.css', 'studio.js', 'tracking/tracking.js', 'tracking/pose.js',
-          'media/media.js', 'media/bard.js', 'media/performance.js', 'media/stage.js',
+      if (['index.html', 'studio.css', 'studio.js', 'renderer_bg.wasm', 'tracking/tracking.js', 'tracking/pose.js',
+          'media/media.js', 'media/capture.js', 'media/flac-worker.js', 'media/libflac.min.wasm.js',
+          'media/libflac.min.wasm.wasm', 'media/bard.js', 'media/performance.js', 'media/stage.js',
           'media/follow.js', 'media/show-capture.js'].includes(name)) {
         return route.fulfill({ path: path.join(base, name) });
       }

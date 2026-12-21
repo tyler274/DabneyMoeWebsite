@@ -1,7 +1,7 @@
 // NODE_PATH=... CHROMIUM=... node scripts/test-vtuber-sync.cjs [--short]
 // Requires playwright-core, curl, espeak-ng, ffmpeg and ffprobe. No real devices.
 // Set TAKE to the printed directory to repeat analysis on the same files.
-// The public-domain NASA portrait is fetched before Chromium launches.
+// Use --synthetic for a drawn face instead of fetching the pinned NASA portrait.
 const { chromium } = require('playwright-core');
 const assert = require('node:assert/strict');
 const { execFileSync: run } = require('node:child_process');
@@ -14,9 +14,10 @@ const seconds = process.argv.includes('--short') ? 20 : 300;
 const studio = path.resolve(__dirname, '../public/vtuber/studio');
 
 async function record(dir) {
-  const portrait = process.env.PORTRAIT ? fs.readFileSync(process.env.PORTRAIT) :
+  const synthetic = process.argv.includes('--synthetic');
+  const portrait = synthetic ? null : process.env.PORTRAIT ? fs.readFileSync(process.env.PORTRAIT) :
     run('curl', ['-fsSL', 'https://raw.githubusercontent.com/scikit-image/scikit-image/v0.24.0/skimage/data/astronaut.png']);
-  assert.equal(createHash('sha256').update(portrait).digest('hex'), '88431cd9653ccd539741b555fb0a46b61558b301d4110412b5bc28b5e3ea6cb5');
+  if (!synthetic) assert.equal(createHash('sha256').update(portrait).digest('hex'), '88431cd9653ccd539741b555fb0a46b61558b301d4110412b5bc28b5e3ea6cb5');
   // Optional operator-supplied test phrase (converted locally, 1-3 seconds, no long pauses).
   const phrase = path.join(dir, 'voice.wav');
   if (process.env.CONVERTED_WAV) fs.copyFileSync(process.env.CONVERTED_WAV, phrase);
@@ -53,7 +54,8 @@ async function record(dir) {
       window.MediaRecorder = class extends Recorder {
         constructor(stream, options) {
           const [track] = stream.getVideoTracks();
-          if (stream.getTracks().length !== 2 || track?.canvas !== document.querySelector('canvas')) {
+          if (stream.getTracks().length !== 2 || stream.getAudioTracks().length !== 1 ||
+              document.querySelectorAll('canvas').length !== 1 || track?.canvas !== document.querySelector('#program')) {
             throw Error('Only the avatar canvas and converted audio may be recorded');
           }
           super(stream, options);
@@ -62,14 +64,16 @@ async function record(dir) {
     });
     page.on('console', msg => { if (msg.type() === 'error' || msg.text().startsWith('take ')) console.log(msg.text()); });
     await page.goto(origin);
-    await page.evaluate(async () => {
+    await page.waitForSelector('#rate');
+    await page.evaluate(async syntheticFace => {
       const portrait = new Image();
-      portrait.src = '/portrait.png';
+      portrait.src = syntheticFace || '/portrait.png';
       await portrait.decode();
       const source = document.createElement('canvas');
       source.width = source.height = 480;
       const ctx = source.getContext('2d');
-      setInterval(() => ctx.drawImage(portrait, 110, 0, 240, 240, 0, 0, 480, 480), 1000 / 30);
+      const crop = syntheticFace ? [0, 0, 480, 480] : [110, 0, 240, 240];
+      setInterval(() => ctx.drawImage(portrait, ...crop, 0, 0, 480, 480), 1000 / 30);
       window.faces = [];
       window.rates = [];
       new MutationObserver(() => rates.push(Number(document.querySelector('#rate').textContent.match(/(\d+) fps/)[1])))
@@ -77,7 +81,7 @@ async function record(dir) {
       window.Worker = class extends Worker {
         constructor(...args) {
           super(...args);
-          this.addEventListener('message', ({ data }) => { if (data.pose) faces.push(performance.now()); });
+          this.addEventListener('message', ({ data }) => { if (data.pose?.faceVisible) faces.push(performance.now()); });
         }
       };
       const audio = new AudioContext();
@@ -105,7 +109,7 @@ async function record(dir) {
           clip.start(start + t);
         }
       };
-    });
+    }, synthetic ? require('./test-vtuber-take.cjs').syntheticFace : null);
     await page.waitForFunction(() => /3D|unavailable|failed/.test(document.querySelector('#state').textContent));
     assert.match(await page.innerText('#state'), /3D/);
     await page.fill('#zoom', '1.7');

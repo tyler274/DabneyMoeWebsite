@@ -24,7 +24,10 @@ async function verify() {
       const getContext = HTMLCanvasElement.prototype.getContext;
       HTMLCanvasElement.prototype.getContext = function(type, ...args) {
         const context = getContext.call(this, type, ...args);
-        if (context && this === document.querySelector('canvas')) window.backend = type;
+        if (context && ['webgl2', 'webgpu'].includes(type) && this.width === 1280 && this.height === 720) {
+          window.backend = type;
+          window.renderSurface = this;
+        }
         return context;
       };
       window.requests = 0;
@@ -32,14 +35,25 @@ async function verify() {
     });
     await page.route('**/aha/aha.glb', route => route.fulfill({ status: 503 }), { times: 1 });
     await page.goto(url.href);
-    await page.waitForFunction(() => /HTTP 503/.test(document.querySelector('#state').textContent));
+    await page.waitForFunction(() => /HTTP 503/.test(document.querySelector('#state')?.textContent));
     assert.equal(await page.evaluate(() => window.requests), 0);
     assert.equal(await page.locator('#list-mics, #tracking button').count(), 0);
     await page.reload();
-    await page.waitForFunction(() => /3D|unavailable|failed/.test(document.querySelector('#state').textContent));
+    await page.waitForFunction(() => /3D|unavailable|failed/.test(document.querySelector('#state')?.textContent));
     assert.equal(await page.innerText('#state'), 'Aha · 3D');
     console.log('Rendering backend', await page.evaluate(() => window.backend));
     assert.equal(await page.evaluate(() => window.backend), backend);
+    assert.equal(await page.evaluate(() => !renderSurface.isConnected && document.querySelectorAll('canvas').length === 1 &&
+      !!document.querySelector('#program').getContext('2d')), true);
+    for (const [mode, expected] of [['transparent', [0, 0, 0, 0]], ['chroma', [0, 255, 0, 255]], ['solid', [48, 52, 81, 255]]]) {
+      await page.selectOption('#background', mode);
+      const corner = await page.evaluate(async () => {
+        await new Promise(requestAnimationFrame);
+        await new Promise(requestAnimationFrame);
+        return [...document.querySelector('#program').getContext('2d').getImageData(0, 0, 1, 1).data];
+      });
+      assert.deepEqual(corner, expected, `${mode} must reach the program, not only the CSS preview`);
+    }
     assert.equal(await page.evaluate(() => window.requests), 0);
     await page.setInputFiles('#archive', { name: 'broken.zip', mimeType: 'application/zip', buffer: Buffer.from('invalid') });
     await page.waitForFunction(() => /Cannot open ZIP/.test(document.querySelector('#state').textContent));
@@ -54,7 +68,7 @@ async function verify() {
         let neutral;
         // Test facial controls before moving the head, so settling hair can't
         // masquerade as a successful wink or smile.
-        for (const key of ['', 'gaze', 'wink', 'blink', 'brow', 'smile', 'open', 'turn', '']) {
+        for (const key of ['', 'gaze', 'wink', 'winkRight', 'blink', 'brow', 'smile', 'open', 'turn', '']) {
           document.querySelector('#pose').value = key;
           await next(); await next();
           if (!key && neutral) {

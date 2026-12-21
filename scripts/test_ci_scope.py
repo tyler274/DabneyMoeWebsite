@@ -8,7 +8,10 @@ class ScopeTests(unittest.TestCase):
     def test_release_inputs_are_not_docs(self):
         for path in ('crates/vtuber-studio/Cargo.toml', 'crates/vtuber-studio/Cargo.lock',
                      'public/vtuber/studio/aha/rig.json', 'public/vtuber/studio/renderer_bg.wasm',
-                     'public/vtuber/studio/NOTICE.md', 'scripts/vtuber/package-lock.json',
+                     'public/vtuber/studio/NOTICE.md', 'public/vtuber/studio/desktop.js'):
+            with self.subTest(path=path), patch('ci_scope.changed_paths', return_value=([path], None)):
+                self.assertEqual(ci_scope.select('push', {})[:3], (True, True, False))
+        for path in ('scripts/vtuber/package-lock.json',
                      'scripts/run-verus.sh', 'scripts/verify-vtuber.py', 'scripts/verify-renderer.sh',
                      '.github/workflows/vtuber.yml'):
             with self.subTest(path=path), patch('ci_scope.changed_paths', return_value=([path], None)):
