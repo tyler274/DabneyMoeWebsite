@@ -122,3 +122,4 @@ cancel.onclick = () => {
 byId('clear').onclick = () => { reset(); start(); };
 window.addEventListener('pagehide', reset);
 window.addEventListener('pageshow', () => start());
+if (document.readyState !== 'loading') start();
