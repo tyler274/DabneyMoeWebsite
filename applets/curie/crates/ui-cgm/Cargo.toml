@@ -1,18 +1,18 @@
 [package]
 name = "ui-cgm"
-version.workspace = true
-edition.workspace = true
-license.workspace = true
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/tyler274/DabneyMoeWebsite"
 
 [dependencies]
-clinical-workspace = { workspace = true }
-ui-core = { workspace = true }
-leptos = { workspace = true }
-leptos_router = { workspace = true }
+clinical-workspace = { path = "../clinical-workspace" }
+leptos = "0.8"
+leptos_router = "0.8"
 csv = "1.3"
 chrono = { version = "0.4", default-features = false, features = ["std"] }
-serde = { workspace = true }
-serde_json = { workspace = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 js-sys = { version = "0.3", optional = true }
 web-sys = { version = "0.3", optional = true, features = [
   "Document",
@@ -25,6 +25,7 @@ web-sys = { version = "0.3", optional = true, features = [
   "HtmlCanvasElement",
   "HtmlElement",
   "HtmlInputElement",
+  "KeyboardEvent",
   "Location",
   "MouseEvent",
   "Navigator",
@@ -39,7 +40,7 @@ web-sys = { version = "0.3", optional = true, features = [
   "WebGl2RenderingContext",
   "Window",
 ] }
-wasm-bindgen = { workspace = true, optional = true }
+wasm-bindgen = { version = "=0.2.130", optional = true }
 wasm-bindgen-futures = { version = "0.4", optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
@@ -48,6 +49,6 @@ glam = "0.30"
 
 [features]
 default = []
-csr = ["ui-core/csr", "leptos/csr", "js-sys", "web-sys", "wasm-bindgen", "wasm-bindgen-futures"]
-hydrate = ["ui-core/hydrate", "leptos/hydrate", "js-sys", "web-sys", "wasm-bindgen", "wasm-bindgen-futures"]
-ssr = ["ui-core/ssr", "leptos/ssr", "leptos_router/ssr"]
+csr = ["leptos/csr", "js-sys", "web-sys", "wasm-bindgen", "wasm-bindgen-futures"]
+hydrate = ["leptos/hydrate", "js-sys", "web-sys", "wasm-bindgen", "wasm-bindgen-futures"]
+ssr = ["leptos/ssr", "leptos_router/ssr"]

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/clinical-workspace", "crates/ui-core", "crates/ui-cgm", "crates/ui-byok-llm", "crates/ui", "crates/web", "crates/tauri-ui", "crates/icon-gen", "crates/forge", "crates/forge-linear-sync", "src-tauri"]
+members = ["crates/ui-core", "crates/ui", "crates/web", "crates/tauri-ui", "crates/icon-gen", "crates/forge", "crates/forge-linear-sync", "src-tauri"]
 
 [workspace.package]
 version = "0.1.0"
@@ -10,8 +10,8 @@ repository = "https://github.com/tyler274"
 
 [workspace.dependencies]
 ui-core = { path = "crates/ui-core" }
-ui-cgm = { path = "crates/ui-cgm" }
-ui-byok-llm = { path = "crates/ui-byok-llm" }
+ui-cgm = { path = "applets/curie/crates/ui-cgm" }
+ui-byok-llm = { path = "applets/curie/crates/ui-byok-llm" }
 ui = { path = "crates/ui" }
 
 leptos = { version = "0.8" }
@@ -38,7 +38,7 @@ console_error_panic_hook = "0.1"
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-clinical-workspace = { path = "crates/clinical-workspace" }
+clinical-workspace = { path = "applets/curie/crates/clinical-workspace" }
 
 # cargo-leptos drives the full-stack web build (SSR server + WASM hydration).
 [[workspace.metadata.leptos]]

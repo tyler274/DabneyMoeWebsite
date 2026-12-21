@@ -561,7 +561,7 @@ timestamp,glucose_mg_dl,lingo_count,tag
 2026-11-22 06:00,86,0,Fasting wake";
 
 /// Synthetic six-month Abbott Lingo export in the app's own export format, written by
-/// `scripts/gen-sample-lingo.py`: 5-minute readings newest first, `201` / `54` sensor-cap
+/// `curie-cli gen-sample-lingo`: 5-minute readings newest first, `201` / `54` sensor-cap
 /// sentinels, `Out of range` rows, long ceiling plateaus, reactive lows, a gap at every 14-day
 /// sensor change and one twelve-day break between sensors, so every time window has data.
 pub const SAMPLE_LINGO_6MO_CSV: &str = include_str!("../data/sample-lingo-6mo.csv");

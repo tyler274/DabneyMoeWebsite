@@ -23,15 +23,13 @@ pkgs.writeShellApplication {
     cargo fmt --all --check
     (cd applets/portfolio && cargo fmt --all --check)
     (cd applets/recovery && cargo fmt --all --check)
+    (cd applets/curie && cargo fmt --all --check)
 
     echo "==> cargo-deny (advisories, bans, licenses, sources)"
     cargo deny --all-features check advisories bans licenses sources
 
-    echo "==> clippy: clinical-workspace (ssr + wasm32)"
-    cargo clippy -p clinical-workspace --features ssr -- -D warnings
-    cargo clippy -p clinical-workspace --target wasm32-unknown-unknown -- -D warnings
-    echo "==> clippy: ui-core, ui-cgm, ui-byok-llm, ui (ssr)"
-    cargo clippy -p ui-core -p ui-cgm -p ui-byok-llm -p ui --features ssr -- -D warnings
+    echo "==> clippy: ui-core, ui (ssr)"
+    cargo clippy -p ui-core -p ui --features ssr -- -D warnings
     echo "==> clippy: web (ssr)"
     cargo clippy -p web --features ssr -- -D warnings
     echo "==> clippy: tauri-ui (csr, wasm32)"
@@ -45,10 +43,8 @@ pkgs.writeShellApplication {
     echo "==> clippy: forge"
     cargo clippy -p forge --all-targets -- -D warnings
 
-    echo "==> test: clinical-workspace (ssr)"
-    cargo test -p clinical-workspace --features ssr
-    echo "==> test: ui-core, ui-cgm, ui-byok-llm, ui (data + ssr render)"
-    cargo test -p ui-core -p ui-cgm -p ui-byok-llm -p ui --features ssr
+    echo "==> test: ui-core, ui (data + ssr render)"
+    cargo test -p ui-core -p ui --features ssr
     echo "==> test: web (ssr route list)"
     cargo test -p web --features ssr
     echo "==> test: dabney-app (tauri context)"
@@ -76,6 +72,18 @@ pkgs.writeShellApplication {
       cargo test -p recovery-index --features cli
       cargo test -p recovery-cli
       cargo test -p recovery-ui --features ssr
+    )
+
+    echo "==> clippy & test: applets/curie"
+    (
+      cd applets/curie
+      cargo clippy --all-targets -- -D warnings
+      cargo clippy -p clinical-workspace --features ssr -- -D warnings
+      cargo clippy -p clinical-workspace --target wasm32-unknown-unknown -- -D warnings
+      cargo clippy -p ui-cgm -p ui-byok-llm --features ssr -- -D warnings
+      cargo test -p clinical-workspace --features ssr
+      cargo test -p ui-cgm -p ui-byok-llm --features ssr
+      cargo test -p curie-cli
     )
 
     echo "==> CI checks passed"

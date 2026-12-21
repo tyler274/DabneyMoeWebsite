@@ -9,27 +9,26 @@
 //!
 //! Never uploads data or writes personal data into the repository.
 
-use std::env;
 use std::fs;
 use std::path::Path;
 use std::process::ExitCode;
 
-use ui::mental_health_cgm::{
+use ui_cgm::mental_health_cgm::{
     export_health_bridge_json, monitor_hint_from_filename, nominal_window_hours_for_trace,
     parse_commercial_glucose_input, slice_readings_window,
     summarize_commercial_glucose_with_window, ClinicalGlucoseSummary, GlucoseMonitor,
     GlucoseWindow, ValidationLevel, SAMPLE_APPLE_HEALTH_XML, SAMPLE_HEALTH_BRIDGE_JSON,
 };
-use ui::mental_health_cgm_alerts::{
+use ui_cgm::mental_health_cgm_alerts::{
     evaluate_window_range_alerts, format_glucose_reading_honestly, AlertDispatchState,
     GlucoseAlertConfig, RangeBreachEpisode, WindowRangeAlertSummary,
 };
-use ui::mental_health_cgm_analytics::{
+use ui_cgm::mental_health_cgm_analytics::{
     analyze_glucose_trace, AdvancedGlucoseAnalytics, EpisodeKind, GlycemicEpisode,
 };
-use ui::mental_health_episodes::summarize_episode_cadence;
-use ui::mental_health_lingo::SAMPLE_LINGO_6MO_CSV;
-use ui::mental_health_support::render_clinician_brief_markdown_with_analytics;
+use ui_cgm::mental_health_episodes::summarize_episode_cadence;
+use ui_cgm::mental_health_lingo::SAMPLE_LINGO_6MO_CSV;
+use ui_cgm::mental_health_support::render_clinician_brief_markdown_with_analytics;
 
 fn print_usage() {
     eprintln!(
@@ -37,10 +36,10 @@ fn print_usage() {
 Dabney.moe Offline CGM & Abbott Lingo Validator (100% local, zero network)
 
 Usage:
-  cargo run -p ui --features ssr --bin validate-cgm -- <path-to-export.(csv|xml|json)> [options]
-  cargo run -p ui --features ssr --bin validate-cgm -- --sample-lingo
-  cargo run -p ui --features ssr --bin validate-cgm -- --sample-health-connect
-  cargo run -p ui --features ssr --bin validate-cgm -- --sample-apple-health
+  cargo run --manifest-path applets/curie/Cargo.toml -p curie-cli -- validate-cgm <path-to-export.(csv|xml|json)> [options]
+  cargo run --manifest-path applets/curie/Cargo.toml -p curie-cli -- validate-cgm --sample-lingo
+  cargo run --manifest-path applets/curie/Cargo.toml -p curie-cli -- validate-cgm --sample-health-connect
+  cargo run --manifest-path applets/curie/Cargo.toml -p curie-cli -- validate-cgm --sample-apple-health
 
 Options:
   --monitor <slug>                       Override monitor detection (e.g. abbott-lingo, dexcom-clarity)
@@ -514,8 +513,7 @@ fn print_range_alerts(summary: &WindowRangeAlertSummary) {
     }
 }
 
-fn main() -> ExitCode {
-    let args: Vec<String> = env::args().skip(1).collect();
+pub fn run(args: &[String]) -> ExitCode {
     if args.is_empty() || args.iter().any(|a| a == "-h" || a == "--help") {
         print_usage();
         return if args.is_empty() {

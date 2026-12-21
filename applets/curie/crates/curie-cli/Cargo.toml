@@ -1,0 +1,17 @@
+[package]
+name = "curie-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Typed offline CLI for Curie synthetic sample generation and CGM export validation."
+
+[[bin]]
+name = "curie-cli"
+path = "src/main.rs"
+
+[dependencies]
+chrono = { workspace = true }
+clap = { workspace = true }
+serde_json = { workspace = true }
+ui-cgm = { workspace = true, features = ["ssr"] }

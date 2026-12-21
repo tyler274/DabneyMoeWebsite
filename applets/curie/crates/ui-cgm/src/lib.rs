@@ -2,7 +2,9 @@
 //! mental-health episodes/exports/diagnostics, crisis support, and local AI chat components.
 #![recursion_limit = "1024"]
 
-pub use ui_core::{chart_citations, info_tip};
+pub mod chart_citations;
+pub mod host;
+pub mod info_tip;
 
 pub mod health_bridge;
 pub mod local_ai_chat;
