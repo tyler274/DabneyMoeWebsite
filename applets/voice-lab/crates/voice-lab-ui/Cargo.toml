@@ -1,0 +1,36 @@
+[package]
+name = "voice-lab-ui"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/tyler274/DabneyMoeWebsite"
+
+[dependencies]
+voice-lab-core = { path = "../voice-lab-core" }
+leptos = "0.8"
+wasm-bindgen = { version = "=0.2.130", optional = true }
+wasm-bindgen-futures = { version = "0.4", optional = true }
+web-sys = { version = "0.3", optional = true, features = [
+  "DomException",
+  "HtmlAudioElement",
+  "HtmlMediaElement",
+  "MediaError",
+] }
+
+[features]
+default = []
+csr = [
+  "leptos/csr",
+  "dep:web-sys",
+  "dep:wasm-bindgen",
+  "dep:wasm-bindgen-futures",
+]
+hydrate = [
+  "leptos/hydrate",
+  "dep:web-sys",
+  "dep:wasm-bindgen",
+  "dep:wasm-bindgen-futures",
+]
+ssr = [
+  "leptos/ssr",
+]

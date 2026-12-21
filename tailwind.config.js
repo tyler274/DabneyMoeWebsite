@@ -4,6 +4,7 @@ module.exports = {
   // referenced from Rust `view!` macros are retained.
   content: [
     "./crates/**/*.rs",
+    "./applets/**/*.rs",
     "./crates/tauri-ui/index.html",
   ],
   theme: {

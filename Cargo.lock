@@ -7593,6 +7593,8 @@ dependencies = [
  "ui-byok-llm",
  "ui-cgm",
  "ui-core",
+ "voice-lab-core",
+ "voice-lab-ui",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
@@ -7785,6 +7787,25 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
+name = "voice-lab-core"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "voice-lab-ui"
+version = "0.1.0"
+dependencies = [
+ "leptos",
+ "voice-lab-core",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
 name = "vswhom"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7955,6 +7976,7 @@ dependencies = [
  "tracing-subscriber",
  "ui",
  "url",
+ "voice-lab-core",
  "wasm-bindgen",
 ]
 
