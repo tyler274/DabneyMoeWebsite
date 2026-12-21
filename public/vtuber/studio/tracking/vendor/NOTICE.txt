@@ -9,4 +9,9 @@ https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker
 https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
 Unmodified model for on-device face detection, landmark and blendshape estimation.
 
+Google MediaPipe Pose Landmarker Lite, float16 bundle version 1, Apache License 2.0 (LICENSE.txt)
+https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker
+https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task
+Unmodified model for on-device upper-body landmark estimation.
+
 The project script scripts/stage-vtuber-tracking.py pins the upstream downloads by SHA-256.

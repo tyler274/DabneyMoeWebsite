@@ -36,10 +36,22 @@
       pkgs.google-cloud-sdk
       pkgs.doppler
       pkgs.flarectl
+    ] ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
+      pkgs.xvfb
+      pkgs.xvfb-run
     ];
 
     PKG_CONFIG_PATH = pkgConfigPath;
     LD_LIBRARY_PATH = ldLibraryPath;
+    # WebKitGTK needs appsrc/appsink even for synthetic MediaStream capture.
+    GST_PLUGIN_SYSTEM_PATH_1_0 = pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux
+      (pkgs.lib.makeSearchPath "lib/gstreamer-1.0" (with pkgs.gst_all_1; [
+        gstreamer.out
+        gst-plugins-base
+        gst-plugins-good
+        gst-plugins-bad
+        pkgs.pipewire
+      ]));
 
     shellHook = ''
       # Trunk maps $NO_COLOR onto a boolean (clap) flag, so a value like

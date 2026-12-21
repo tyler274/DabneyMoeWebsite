@@ -76,6 +76,12 @@ fn mirror_wink_and_translate_in_meters() {
             .abs_diff_eq(vec3(0., -0.014, 0.001), 1e-7)
     );
     assert_eq!(rig.joint("eyeup_M_R").meters(&f), Vec3::ZERO);
+    let right = AvatarFrame {
+        blink_r: 1.,
+        ..Default::default()
+    };
+    assert_eq!(rig.joint("eyeup_M_L").meters(&right), Vec3::ZERO);
+    assert!(rig.joint("eyeup_M_R").meters(&right).y < -0.01);
     assert!(
         rig.joint("lipConner_R")
             .meters(&f)

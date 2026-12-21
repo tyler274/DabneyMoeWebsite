@@ -9,5 +9,19 @@ fn main() {
             println!("cargo:rustc-link-arg=-Wl,-z,common-page-size=16384");
         }
     }
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux") {
+        let pipewire = pkg_config::Config::new()
+            .atleast_version("0.3.50")
+            .probe("libpipewire-0.3")
+            .expect("Linux studio requires libpipewire-0.3 development headers");
+        println!("cargo:rerun-if-changed=src/studio/output.c");
+        println!("cargo:rerun-if-changed=studio/tauri.conf.json");
+        println!("cargo:rerun-if-changed=../public/vtuber/studio");
+        cc::Build::new()
+            .opt_level(2)
+            .includes(pipewire.include_paths)
+            .file("src/studio/output.c")
+            .compile("studio_output");
+    }
     tauri_build::build();
 }

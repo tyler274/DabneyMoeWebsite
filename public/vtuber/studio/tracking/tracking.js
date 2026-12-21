@@ -1,6 +1,6 @@
 import { neutral, timeline } from './pose.js';
 
-// sample(performance.now()) returns a mirrored pose. See pose.js for axes.
+// Mirrored pose: positive yaw/gazeX point right, pitch/gazeY up, roll clockwise.
 // The host mixes speech into open and owns the avatar canvas exclusively.
 export function mount(root, _canvas, report) {
   root.innerHTML = `
@@ -20,6 +20,7 @@ export function mount(root, _canvas, report) {
     if (!session) return;
     active = null;
     session.worker?.terminate();
+    session.frames?.free();
     session.video.cancelVideoFrameCallback?.(session.callback);
     session.video.srcObject?.getTracks().forEach(track => track.stop());
     session.video.srcObject = null;
@@ -31,7 +32,7 @@ export function mount(root, _canvas, report) {
   async function start() {
     const video = document.createElement('video');
     video.muted = video.playsInline = true;
-    const session = { video, frames: timeline() };
+    const session = { video };
     active = session;
     toggle.textContent = 'Stop camera';
     report('Waiting for camera permission.');
@@ -57,6 +58,7 @@ export function mount(root, _canvas, report) {
       report('Loading local face tracker.');
       await video.play();
       if (active !== session) return;
+      session.frames = timeline();
       const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
       session.worker = worker;
       worker.onerror = worker.onmessageerror = fail;
@@ -83,8 +85,10 @@ export function mount(root, _canvas, report) {
         }
         busy = false;
         session.frames.push(data.time, data.pose);
-        if (found !== Boolean(data.pose)) {
-          found = Boolean(data.pose);
+        // A body-only result must not enable face calibration.
+        const faceVisible = Boolean(data.pose?.faceVisible);
+        if (found !== faceVisible) {
+          found = faceVisible;
           calibrate.disabled = !found;
           report(found ? 'Tracking face.' : 'Looking for a face.');
         }
@@ -98,12 +102,12 @@ export function mount(root, _canvas, report) {
   }
 
   toggle.onclick = () => active ? stop('Camera off.') : start();
-  calibrate.onclick = () => report(active?.frames.calibrate(performance.now())
+  calibrate.onclick = () => report(active?.frames?.calibrate(performance.now())
     ? 'Neutral face set.' : 'Face not found. Try again.');
   const leave = () => stop();
   window.addEventListener('pagehide', leave);
   return {
-    sample: now => active?.frames.sample(now, delay.valueAsNumber) ?? neutral,
+    sample: now => active?.frames?.sample(now, delay.valueAsNumber) ?? neutral,
     destroy() {
       leave();
       window.removeEventListener('pagehide', leave);

@@ -12,25 +12,33 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 glam = "0.33.2"
 serde_json = "1"
+sha2 = "0.10"
 serde = { version = "1", features = ["derive"] }
 
-[target.'cfg(target_arch = "wasm32")'.dependencies]
 anyhow = "1"
 ayagami = { git = "https://github.com/AyagamiDev/ayagami", rev = "0d1d7aa3efe57b1b363b72e672e353c52a9c15d6" }
-ayagami-render = { git = "https://github.com/AyagamiDev/ayagami", rev = "0d1d7aa3efe57b1b363b72e672e353c52a9c15d6" }
-wgpu = { version = "29", features = ["webgl"] }
 gltf = { version = "1.4", default-features = false, features = ["names", "utils"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 bytemuck = { version = "1", features = ["derive"] }
+zip = { version = "8.6", default-features = false, features = ["deflate"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+ayagami-render = { git = "https://github.com/AyagamiDev/ayagami", rev = "0d1d7aa3efe57b1b363b72e672e353c52a9c15d6" }
+wgpu = { version = "29", features = ["webgl"] }
 serde-wasm-bindgen = "0.6"
 wasm-bindgen = "=0.2.130"
 wasm-bindgen-futures = "0.4"
-web-sys = { version = "0.3", features = ["HtmlCanvasElement"] }
-zip = { version = "8.6", default-features = false, features = ["deflate"] }
-
-[dev-dependencies]
-zip = { version = "8.6", default-features = false, features = ["deflate"] }
-gltf = { version = "1.4", default-features = false, features = ["names", "utils"] }
+leptos = { version = "0.8", default-features = false, features = ["csr"] }
+js-sys = "0.3"
+web-sys = { version = "0.3", features = [
+  "AnalyserNode", "AudioContext", "AudioContextOptions", "AudioNode", "AudioWorklet", "AudioWorkletNode",
+  "AudioDestinationNode", "BaseAudioContext", "ImageData", "MediaStream", "MediaStreamAudioSourceNode", "MediaStreamTrack",
+  "MessageEvent", "MessagePort", "Worklet", "Location", "Performance", "EventTarget",
+  "Blob", "BlobPropertyBag", "CanvasGradient", "CanvasRenderingContext2d", "CustomEvent",
+  "Document", "Element", "Event", "File", "FileList", "HtmlAnchorElement", "HtmlCanvasElement",
+  "HtmlElement", "HtmlInputElement", "HtmlSelectElement", "ImageBitmap", "KeyboardEvent",
+  "Storage", "Url", "Window", "Cache", "CacheStorage", "Response", "ResponseInit",
+] }
 
 [profile.release]
 opt-level = 3

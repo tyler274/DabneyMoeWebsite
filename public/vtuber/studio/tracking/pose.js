@@ -1,76 +1,35 @@
-// Mirrored preview. Positive yaw/gazeX point screen right, pitch/gazeY up,
-// roll clockwise. L/R name the avatar's anatomical sides (L is screen right).
+// Both the tracking worker and the studio import the same local renderer.
+// wasm-bindgen initialization is idempotent within each realm. Node tests
+// may point at a private wasm-bindgen output directory instead.
+const node = import.meta.url.startsWith('file:') && typeof process !== 'undefined' && process.versions?.node;
+let url = new URL('../renderer.js', import.meta.url);
+if (node && process.env.VT_TRACKING_BINDINGS) {
+  const { pathToFileURL } = await import('node:url');
+  url = pathToFileURL(`${process.env.VT_TRACKING_BINDINGS}/renderer.js`);
+}
+const renderer = await import(url.href);
+if (node) {
+  const { readFile } = await import('node:fs/promises');
+  await renderer.default({ module_or_path: await readFile(new URL('renderer_bg.wasm', url)) });
+} else {
+  await renderer.default();
+}
+
+const zero = Object.freeze([0, 0, 0]);
+const restArm = Object.freeze({ upper: zero, lower: zero, hand: zero });
 export const neutral = Object.freeze({
   yaw: 0, pitch: 0, roll: 0, gazeX: 0, gazeY: 0,
   blinkL: 0, blinkR: 0, browL: 0, browR: 0, smile: 0, open: 0,
+  bodyYaw: 0, bodyPitch: 0, bodyRoll: 0, bodyVisible: 0,
+  armL: restArm, armR: restArm,
 });
-const clamp = (x, min, max) => Math.max(min, Math.min(max, x));
-const degrees = 180 / Math.PI;
 
-export function unpack(result) {
-  const m = result.facialTransformationMatrixes[0]?.data;
-  const scores = result.faceBlendshapes[0]?.categories;
-  if (!m || !scores) return null;
-  const s = Object.fromEntries(scores.map(c => [c.categoryName, c.score]));
-  return {
-    yaw: -degrees * Math.atan2(m[8], m[10]),
-    pitch: degrees * Math.asin(clamp(m[9], -1, 1)),
-    roll: degrees * Math.atan2(m[1], m[0]),
-    gazeX: s.eyeLookOutRight + s.eyeLookInLeft - s.eyeLookOutLeft - s.eyeLookInRight,
-    gazeY: s.eyeLookUpLeft + s.eyeLookUpRight - s.eyeLookDownLeft - s.eyeLookDownRight,
-    blinkL: s.eyeBlinkRight, blinkR: s.eyeBlinkLeft,
-    browL: s.browOuterUpRight + s.browInnerUp * 0.5,
-    browR: s.browOuterUpLeft + s.browInnerUp * 0.5,
-    smile: (s.mouthSmileLeft + s.mouthSmileRight) / 2,
-    open: s.jawOpen,
-  };
+export function unpack(face, body) {
+  return renderer.tracking_unpack(
+    face?.facialTransformationMatrixes?.[0]?.data ?? [],
+    face?.faceBlendshapes?.[0]?.categories ?? [],
+    body?.worldLandmarks?.[0] ?? [],
+  );
 }
 
-// Capture times stay in the window's clock domain, including worker latency.
-export function timeline() {
-  const history = [];
-  let baseline = neutral;
-  let latest;
-  let smooth = neutral;
-  let previousTime;
-
-  return {
-    push(time, pose) {
-      latest = pose && { time, pose };
-      history.push({ time, pose });
-      while (history[0].time < time - 1500) history.shift();
-    },
-    calibrate(now) {
-      if (!latest || now - latest.time > 250) return false;
-      baseline = latest.pose;
-      history.length = 0;
-      smooth = neutral;
-      return true;
-    },
-    sample(now, delay) {
-      const at = now - delay;
-      const frame = history.findLast(f => f.time <= at);
-      const pose = frame && at - frame.time < 250 && frame.pose;
-      const dt = Math.max(0, now - (previousTime ?? now - 16));
-      previousTime = now;
-      const output = {};
-      for (const key in neutral) {
-        const delta = pose ? pose[key] - baseline[key] : 0;
-        const blink = key.startsWith('blink');
-        let target;
-        if (key === 'yaw' || key === 'pitch' || key === 'roll') {
-          target = clamp(delta, -60, 60);
-        } else if (key.startsWith('gaze')) {
-          target = clamp(delta, -1, 1);
-        } else {
-          target = clamp(delta / Math.max(0.2, 1 - baseline[key]), 0, 1);
-        }
-        const decay = Math.exp(-dt / (!pose ? 100 : blink ? 20 : 55));
-        const value = target + (smooth[key] - target) * decay;
-        output[key] = Math.abs(value) < 0.0001 ? 0 : value;
-      }
-      smooth = output;
-      return output;
-    },
-  };
-}
+export const timeline = () => new renderer.TrackingTimeline();

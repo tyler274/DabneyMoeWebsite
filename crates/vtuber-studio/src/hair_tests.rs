@@ -8,8 +8,9 @@ fn model() -> gltf::Gltf {
     .unwrap()
 }
 
-fn aha() -> Hair {
-    let glb = model();
+type Joint<'a> = (usize, &'a str, Option<usize>, Mat4);
+
+fn skeleton(glb: &gltf::Gltf) -> Vec<Joint<'_>> {
     let skin = glb.skins().next().unwrap();
     let data = glb.blob.as_deref().unwrap();
     let mut parents = vec![None; glb.nodes().len()];
@@ -22,16 +23,28 @@ fn aha() -> Hair {
         .reader(|_| Some(data))
         .read_inverse_bind_matrices()
         .unwrap();
-    let hair = Hair::new(
-        &glb,
-        skin.joints().zip(bind).enumerate().map(|(i, (node, m))| {
+    skin.joints()
+        .zip(bind)
+        .enumerate()
+        .map(|(i, (node, m))| {
             (
                 i,
                 node.name().unwrap(),
                 parents[node.index()],
-                Mat4::from_cols_array_2d(&m).inverse().w_axis.truncate(),
+                Mat4::from_cols_array_2d(&m).inverse(),
             )
-        }),
+        })
+        .collect()
+}
+
+fn aha() -> Hair {
+    let glb = model();
+    let data = glb.blob.as_deref().unwrap();
+    let hair = Hair::new(
+        &glb,
+        skeleton(&glb)
+            .into_iter()
+            .map(|(i, name, parent, m)| (i, name, parent, m.w_axis.truncate())),
     );
     let mut weighted = [false; 400];
     for primitive in glb.meshes().flat_map(|mesh| mesh.primitives()) {
@@ -57,10 +70,15 @@ fn aha() -> Hair {
 }
 
 fn frame(hair: &mut Hair, time: f64, head: Quat) -> [Mat4; 400] {
-    // Head_M pivot in the exported inverse bind matrices.
+    // Head_M pivot in the exported inverse bind matrices. Only the head
+    // and attached hair move in the stationary coat regressions.
     let origin = Vec3::new(1.7410812e-8, 1.4428067, 0.000432303);
     let base = Mat4::from_rotation_translation(head, origin - head * origin);
-    let mut matrices = [base; 400];
+    let mut matrices = [Mat4::IDENTITY; 400];
+    matrices[123] = base;
+    for strand in &hair.strands {
+        matrices[strand.joint] = base;
+    }
     hair.apply(time, head, &mut matrices);
     matrices
 }
@@ -462,6 +480,416 @@ fn drape() {
         }
     }
     assert!(worst >= 0., "penetration {worst}");
+}
+
+fn ordered(glb: &gltf::Gltf) -> Vec<Joint<'_>> {
+    let mut joints = skeleton(glb);
+    let parents: Vec<_> = joints.iter().map(|j| j.2).collect();
+    joints.sort_by_key(|j| std::iter::successors(j.2, |&p| parents[p]).count());
+    joints
+}
+
+fn posed(joints: &[Joint<'_>], f: &crate::AvatarFrame) -> ([Mat4; 400], Quat) {
+    let mut matrices = [Mat4::IDENTITY; 400];
+    for &(i, name, parent, bind) in joints {
+        let parent = parent.map_or(Mat4::IDENTITY, |p| matrices[p]);
+        matrices[i] = if let Some(local) = crate::body::local_rotation(name, f, parent) {
+            crate::body::pivot(parent, bind, local)
+        } else {
+            parent
+        };
+    }
+    (matrices, crate::body::head_rotation(f))
+}
+
+#[derive(Clone, Copy)]
+struct Vertex {
+    pos: Vec3,
+    joints: [u16; 4],
+    weights: [f32; 4],
+}
+
+impl Vertex {
+    fn skin(&self, palette: &[Mat4]) -> Vec3 {
+        self.joints
+            .into_iter()
+            .zip(self.weights)
+            .map(|(i, w)| palette[i as usize].transform_point3(self.pos) * w)
+            .sum()
+    }
+    fn strongest(&self) -> u16 {
+        self.joints[(0..4)
+            .max_by(|&a, &b| self.weights[a].total_cmp(&self.weights[b]))
+            .unwrap()]
+    }
+}
+
+#[derive(Default)]
+struct Surfaces {
+    hair: Vec<Vertex>,
+    left_lock: Vec<[Vertex; 3]>,
+    coat: Vec<[Vertex; 3]>,
+}
+
+fn surfaces(glb: &gltf::Gltf) -> Surfaces {
+    let names: Vec<_> = skeleton(glb).into_iter().map(|j| j.1).collect();
+    let mut out = Surfaces::default();
+    for mesh in glb
+        .meshes()
+        .filter(|mesh| matches!(mesh.name(), Some("Body" | "Hair")))
+    {
+        let hair = mesh.name() == Some("Hair");
+        for primitive in mesh.primitives() {
+            let r = primitive.reader(|_| glb.blob.as_deref());
+            let points: Vec<_> = r
+                .read_positions()
+                .unwrap()
+                .zip(r.read_joints(0).unwrap().into_u16())
+                .zip(r.read_weights(0).unwrap().into_f32())
+                .map(|((pos, joints), weights)| Vertex {
+                    pos: pos.into(),
+                    joints,
+                    weights,
+                })
+                .collect();
+            for tri in r
+                .read_indices()
+                .unwrap()
+                .into_u32()
+                .collect::<Vec<_>>()
+                .chunks_exact(3)
+            {
+                let corners = [tri[0], tri[1], tri[2]].map(|i| points[i as usize]);
+                if hair {
+                    if corners
+                        .iter()
+                        .all(|v| names[v.strongest() as usize].starts_with("HairL_"))
+                    {
+                        out.left_lock.push(corners);
+                    }
+                } else if corners
+                    .iter()
+                    .any(|v| v.pos.y > 1.1 && v.pos.y < 1.416 && v.pos.x.abs() < 0.25)
+                {
+                    out.coat.push(corners);
+                }
+            }
+            if hair {
+                out.hair.extend(points);
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn torso_turn_keeps_front_locks_on_the_moved_coat() {
+    let Surfaces {
+        hair: locks, coat, ..
+    } = surfaces(&model());
+    assert!(locks.len() > 20 && coat.len() > 20);
+    let mut hair = aha();
+    let (pose, head) = posed(
+        &ordered(&model()),
+        &crate::AvatarFrame {
+            body_visible: 1.,
+            body_yaw: 30.,
+            ..Default::default()
+        },
+    );
+    let chest = pose[117];
+    assert!(chest.transform_vector3(Vec3::Z).distance(Vec3::Z) > 0.05);
+    let mut matrices = pose;
+    for step in 0..=60 {
+        matrices = pose;
+        hair.apply(step as f64 * 1000. / 60., head, &mut matrices);
+    }
+    attached(&hair, &matrices);
+    let inverse = chest.inverse();
+    let mut surface = Surface::default();
+    for corners in coat {
+        surface.add(corners.map(|v| inverse.transform_point3(v.skin(&matrices))));
+    }
+    let mut nearest = 1_f32;
+    let mut covered = 0;
+    for v in locks {
+        if !(168..=196).contains(&v.strongest()) || v.pos.y >= 1.405 {
+            continue;
+        }
+        let local = inverse.transform_point3(v.skin(&matrices));
+        if local.y < 1.405
+            && local.x.abs() <= 0.2
+            && let Some(gap) = surface.gap(local)
+        {
+            covered += 1;
+            nearest = nearest.min(gap);
+        }
+    }
+    assert!(covered > 10, "no front locks over the moved coat");
+    assert!(
+        nearest >= -0.001,
+        "front lock entered the moved coat by {nearest}"
+    );
+    assert!(
+        nearest < 0.03,
+        "front locks left the moved coat, nearest {nearest}"
+    );
+}
+
+#[test]
+fn moving_fabric_clears_visible_locks_and_releases_them() {
+    let locks = surfaces(&model()).hair;
+    let mut hair = aha();
+    let (pose, head) = posed(
+        &ordered(&model()),
+        &crate::AvatarFrame {
+            body_visible: 1.,
+            body_yaw: 18.,
+            yaw: 18.,
+            ..Default::default()
+        },
+    );
+    let chest = pose[hair.chest.unwrap()];
+    let inverse = chest.inverse();
+    let mut free = pose;
+    hair.apply(0., head, &mut free);
+    // Choose actual skinned vertices rather than a chain endpoint. Exercise
+    // the front coat, rear shoulder and a ribbon below the old grid.
+    for (side, y) in [(1., 1.29), (-1., 1.32), (-1., 0.87)] {
+        let points: Vec<_> = locks
+            .iter()
+            .filter(|v| {
+                if side > 0. {
+                    (168..=196).contains(&v.strongest())
+                } else {
+                    (126..=167).contains(&v.strongest())
+                }
+            })
+            .collect();
+        let center = points
+            .iter()
+            .map(|v| inverse.transform_point3(v.skin(&free)))
+            .filter(|p| p.x > 0.03 && (p.y - y).abs() < 0.03)
+            .min_by(|p, q| (side * p.z).total_cmp(&(side * q.z)))
+            .expect("visible lock");
+        for depth in [-0.004, 0.002, 0.006, 0.003, -0.004] {
+            let mut matrices = pose;
+            let corner = |x, y| chest.transform_point3(center + Vec3::new(x, y, side * depth));
+            let [a, b, c, d] = [
+                corner(-0.012, -0.012),
+                corner(0.012, -0.012),
+                corner(0.012, 0.012),
+                corner(-0.012, 0.012),
+            ];
+            let fabric = [[a, b, c], [a, c, d]];
+            hair.apply_with_fabric(0., head, &mut matrices, &fabric);
+            attached(&hair, &matrices);
+            for (i, m) in matrices.iter().enumerate() {
+                if !hair.strands.iter().any(|s| s.joint == i) {
+                    assert_eq!(*m, pose[i]);
+                }
+            }
+            let mut surface = Surface::default();
+            let local = |p| inverse.transform_point3(p) * Vec3::new(1., 1., side);
+            for tri in fabric {
+                surface.add(tri.map(local));
+            }
+            let gap = points
+                .iter()
+                .filter_map(|v| surface.gap(local(v.skin(&matrices))))
+                .min_by(f32::total_cmp)
+                .expect("lock still overlaps the garment");
+            assert!(
+                (0.0..0.012).contains(&gap),
+                "{side} {y} {depth}: visible gap {gap}"
+            );
+        }
+        // Sliding the same flat surface sideways must not tow the lock.
+        let slide = |hair: &mut Hair, dx: f32| {
+            let mut moved = pose;
+            let patch = [[(-0.08, -0.04), (0.08, -0.04), (0., 0.08)]
+                .map(|(x, y)| chest.transform_point3(center + Vec3::new(x + dx, y, side * 0.006)))];
+            hair.apply_with_fabric(0., head, &mut moved, &patch);
+            moved
+        };
+        let before = slide(&mut hair, -0.002);
+        let after = slide(&mut hair, 0.002);
+        for v in points {
+            let p = inverse.transform_point3(v.skin(&before));
+            let q = inverse.transform_point3(v.skin(&after));
+            assert!((q.x - p.x).abs() < 1e-5, "lateral drag: {p:?} -> {q:?}");
+        }
+        let mut released = pose;
+        hair.apply_with_fabric(
+            0.,
+            head,
+            &mut released,
+            &[[Vec3::ZERO, Vec3::X, Vec3::NEG_Y]],
+        );
+        assert_eq!(released, free);
+    }
+}
+
+#[test]
+fn front_gap_with_cloth() {
+    let glb = model();
+    let joints = ordered(&glb);
+    let bones = || {
+        joints
+            .iter()
+            .map(|&(i, name, parent, bind)| (i, name, parent, bind.w_axis.truncate()))
+    };
+    let mut hair = Hair::new(&glb, bones());
+    let cloth = crate::cloth::Cloth::new(&glb, bones()).unwrap();
+    let Surfaces {
+        left_lock: locks,
+        coat,
+        ..
+    } = surfaces(&glb);
+    for yaw in [30., 27., 33., -30., -27., -33.] {
+        let (mut pose, head) = posed(
+            &joints,
+            &crate::AvatarFrame {
+                yaw,
+                pitch: -18.,
+                roll: 23. * yaw.signum(),
+                ..Default::default()
+            },
+        );
+        hair.reset();
+        hair.apply_with_fabric(0., head, &mut pose, &cloth.fabric);
+        attached(&hair, &pose);
+        // Project the far lock and torso at the same oblique angle as the
+        // browser, including the narrow split and every chest scanline.
+        let mut shoulder = [0_f32; 110];
+        let mut hairline = [f32::INFINITY; 110];
+        for (tris, body) in [(&coat, true), (&locks, false)] {
+            for tri in tris {
+                let tri = tri.map(|v| {
+                    let p = v.skin(&pose);
+                    Vec3::new(
+                        (p.x * 0.95_f32.cos() + p.z * 0.95_f32.sin()) * 1125.,
+                        (1.362 - p.y) * 1125.,
+                        0.,
+                    )
+                });
+                for i in 0..3 {
+                    let a = tri[i];
+                    let b = tri[(i + 1) % 3];
+                    let first = (a.y.min(b.y) - 0.5).ceil() as usize;
+                    let last = ((a.y.max(b.y) - 0.5).ceil() as usize).min(110);
+                    for j in first..last {
+                        let t = (0.5 + j as f32 - a.y) / (b.y - a.y);
+                        let x = (a.x + (b.x - a.x) * t - 0.5).ceil();
+                        if body {
+                            shoulder[j] = shoulder[j].max(x);
+                        } else {
+                            hairline[j] = hairline[j].min(x);
+                        }
+                    }
+                }
+            }
+        }
+        let gaps: Vec<_> = hairline
+            .into_iter()
+            .zip(shoulder)
+            .map(|(lock, coat)| lock - coat)
+            .collect();
+        let longest = gaps
+            .split(|&gap| gap <= 3.)
+            .map(|r| r.len())
+            .max()
+            .unwrap_or(0);
+        assert!(hairline.iter().all(|v| v.is_finite()));
+        assert!(
+            longest < 10,
+            "yaw {yaw}: detached lock across {longest} rows"
+        );
+    }
+}
+
+#[test]
+fn simulated_coat_shoulders_and_ribbons_clear_the_skinned_locks() {
+    let glb = model();
+    let joints = ordered(&glb);
+    let bones = || {
+        joints
+            .iter()
+            .map(|&(i, name, parent, bind)| (i, name, parent, bind.w_axis.truncate()))
+    };
+    let mut hair = Hair::new(&glb, bones());
+    let mut free_hair = Hair::new(&glb, bones());
+    let mut cloth = crate::cloth::Cloth::new(&glb, bones()).unwrap();
+    let locks = surfaces(&glb).hair;
+    let mut costs = Vec::new();
+    for hz in [15, 30, 60, 144] {
+        hair.reset();
+        free_hair.reset();
+        cloth.reset();
+        let mut worst = [1.0_f32; 2];
+        let mut covered = [0; 2];
+        let mut max_change = [0.0_f32; 2];
+        for frame in 0..=16 {
+            let t = (frame as f32 * std::f32::consts::TAU / 16.).sin();
+            let f = crate::AvatarFrame {
+                body_visible: 1.,
+                body_yaw: t * 18.,
+                body_roll: 4. * t,
+                yaw: -t * 20.,
+                roll: -t * 12.,
+                arm_l: crate::Arm {
+                    upper: [-12. * t, 0., 24. * t],
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            let (mut palette, head) = posed(&joints, &f);
+            let time = (frame + i32::from(frame > 8)) as f64 * 1000. / hz as f64;
+            cloth.apply(time, &mut palette, false);
+            let mut reference = palette;
+            free_hair.apply(time, head, &mut reference);
+            let start = std::time::Instant::now();
+            hair.apply_with_fabric(time, head, &mut palette, &cloth.fabric);
+            costs.push(start.elapsed());
+            attached(&hair, &palette);
+            let inverse = palette[hair.chest.unwrap()].inverse();
+            let mut surfaces = [Surface::default(), Surface::default()];
+            for (k, surface) in surfaces.iter_mut().enumerate() {
+                let reflect = Vec3::new(1., 1., if k == 0 { 1. } else { -1. });
+                for &tri in &cloth.fabric {
+                    surface.add(tri.map(|p| inverse.transform_point3(p) * reflect));
+                }
+            }
+            for v in &locks {
+                let k = match v.strongest() {
+                    126..=167 => 1,
+                    168..=196 => 0,
+                    _ => continue,
+                };
+                let world = v.skin(&palette);
+                let mut p = inverse.transform_point3(world);
+                if k == 1 {
+                    p.z = -p.z;
+                }
+                if let Some(gap) = surfaces[k].gap(p) {
+                    worst[k] = worst[k].min(gap);
+                    max_change[k] = max_change[k].max(world.distance(v.skin(&reference)));
+                    covered[k] += 1;
+                }
+            }
+        }
+        println!(
+            "{hz} Hz clearance {worst:?} m, contacts {covered:?}, correction {max_change:?} m"
+        );
+        assert!(covered.into_iter().all(|n| n > 100));
+        assert!(worst.into_iter().all(|d| d >= 0.));
+        assert!(
+            max_change.into_iter().all(|d| d > 0.001),
+            "no moving garment response"
+        );
+    }
+    costs.sort();
+    println!("Hair contact p95 {:?}", costs[costs.len() * 95 / 100]);
 }
 
 #[test]

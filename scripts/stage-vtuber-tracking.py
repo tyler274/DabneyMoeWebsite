@@ -26,6 +26,10 @@ assets = {
         'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
         '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff',
     ),
+    'pose_landmarker_lite.task': fetch(
+        'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
+        '59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a',
+    ),
     'LICENSE.txt': fetch(
         'https://www.apache.org/licenses/LICENSE-2.0.txt',
         'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30',

@@ -1,42 +1,8 @@
-const virtual = /^nihilux_\d+$/;
-const stopTracks = stream => stream?.getTracks().forEach(track => track.stop());
-const neutral = { active: false, open: 0, form: 0 };
+import { AudioPhase, mount_audio } from '../renderer.js';
 
-function mouth(context, source) {
-  const analyser = context.createAnalyser();
-  analyser.fftSize = 1024;
-  analyser.smoothingTimeConstant = 0;
-  source.connect(analyser);
-  const wave = new Float32Array(analyser.fftSize);
-  const spectrum = new Float32Array(analyser.frequencyBinCount);
-  const hz = context.sampleRate / analyser.fftSize;
-  let open = 0, form = 0, last = 0;
-  return now => {
-    analyser.getFloatTimeDomainData(wave);
-    let energy = 0;
-    for (const x of wave) energy += x * x;
-    const rms = Math.sqrt(energy / wave.length);
-    // Compress quiet consonants and the initial attack of converted speech
-    // without opening the jaw on a silent virtual channel.
-    const target = Math.sqrt(Math.min(1, Math.max(0, (rms - 0.008) * 10)));
-    let shape = 0;
-    if (target) {
-      analyser.getFloatFrequencyData(spectrum);
-      let low = 0, high = 0;
-      for (let i = Math.ceil(200 / hz); i * hz < 3500 && i < spectrum.length; i++) {
-        const power = 10 ** (spectrum[i] / 10);
-        if (i * hz < 900) low += power;
-        else high += power;
-      }
-      shape = (high - low) / (high + low + 1e-10);
-    }
-    const dt = Math.max(0, now - last);
-    last = now;
-    open += (target - open) * (1 - Math.exp(-dt / (target > open ? 15 : 60)));
-    form += (shape - form) * (1 - Math.exp(-dt / 45));
-    return open < 0.01 ? neutral : { active: true, open, form };
-  };
-}
+const stopTracks = stream => stream?.getTracks().forEach(track => track.stop());
+const audioChanged = () => document.dispatchEvent(new Event('studio-audio-change'));
+const neutral = { active: false, open: 0, form: 0 };
 
 // Ready, recording, finishing, released. The verifier checks this exact
 // decision tree with integer events: started, stop, publish, abort.
@@ -54,51 +20,31 @@ function codec() {
 }
 
 export function mount(root, canvas, report) {
-  root.innerHTML = `
-    <h2>Converted voice</h2>
-    <p>In the local MeanVC2 Voice Lab helper, keep your authorized reference at <code>private/target.wav</code>.
-      Run <code>./lab sources</code>, then <code>./lab mic SOURCE</code>.
-      Stopping browser input does not stop the local helper.</p>
-    <p>Allow device listing to briefly open and release the default mic if labels are hidden.
-      Only the selected nihilux source drives speech and recordings. Mouth shape estimates spectral balance, not phonemes.</p>
-    <button type="button" id="list-mics">List microphones</button>
-    <label>Converted microphone <select id="converted-mic"></select></label>
-    <button type="button" id="connect-mic">Connect mic</button>
-    <button type="button" id="disconnect-mic">Stop mic</button>
-    <label><input type="checkbox" id="monitor-mic"> Monitor with headphones</label>
-    <h2>Local take</h2>
-    <button type="button" id="record-take">Record avatar + FLAC</button>
-    <button type="button" id="finish-take">Stop recording</button>
-    <div id="take" hidden>
-      <a download="aha.flac">Download FLAC</a>
-      <a download="aha.webm">Download video</a>
-      <button type="button" id="replay-take">Replay voice on avatar</button>
-      <button type="button" id="stop-replay">Stop replay</button>
-      <video controls playsinline preload="metadata" style="width:100%"></video>
-    </div>`;
+  const devices = navigator.mediaDevices;
+  const actions = {
+    route: () => { resetDevices(); report('List microphones to choose an input.'); },
+    list: () => listDevices(false), allow: () => listDevices(true), connect,
+    disconnect: () => disconnectMic('Browser microphone stopped. Voice Lab runs separately.'),
+    monitor: () => { if (getAudioStream()) current.monitor.gain.value = Number(monitor.checked); },
+    record, finish: stopRecording, replay, stop: close,
+  };
+  const controls = mount_audio(root, name => { if (!destroyed) actions[name](); }, !!devices);
   const get = id => root.querySelector('#' + id);
-  const list = get('list-mics'), select = get('converted-mic'), connect = get('connect-mic');
-  const disconnect = get('disconnect-mic'), monitor = get('monitor-mic');
-  const record = get('record-take'), finish = get('finish-take'), take = get('take');
-  const replay = get('replay-take'), stopReplay = get('stop-replay');
+  const select = get('converted-mic'), monitor = get('monitor-mic');
+  const allow = get('allow-labels'), level = get('input-level');
   const video = root.querySelector('video');
   const [audioLink, videoLink] = root.querySelectorAll('a');
-  const devices = navigator.mediaDevices;
   let current, result, pending = false, destroyed = false;
+  const getAudioStream = () => current?.connected && current.track.readyState === 'live' ? current.stream : null;
 
   function refresh() {
-    const busy = pending || !!current;
-    list.disabled = busy || !devices;
-    select.disabled = busy;
-    connect.disabled = busy || !select.value;
-    disconnect.disabled = !current?.stream || !!current.recording?.stopping;
-    monitor.disabled = !current?.stream;
-    record.disabled = !current?.stream || !!current.recording;
-    finish.disabled = !current?.recording?.started || current.recording.stopping;
-    replay.disabled = busy;
-    stopReplay.disabled = !current || !!current.stream;
-    video.hidden = busy;
-    take.hidden = !result;
+    if (destroyed) return;
+    const rec = current?.recording;
+    const phase = rec ? rec.stopping ? AudioPhase.Finishing : rec.started ? AudioPhase.Recording : AudioPhase.Starting
+      : current && !current.stream ? AudioPhase.Replay : pending ? AudioPhase.Pending
+      : getAudioStream() ? AudioPhase.Live : AudioPhase.Idle;
+    controls.update(phase, !!result, !!select.value);
+    root.dataset.recording = String(Boolean(rec?.started));
   }
 
   function clearTake() {
@@ -135,6 +81,16 @@ export function mount(root, canvas, report) {
     }
   }
 
+  function releaseMic(session) {
+    if (session.track) session.track.onended = null;
+    stopTracks(session.stream);
+    monitor.checked = false;
+    if (session.connected) {
+      session.connected = false;
+      audioChanged();
+    }
+  }
+
   function close() {
     const session = current;
     current = null;
@@ -142,43 +98,54 @@ export function mount(root, canvas, report) {
     releaseRecording(session);
     session.worker?.terminate();
     session.source?.disconnect();
-    stopTracks(session.stream);
+    controls.silence();
+    releaseMic(session);
     session.context.close();
-    monitor.checked = false;
+    level.value = 0;
     refresh();
   }
 
-  select.onchange = refresh;
-  list.onclick = async () => {
+  function resetDevices() {
+    select.replaceChildren(new Option(controls.is_call() ? 'Select a microphone' : 'Select a virtual mic', ''));
+    allow.hidden = true;
+  }
+  resetDevices();
+  async function listDevices(reveal) {
+    if (pending || current || destroyed) return;
     pending = true;
     video.pause();
-    select.replaceChildren(new Option('Select a virtual mic', ''));
+    resetDevices();
     refresh();
     try {
-      let inputs = await devices.enumerateDevices();
-      if (!destroyed && !inputs.some(d => d.kind === 'audioinput' && d.label)) {
-        stopTracks(await devices.getUserMedia({ audio: true }));
-        if (destroyed) return;
-        inputs = await devices.enumerateDevices();
-      }
+      // A separate, explicit permission probe never feeds the session graph.
+      if (reveal) stopTracks(await devices.getUserMedia({ audio: true }));
       if (destroyed) return;
+      const inputs = await devices.enumerateDevices();
+      if (destroyed) return;
+      if (!inputs.some(d => d.kind === 'audioinput' && d.label)) {
+        allow.hidden = false;
+        return report('Device names are hidden. Allow access to list microphones.');
+      }
       for (const d of inputs) {
-        if (d.kind === 'audioinput' && virtual.test(d.label) && d.deviceId && !['default', 'communications'].includes(d.deviceId)) {
+        if (d.kind === 'audioinput' && controls.permits(d.deviceId, d.label)) {
           select.add(new Option(d.label, d.deviceId));
         }
       }
-      report(select.length > 1 ? 'Select the converted microphone.' : 'No nihilux microphone found. Start Voice Lab and list again.');
+      report(select.length > 1 ? 'Select a microphone.' : controls.is_call() ? 'No call microphone found.'
+        : 'No nihilux microphone found. Start Voice Lab and list again.');
     } catch (error) {
       if (!destroyed) report(`Cannot list microphones: ${error.message}`);
     } finally {
       pending = false;
       refresh();
     }
-  };
+  }
 
-  connect.onclick = async () => {
-    const id = select.value, label = select.selectedOptions[0].text;
+  async function connect() {
+    const id = select.value, label = select.selectedOptions[0]?.text;
+    if (destroyed || pending || current || !controls.permits(id, label ?? '')) return;
     pending = true;
+    monitor.checked = false;
     video.pause();
     refresh();
     let stream, session;
@@ -187,22 +154,27 @@ export function mount(root, canvas, report) {
         echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
       if (destroyed) return stopTracks(stream);
       const [track] = stream.getAudioTracks();
-      if (stream.getTracks().length !== 1 || !track || !virtual.test(label) || track.label !== label ||
+      if (stream.getTracks().length !== 1 || !track || !controls.permits(id, label ?? '') || track.label !== label ||
           track.getSettings().deviceId !== id || track.readyState !== 'live') {
-        throw Error('The selected virtual mic is unavailable. No other input was used.');
+        throw Error('The selected mic is unavailable. No other input was used.');
       }
       const context = new AudioContext();
-      session = current = { stream, context };
+      session = current = { stream, track, context, call: controls.is_call() };
       track.onended = () => {
-        if (session === current) disconnectMic('Converted microphone disconnected.');
+        if (session === current) disconnectMic('Microphone disconnected.');
       };
       session.source = context.createMediaStreamSource(stream);
-      session.sample = mouth(context, session.source);
+      controls.listen(session.source);
       session.monitor = context.createGain();
       session.monitor.gain.value = 0;
       session.source.connect(session.monitor).connect(context.destination);
       await context.resume();
-      if (current === session) report(`Listening to ${label}. Monitoring off.`);
+      if (current === session) {
+        if (track.readyState !== 'live') throw Error('Microphone disconnected.');
+        session.connected = true;
+        audioChanged();
+        report(`Listening to ${label}. Monitoring off.`);
+      }
     } catch (error) {
       stopTracks(stream);
       if (session && session === current) close();
@@ -211,23 +183,22 @@ export function mount(root, canvas, report) {
       pending = false;
       refresh();
     }
-  };
-  monitor.onchange = () => { current.monitor.gain.value = Number(monitor.checked); };
+  }
 
   function disconnectMic(message) {
+    if (!current?.stream) return;
     const rec = current.recording;
     if (rec?.started) {
       rec.disconnect = true;
       current.monitor.gain.value = 0;
-      stopTracks(current.stream);
+      releaseMic(current);
       stopRecording();
     } else close();
     report(message);
   }
-  disconnect.onclick = () => disconnectMic('Browser microphone stopped. Voice Lab runs separately.');
 
   function stopRecording() {
-    const rec = current.recording;
+    const rec = current?.recording;
     if (!rec || !rec.advance(1)) return;
     if (rec.reader) {
       rec.reader.cancel();
@@ -237,9 +208,9 @@ export function mount(root, canvas, report) {
     rec.timeout = setTimeout(() => rec.fail('Timed out finishing take.'), 15000);
     refresh();
   }
-  finish.onclick = stopRecording;
 
-  record.onclick = () => {
+  function record() {
+    if (!getAudioStream() || current.recording || !controls.can_record()) return;
     const session = current;
     const { context, source } = session;
     try {
@@ -274,7 +245,7 @@ export function mount(root, canvas, report) {
         releaseRecording(session);
         close();
         clearTake();
-        result = { audio: rec.audio, rate: rec.rate, samples: rec.samples };
+        result = { audio: rec.audio, rate: rec.rate, samples: rec.samples, call: session.call };
         audioLink.href = URL.createObjectURL(rec.audio);
         videoLink.download = mimeType.startsWith('video/mp4') ? 'aha.mp4' : 'aha.webm';
         video.src = videoLink.href = URL.createObjectURL(rec.movie);
@@ -323,7 +294,7 @@ export function mount(root, canvas, report) {
             rec.video.start(1000);
             rec.tap?.port.postMessage(true);
             refresh();
-            report('Recording avatar and converted voice locally.');
+            report(session.call ? 'Recording unconverted Call Audio locally.' : 'Recording avatar and converted voice locally.');
             while (rec.reader && valid() && !rec.stopping) {
               const { done, value: frame } = await rec.reader.read();
               if (done) break;
@@ -345,9 +316,10 @@ export function mount(root, canvas, report) {
       refresh();
       report(error.message);
     }
-  };
+  }
 
-  replay.onclick = async () => {
+  async function replay() {
+    if (pending || current || !result) return;
     video.pause();
     let session;
     try {
@@ -373,11 +345,11 @@ export function mount(root, canvas, report) {
           const source = session.source = context.createBufferSource();
           source.buffer = context.createBuffer(1, data.output.length, result.rate);
           source.buffer.copyToChannel(data.output, 0);
-          session.sample = mouth(context, source);
+          controls.listen(source);
           source.connect(context.destination);
           source.onended = () => { if (current === session) close(); };
           source.start();
-          report('Replaying converted voice.');
+          report(result.call ? 'Replaying unconverted Call Audio.' : 'Replaying converted voice.');
         } catch (error) { worker.onerror(error); }
       };
       await context.resume();
@@ -385,16 +357,21 @@ export function mount(root, canvas, report) {
       if (current === session) close();
       if (!destroyed) report(error.message);
     }
-  };
-  stopReplay.onclick = close;
+  }
   refresh();
   return {
-    sample: now => current?.sample?.(now) ?? neutral,
+    getAudioStream,
+    sample(now) {
+      const pose = current && !destroyed ? controls.sample(now) ?? neutral : neutral;
+      if (level.value !== pose.open) level.value = pose.open;
+      return pose;
+    },
     destroy() {
+      if (destroyed) return;
       destroyed = true;
       close();
       clearTake();
-      root.replaceChildren();
+      controls.free();
     },
   };
 }

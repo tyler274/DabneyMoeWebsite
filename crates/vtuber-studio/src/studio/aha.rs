@@ -1,8 +1,8 @@
 use super::AvatarFrame;
-use crate::hair::Hair;
 use crate::rig::{JointMotion, Rig};
+use crate::{body, cloth::Cloth, hair::Hair};
 use anyhow::{Context, Result, ensure};
-use glam::{EulerRot, Mat4, Quat, Vec3};
+use glam::{Mat4, Vec3};
 use wgpu::{
     util::{BufferInitDescriptor, DeviceExt, TextureDataOrder},
     *,
@@ -18,6 +18,9 @@ struct Vertex {
     alpha: f32,
 }
 struct Batch {
+    source: usize,
+    garment: Buffer,
+    deformed: Vec<[f32; 4]>,
     vertices: Buffer,
     indices: Buffer,
     count: u32,
@@ -25,13 +28,14 @@ struct Batch {
     blend: bool,
 }
 struct Joint {
-    head: bool,
+    name: String,
     motion: JointMotion,
     parent: Option<usize>,
     bind: Mat4,
 }
 pub struct Aha {
-    pub(super) hair: Hair,
+    hair: Hair,
+    cloth: Cloth,
     joints: Vec<Joint>,
     order: Vec<usize>,
     palette: Buffer,
@@ -68,7 +72,7 @@ impl Aha {
             .map(|(node, m)| {
                 let inverse = Mat4::from_cols_array_2d(&m);
                 Joint {
-                    head: node.name() == Some("Head_M"),
+                    name: node.name().unwrap_or_default().to_owned(),
                     motion: rig.joint(node.name().unwrap_or_default()),
                     parent: parents[node.index()],
                     bind: inverse.inverse(),
@@ -103,6 +107,10 @@ impl Aha {
                         attributes: &vertex_attr_array![
                             0 => Float32x3, 1 => Float32x2, 2 => Uint16x4, 3 => Float32x4, 4 => Float32
                         ],
+                    }, VertexBufferLayout {
+                        array_stride: 16,
+                        step_mode: VertexStepMode::Vertex,
+                        attributes: &vertex_attr_array![5 => Float32x4],
                     }],
                 },
                 fragment: Some(FragmentState {
@@ -238,32 +246,33 @@ impl Aha {
                     usage,
                 })
             };
+            let deformed = vec![[0.; 4]; vertices.len()];
             batches.push(Batch {
+                source: batches.len(),
+                garment: buffer(
+                    bytemuck::cast_slice(&deformed),
+                    BufferUsages::VERTEX | BufferUsages::COPY_DST,
+                ),
                 vertices: buffer(bytemuck::cast_slice(&vertices), BufferUsages::VERTEX),
                 indices: buffer(bytemuck::cast_slice(&indices), BufferUsages::INDEX),
+                deformed,
                 count: indices.len() as u32,
                 group,
                 blend,
             });
         }
         batches.sort_by_key(|b| b.blend);
-        let names: Vec<_> = skin
-            .joints()
-            .map(|n| n.name().unwrap_or_default())
-            .collect();
-        let hair = Hair::new(
-            &glb,
+        let bones = || {
             order.iter().map(|&i| {
-                (
-                    i,
-                    names[i],
-                    joints[i].parent,
-                    joints[i].bind.w_axis.truncate(),
-                )
-            }),
-        );
+                let j = &joints[i];
+                (i, j.name.as_str(), j.parent, j.bind.w_axis.truncate())
+            })
+        };
+        let hair = Hair::new(&glb, bones());
+        let cloth = Cloth::new(&glb, bones())?;
         Ok(Self {
             hair,
+            cloth,
             joints,
             order,
             palette,
@@ -272,16 +281,17 @@ impl Aha {
             depth,
         })
     }
+    pub(super) fn reset(&mut self) {
+        self.hair.reset();
+        self.cloth.reset();
+    }
     pub fn prepare(&mut self, f: &AvatarFrame, zoom: f32, queue: &Queue) {
-        let head = Quat::from_euler(
-            EulerRot::YXZ,
-            f.yaw.to_radians(),
-            -f.pitch.to_radians(),
-            -f.roll.to_radians(),
-        );
+        let head = body::head_rotation(f);
         let height = 0.64 / zoom;
         let width = height * 16. / 9.;
-        let center = 1.49 - 0.20 * height;
+        // Keep the bust framing unchanged, but include the trailing ribbon hem
+        // when the user pulls back to a full dress view.
+        let center = 1.49 - 0.20 * height - 0.24 * ((height - 0.9) / 0.9).clamp(0., 1.);
         let projection = glam::camera::rh::proj::directx::orthographic(
             -width / 2.,
             width / 2.,
@@ -289,17 +299,13 @@ impl Aha {
             center + height / 2.,
             -3.,
             3.,
-        );
+        ) * Mat4::from_rotation_y(f.view_yaw.to_radians());
         let mut matrices = [Mat4::IDENTITY; 400];
         for &i in &self.order {
             let j = &self.joints[i];
             let parent = j.parent.map_or(Mat4::IDENTITY, |p| matrices[p]);
-            matrices[i] = if j.head {
-                let origin = j.bind.transform_point3(Vec3::ZERO);
-                parent
-                    * Mat4::from_translation(origin)
-                    * Mat4::from_quat(head)
-                    * Mat4::from_translation(-origin)
+            matrices[i] = if let Some(local) = body::local_rotation(&j.name, f, parent) {
+                body::pivot(parent, j.bind, local)
             } else {
                 let delta = j.motion.meters(f);
                 if delta == Vec3::ZERO {
@@ -309,7 +315,16 @@ impl Aha {
                 }
             };
         }
-        self.hair.apply(f.time, head, &mut matrices);
+        self.cloth.apply(f.time, &mut matrices, f.cloth_low);
+        self.hair
+            .apply_with_fabric(f.time, head, &mut matrices, &self.cloth.fabric);
+        for batch in &mut self.batches {
+            if !self.cloth.bindings[batch.source].is_empty() {
+                self.cloth
+                    .deform(batch.source, &matrices, projection, &mut batch.deformed);
+                queue.write_buffer(&batch.garment, 0, bytemuck::cast_slice(&batch.deformed));
+            }
+        }
         for matrix in &mut matrices[..self.joints.len()] {
             *matrix = projection * *matrix;
         }
@@ -324,6 +339,7 @@ impl Aha {
             pass.set_pipeline(&self.pipelines[b.blend as usize]);
             pass.set_bind_group(0, &b.group, &[]);
             pass.set_vertex_buffer(0, b.vertices.slice(..));
+            pass.set_vertex_buffer(1, b.garment.slice(..));
             pass.set_index_buffer(b.indices.slice(..), IndexFormat::Uint32);
             pass.draw_indexed(0..b.count, 0, 0..1);
         }

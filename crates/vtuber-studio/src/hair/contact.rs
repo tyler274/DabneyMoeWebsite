@@ -1,8 +1,11 @@
 use super::{Strand, Support};
 use glam::{Mat4, Quat, Vec3};
 
-// The torso is stationary in Aha's model space. Each side's grid stores
-// outward garment depth in metres, from the waist to the neckline.
+// The bind-space grids guide the drape in the moving Chest_M frame.
+// The deformed surface, not the grid, gets the final contact pass.
+mod fabric;
+use fabric::{Fabric, Locks};
+
 use crate::policy::{COLUMNS, HEIGHT, ROWS, WIDTH, bilinear, cell, tile};
 const CELL: f32 = 0.001;
 const BOTTOM: f32 = 1.10;
@@ -121,8 +124,9 @@ impl Sample {
 pub(super) struct Contact {
     surface: Garment,
     back: Garment,
-    samples: Vec<Sample>,
-    rear: Vec<Sample>,
+    front: Locks,
+    rear: Locks,
+    fabric: Fabric,
     rear_links: Vec<usize>,
     links: Vec<usize>,
     corrections: Vec<f32>,
@@ -133,8 +137,8 @@ impl Contact {
     pub(super) fn new(glb: &gltf::Gltf, strands: &[Strand]) -> Self {
         let mut surface = Garment(vec![-1.; WIDTH * HEIGHT]);
         let mut back = Garment(vec![-1.; WIDTH * HEIGHT]);
-        let mut samples = Vec::new();
-        let mut rear = Vec::new();
+        let mut front = Locks::default();
+        let mut rear = Locks::default();
         let rear_links: Vec<_> = strands
             .iter()
             .enumerate()
@@ -201,13 +205,12 @@ impl Contact {
                         else {
                             continue;
                         };
-                        for ((pos, joints), weights) in
-                            positions.zip(joints.into_u16()).zip(weights.into_f32())
+                        let mut vertices = vec![None; positions.len()];
+                        for (vertex, ((pos, joints), weights)) in vertices
+                            .iter_mut()
+                            .zip(positions.zip(joints.into_u16()).zip(weights.into_f32()))
                         {
                             let pos = Vec3::from(pos);
-                            if !(1.0..1.48).contains(&pos.y) {
-                                continue;
-                            }
                             let back = joints.into_iter().zip(weights).any(|(id, w)| {
                                 w > 0.
                                     && rear_links.iter().any(|&i| strands[i].joint == id as usize)
@@ -242,13 +245,31 @@ impl Contact {
                                 }
                             }
                             if !levers.is_empty() {
-                                let collection = if back { &mut rear } else { &mut samples };
-                                collection.push(Sample {
+                                let collection = if back { &mut rear } else { &mut front };
+                                let id = collection.samples.len();
+                                *vertex = Some((back, id));
+                                if (1.0..1.48).contains(&pos.y) {
+                                    collection.guides.push(id);
+                                }
+                                collection.samples.push(Sample {
                                     pos,
                                     joints,
                                     weights,
                                     levers,
                                 });
+                            }
+                        }
+                        if let Some(indices) = r.read_indices() {
+                            for tri in indices.into_u32().collect::<Vec<_>>().chunks_exact(3) {
+                                let [Some((back, a)), Some((b_side, b)), Some((c_side, c))] =
+                                    [tri[0], tri[1], tri[2]].map(|i| vertices[i as usize])
+                                else {
+                                    continue;
+                                };
+                                if back == b_side && back == c_side {
+                                    let locks = if back { &mut rear } else { &mut front };
+                                    locks.faces.push([a, b, c]);
+                                }
                             }
                         }
                     }
@@ -261,8 +282,9 @@ impl Contact {
         Self {
             surface,
             back,
-            samples,
+            front,
             rear,
+            fabric: Fabric::default(),
             rear_links,
             links,
             corrections: vec![0.; strands.len()],
@@ -341,7 +363,8 @@ impl Contact {
         for _ in 0..8 {
             self.corrections.fill(0.);
             let mut touched = false;
-            for sample in &self.rear {
+            for &id in &self.rear.guides {
+                let sample = &self.rear.samples[id];
                 let p = sample.skinned(palette);
                 let (x, y) = Garment::grid(p);
                 let outside = (-x).max(x - (WIDTH - 1) as f32).max(0.)
@@ -396,7 +419,8 @@ impl Contact {
             let verify = pass >= 16;
             let mut touched = false;
             self.corrections.fill(0.);
-            for sample in &self.samples {
+            for &id in &self.front.guides {
+                let sample = &self.front.samples[id];
                 let p = sample.skinned(palette);
                 if p.y > 1.405 || (!verify && sample.pos.y > 1.41) {
                     continue;
