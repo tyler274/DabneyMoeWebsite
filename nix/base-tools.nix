@@ -26,6 +26,8 @@ with pkgs;
   mold
   # General scripting (CI helpers, ad-hoc tooling).
   python3
+  # Studio sync and CI tests need Git newer than the Ubuntu 22.04 image.
+  git
   # Nix formatter (matches the flake `formatter`); also gated in CI.
   nixpkgs-fmt
   # GitHub Actions workflow formatter; gated by the pre-push hook.

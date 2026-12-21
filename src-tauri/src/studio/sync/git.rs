@@ -62,7 +62,30 @@ fn git(root: &Path) -> Command {
         .env("GIT_NO_REPLACE_OBJECTS", "1")
         .env("GIT_ALLOW_PROTOCOL", "https:ssh")
         .env("GIT_SSH_COMMAND", "ssh -oBatchMode=yes -oStrictHostKeyChecking=yes -oUpdateHostKeys=no -oConnectTimeout=15 -oServerAliveInterval=15 -oServerAliveCountMax=2")
-        .args(["--no-pager", "--no-lazy-fetch", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "http.followRedirects=false", "-c", "http.lowSpeedLimit=1", "-c", "http.lowSpeedTime=30", "-c", "fetch.fsckObjects=true", "-c", "maintenance.auto=false", "-c", "gc.auto=0"]);
+        .arg("--no-pager");
+    // --no-lazy-fetch landed in Git 2.45. Older Git still used by some hosts
+    // must keep working; the remaining flags already disable hooks and GC.
+    if no_lazy_fetch() {
+        cmd.arg("--no-lazy-fetch");
+    }
+    cmd.args([
+        "-c",
+        "core.hooksPath=/dev/null",
+        "-c",
+        "core.fsmonitor=false",
+        "-c",
+        "http.followRedirects=false",
+        "-c",
+        "http.lowSpeedLimit=1",
+        "-c",
+        "http.lowSpeedTime=30",
+        "-c",
+        "fetch.fsckObjects=true",
+        "-c",
+        "maintenance.auto=false",
+        "-c",
+        "gc.auto=0",
+    ]);
     #[cfg(test)]
     cmd.env("GIT_ALLOW_PROTOCOL", "file")
         .env("GIT_CONFIG_NOSYSTEM", "1")
@@ -72,6 +95,23 @@ fn git(root: &Path) -> Command {
         .env("GIT_COMMITTER_NAME", "Studio Test")
         .env("GIT_COMMITTER_EMAIL", "studio@example.invalid");
     cmd
+}
+
+fn no_lazy_fetch() -> bool {
+    static SUPPORTED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *SUPPORTED.get_or_init(|| {
+        let mut cmd = Command::new("git");
+        cmd.args(["--no-lazy-fetch", "--version"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        for (key, _) in std::env::vars_os() {
+            if key.as_encoded_bytes().starts_with(b"GIT_") {
+                cmd.env_remove(key);
+            }
+        }
+        cmd.status().is_ok_and(|status| status.success())
+    })
 }
 
 fn run(root: &Path, args: &[&str], input: Option<&[u8]>, limit: usize) -> Result<Vec<u8>> {
