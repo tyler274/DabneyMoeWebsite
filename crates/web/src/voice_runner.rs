@@ -10,36 +10,9 @@ use axum::{
 use http::{header::CONTENT_TYPE, HeaderValue};
 use sha2::{Digest, Sha256};
 use std::path::Path;
+use voice_lab_core::{RUNTIME_FILES as FILES, RUNTIME_MAX_FILE_BYTES};
 
 const CSP: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; worker-src 'self' blob:; connect-src 'self'; media-src blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
-
-const FILES: [(&str, &str, &str); 5] = [
-    (
-        "controller.wasm",
-        "application/wasm",
-        "9587510d1610f6eb0631bd164d089b3ecd84fbd9d8f5a7abdb0cfe778696cdc5",
-    ),
-    (
-        "audiocpp_cli.js",
-        "text/javascript",
-        "f722c8feffc00553a6f5bdfbdbc0b56470ae2688d86ffc165387574e4cbf3047",
-    ),
-    (
-        "audiocpp_cli.wasm",
-        "application/wasm",
-        "33053b77a2ddb4d7173792e66caa4e2892d4a71b79923b9adb88abe06c6d5ad0",
-    ),
-    (
-        "target.wav",
-        "audio/wav",
-        "13d4c957156acd5f87457bc20c28edb4681cbf63c21f6fbce1c0855bd97ca01a",
-    ),
-    (
-        "notices.txt",
-        "text/plain; charset=utf-8",
-        "135964b3c26b2f7568a437cec19d8f178b4e70e006a225d6c4eaffe68f8fe7c9",
-    ),
-];
 
 type Runtime = Vec<(&'static str, &'static str, Bytes)>;
 
@@ -50,7 +23,7 @@ fn verified(dir: &Path) -> Option<Runtime> {
         .map(|&(name, mime, pin)| {
             let path = dir.join(name);
             let meta = path.symlink_metadata().ok()?;
-            if !meta.is_file() || meta.len() > 8_000_000 {
+            if !meta.is_file() || meta.len() > RUNTIME_MAX_FILE_BYTES {
                 return None;
             }
             let data = std::fs::read(path).ok()?;

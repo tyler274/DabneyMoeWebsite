@@ -24,6 +24,7 @@ pkgs.writeShellApplication {
     (cd applets/portfolio && cargo fmt --all --check)
     (cd applets/recovery && cargo fmt --all --check)
     (cd applets/curie && cargo fmt --all --check)
+    (cd applets/voice-lab && cargo fmt --all --check)
 
     echo "==> cargo-deny (advisories, bans, licenses, sources)"
     cargo deny --all-features check advisories bans licenses sources
@@ -84,6 +85,17 @@ pkgs.writeShellApplication {
       cargo test -p clinical-workspace --features ssr
       cargo test -p ui-cgm -p ui-byok-llm --features ssr
       cargo test -p curie-cli
+    )
+
+    echo "==> clippy & test: applets/voice-lab"
+    (
+      cd applets/voice-lab
+      cargo clippy --all-targets -- -D warnings
+      cargo clippy -p voice-lab-ui --features ssr -- -D warnings
+      cargo clippy -p voice-lab-ui --features csr --target wasm32-unknown-unknown -- -D warnings
+      cargo test -p voice-lab-core
+      cargo test -p voice-lab-cli
+      cargo test -p voice-lab-ui --features ssr
     )
 
     echo "==> CI checks passed"
