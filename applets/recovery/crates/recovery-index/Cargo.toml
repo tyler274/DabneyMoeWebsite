@@ -1,8 +1,9 @@
 [package]
 name = "recovery-index"
-version.workspace = true
-edition.workspace = true
-license.workspace = true
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/tyler274/DabneyMoeWebsite"
 
 [[bin]]
 name = "recovery-index"
@@ -10,20 +11,20 @@ path = "src/main.rs"
 required-features = ["cli"]
 
 [dependencies]
-serde = { workspace = true }
-serde_json = { workspace = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 
 # Native CLI / cached enrichment pipeline dependencies (never pulled into WASM).
 chrono = { version = "0.4", default-features = false, features = ["std"], optional = true }
 csv = { version = "1", optional = true }
-futures-util = { workspace = true, optional = true }
+futures-util = { version = "0.3", optional = true }
 regex = { version = "1", optional = true }
-reqwest = { workspace = true, optional = true }
+reqwest = { version = "0.13", default-features = false, features = ["rustls"], optional = true }
 sha2 = { version = "0.10", optional = true }
 thiserror = { version = "2", optional = true }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "io-util", "time"], optional = true }
 toml = { version = "0.8", optional = true }
-url = { workspace = true, optional = true }
+url = { version = "2", optional = true }
 
 [features]
 default = []

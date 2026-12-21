@@ -2814,8 +2814,8 @@ mod tests {
 
     #[test]
     fn real_california_shard_builds_and_searches_fast_with_zero_gibberish_noise() {
-        let path =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../public/recovery/CA.json");
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../../public/recovery/CA.json");
         let raw = std::fs::read_to_string(&path).expect("read CA.json shard");
         let catalog: StateCatalog = serde_json::from_str(&raw).expect("parse CA.json shard");
         assert!(

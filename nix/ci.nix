@@ -22,6 +22,7 @@ pkgs.writeShellApplication {
     echo "==> rustfmt (--check)"
     cargo fmt --all --check
     (cd applets/portfolio && cargo fmt --all --check)
+    (cd applets/recovery && cargo fmt --all --check)
 
     echo "==> cargo-deny (advisories, bans, licenses, sources)"
     cargo deny --all-features check advisories bans licenses sources
@@ -29,11 +30,8 @@ pkgs.writeShellApplication {
     echo "==> clippy: clinical-workspace (ssr + wasm32)"
     cargo clippy -p clinical-workspace --features ssr -- -D warnings
     cargo clippy -p clinical-workspace --target wasm32-unknown-unknown -- -D warnings
-    echo "==> clippy: recovery-index (cli + wasm32)"
-    cargo clippy -p recovery-index --features cli -- -D warnings
-    cargo clippy -p recovery-index --target wasm32-unknown-unknown -- -D warnings
-    echo "==> clippy: ui-core, ui-cgm, ui-byok-llm, ui-recovery, ui (ssr)"
-    cargo clippy -p ui-core -p ui-cgm -p ui-byok-llm -p ui-recovery -p ui --features ssr -- -D warnings
+    echo "==> clippy: ui-core, ui-cgm, ui-byok-llm, ui (ssr)"
+    cargo clippy -p ui-core -p ui-cgm -p ui-byok-llm -p ui --features ssr -- -D warnings
     echo "==> clippy: web (ssr)"
     cargo clippy -p web --features ssr -- -D warnings
     echo "==> clippy: tauri-ui (csr, wasm32)"
@@ -49,10 +47,8 @@ pkgs.writeShellApplication {
 
     echo "==> test: clinical-workspace (ssr)"
     cargo test -p clinical-workspace --features ssr
-    echo "==> test: recovery-index (cli)"
-    cargo test -p recovery-index --features cli
-    echo "==> test: ui-core, ui-cgm, ui-byok-llm, ui-recovery, ui (data + ssr render)"
-    cargo test -p ui-core -p ui-cgm -p ui-byok-llm -p ui-recovery -p ui --features ssr
+    echo "==> test: ui-core, ui-cgm, ui-byok-llm, ui (data + ssr render)"
+    cargo test -p ui-core -p ui-cgm -p ui-byok-llm -p ui --features ssr
     echo "==> test: web (ssr route list)"
     cargo test -p web --features ssr
     echo "==> test: dabney-app (tauri context)"
@@ -69,6 +65,17 @@ pkgs.writeShellApplication {
       cargo test -p portfolio-core
       cargo test -p portfolio-cli
       cargo test -p portfolio-ui --features ssr
+    )
+
+    echo "==> clippy & test: applets/recovery"
+    (
+      cd applets/recovery
+      cargo clippy --all-targets -- -D warnings
+      cargo clippy -p recovery-index --features cli -- -D warnings
+      cargo clippy -p recovery-index --target wasm32-unknown-unknown -- -D warnings
+      cargo test -p recovery-index --features cli
+      cargo test -p recovery-cli
+      cargo test -p recovery-ui --features ssr
     )
 
     echo "==> CI checks passed"

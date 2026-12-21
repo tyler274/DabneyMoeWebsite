@@ -5575,6 +5575,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "recovery-ui"
+version = "0.1.0"
+dependencies = [
+ "js-sys",
+ "leptos",
+ "recovery-index",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
 name = "redox_syscall"
 version = "0.5.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7572,13 +7586,13 @@ dependencies = [
  "portfolio-core",
  "portfolio-ui",
  "recovery-index",
+ "recovery-ui",
  "serde",
  "serde_json",
  "tokio",
  "ui-byok-llm",
  "ui-cgm",
  "ui-core",
- "ui-recovery",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
@@ -7631,22 +7645,6 @@ dependencies = [
  "leptos_router",
  "serde",
  "serde_json",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
-]
-
-[[package]]
-name = "ui-recovery"
-version = "0.1.0"
-dependencies = [
- "js-sys",
- "leptos",
- "recovery-index",
- "serde",
- "serde_json",
- "ui-cgm",
- "ui-core",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",

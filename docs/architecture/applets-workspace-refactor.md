@@ -12,8 +12,8 @@ Tracking epic: `DAB-685` (`P-DAB-3`). Phase 1 pilot: `DAB-686` (`applets/portfol
 
 | Phase | Ticket | Applet / Crate | Core / UI / CLI Split | Status |
 | --- | --- | --- | --- | --- |
-| 1 | `DAB-686` | `applets/portfolio/` | `portfolio-core`, `portfolio-ui`, `portfolio-cli` | Pilot in progress |
-| 2 | `DAB-687` | `applets/recovery/` | `recovery-index`, `recovery-ui`, `recovery-cli` | Planned |
+| 1 | `DAB-686` | `applets/portfolio/` | `portfolio-core`, `portfolio-ui`, `portfolio-cli` | Merged (`#110`) |
+| 2 | `DAB-687` | `applets/recovery/` | `recovery-index`, `recovery-ui`, `recovery-cli` | In progress |
 | 3 | `DAB-688` | `applets/curie/` | `clinical-workspace`, `ui-cgm`, `ui-byok-llm`, `curie-cli` | Planned |
 | 4 | `DAB-689` | `applets/voice-lab/` | `voice-lab-core`, `voice-lab-ui`, `voice-lab-cli` | Planned |
 | 5 | `DAB-690` | `applets/forge/` | `forge`, `forge-linear-sync`, `forge-ui` | Planned |
@@ -25,6 +25,7 @@ Tracking epic: `DAB-685` (`P-DAB-3`). Phase 1 pilot: `DAB-686` (`applets/portfol
 | Legacy Script | Target Rust Crate / Subcommand | Phase |
 | --- | --- | --- |
 | Portfolio CSV math (browser-only) | `applets/portfolio/crates/portfolio-cli` (`analyze`, `buy`, `sell`, `rebalance`) | 1 (`DAB-686`) |
+| `scripts/check_recovery_shards.py` | `applets/recovery/crates/recovery-cli` (`check`) | 2 (`DAB-687`) |
 | `scripts/ci_scope.py` | `crates/site-cli scope` | 7 (`DAB-692`) |
 | `scripts/deploy.sh` | `crates/site-cli deploy` | 7 (`DAB-692`) |
 | `scripts/android-*.sh`, `scripts/ios-personal.sh` | `crates/site-cli mobile` | 7 (`DAB-692`) |

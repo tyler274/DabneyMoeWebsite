@@ -5,14 +5,14 @@ description: Run and verify the /tools/recovery indexing pipeline via recovery-i
 
 # Recovery Directory Indexing
 
-Use this skill when updating, enriching, debugging, or verifying the `/tools/recovery` facility directory (`crates/recovery-index`, `data/recovery/overrides/*.toml`, and `public/recovery/*.json`).
+Use this skill when updating, enriching, debugging, or verifying the `/tools/recovery` facility directory (`applets/recovery/crates/recovery-index`, `applets/recovery/crates/recovery-cli`, `data/recovery/overrides/*.toml`, and `public/recovery/*.json`).
 
 ## 1. CLI Entry Point and Caching
 
 Run all CLI commands inside the Nix shell from the repository root:
 
 ```bash
-nix develop --command cargo run -p recovery-index --features cli -- --help
+nix develop --command cargo run --manifest-path applets/recovery/Cargo.toml -p recovery-index --features cli -- --help
 ```
 
 - Disk cache lives in `.cache/recovery-index/` (never commit cache files).
@@ -37,7 +37,7 @@ Check `--help` on the active branch for exact flag spellings:
 - `state-sync` (plus `state-adapters` to inspect all 55 jurisdictions): syncs official state facility and provider licensing registries (ArcGIS, Socrata, CKAN, Open Data JSON/CSV, or `--import-file` bulk exports) onto shards and `staff_network`.
   - **Behavioral-health precision**: never use unfiltered `where_clause: "1=1"` on general multi-type healthcare layers that mix dialysis, hospice, mammography, ambulatory surgery, or nursing homes with behavioral health. Always filter explicitly to behavioral health, substance use, psychiatric, residential/PRTF, crisis, hospital, and FQHC types.
   - **Ethical access**: never bypass CAPTCHAs, Cloudflare Turnstile, login walls, or anti-bot challenges. Leave blocked jurisdictions as `PortalLookupOnly` / `BulkDownloadOnly`.
-- **Nationwide pacing**: when running parallel regional waves across 50+ states, isolate `--out` and `--cache-dir` per wave and run CMS NPPES single-stream if the NPPES API returns `403` rate-limit responses; always run `rebuild` and `python3 scripts/check_recovery_shards.py` afterward.
+- **Nationwide pacing**: when running parallel regional waves across 50+ states, isolate `--out` and `--cache-dir` per wave and run CMS NPPES single-stream if the NPPES API returns `403` rate-limit responses; always run `rebuild` and `cargo run --manifest-path applets/recovery/Cargo.toml -p recovery-cli -- check` afterward.
 - `outreach-plan` / `outreach-ingest`: identify high-priority facilities with missing policies and public admissions emails, generate operator-reviewed outreach batches, and ingest verified replies into `data/recovery/overrides/<ST>.toml`.
 - `set` (and `add-provider`, `rebuild`, `find`, `network`, `codes`): write verified facility overrides to `data/recovery/overrides/<ST>.toml` with `--evidence-url` and `--verify`, then rebuild the state shard and `index.json`.
 - `stats`: print per-state and national enrichment coverage counts (`[--state ST]`).
@@ -56,15 +56,15 @@ Never merge or approximate credentials in parsers, LLM schemas, state-license ma
 
 Before committing any `recovery-index` code or `public/recovery/*.json` shard changes, verify every invariant below and include exact counts in `## Proof of Functionality`:
 
-1. **Shard integrity checks** across all modified shards (run `python3 scripts/check_recovery_shards.py`):
+1. **Shard integrity checks** across all modified shards (run `cargo run --manifest-path applets/recovery/Cargo.toml -p recovery-cli -- check`):
    - `bad_ratings=0`: every rating is finite within `[1.0, 5.0]` with positive review/survey count where applicable.
    - `bad_urls=0`: every website, evidence, and verification URL is a valid `http://` or `https://` URL with zero `{placeholder}` templates.
    - `em_dashes=0`: zero Unicode em dashes (`U+2014`) in any shard JSON, TOML override, or Rust file.
    - No `zero_beds` bogus capacity values, no trailing `.0` float license IDs, and all `public/recovery/index.json` SHA-256 digests match the shards on disk.
 2. **Rust, WASM32, and SSR gates** (inside `nix develop --command ...`):
    - `nix run .#format-check`
-   - `cargo clippy -p recovery-index --features cli --all-targets -- -D warnings`
-   - `cargo clippy -p recovery-index --target wasm32-unknown-unknown -- -D warnings`
-   - `cargo test -p recovery-index --features cli`
+   - `(cd applets/recovery && cargo clippy -p recovery-index --features cli --all-targets -- -D warnings)`
+   - `(cd applets/recovery && cargo clippy -p recovery-index --target wasm32-unknown-unknown -- -D warnings)`
+   - `(cd applets/recovery && cargo test -p recovery-index --features cli && cargo test -p recovery-cli)`
    - `cargo check -p web --no-default-features --features hydrate --target wasm32-unknown-unknown`
    - `cargo test -p ui --features ssr`

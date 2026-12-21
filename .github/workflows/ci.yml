@@ -242,6 +242,7 @@ jobs:
             nixpkgs-fmt --check flake.nix nix/
             cargo fmt --all --check
             (cd applets/portfolio && cargo fmt --all --check)
+            (cd applets/recovery && cargo fmt --all --check)
           '
   # RustSec advisories, licence allow-list, bans and source checks. deny.toml is
   # the single policy file; the dev shell carries cargo-deny too, so
@@ -316,10 +317,8 @@ jobs:
       - name: Run clippy across workspace crates
         run: |
           nix develop -c bash -euo pipefail -c '
-            cargo clippy -p recovery-index --features cli -- -D warnings
-            cargo clippy -p recovery-index --target wasm32-unknown-unknown -- -D warnings
             cargo clippy -p clinical-workspace --features ssr -- -D warnings
-            cargo clippy -p ui-core -p ui-cgm -p ui-byok-llm -p ui-recovery -p ui --features ssr -- -D warnings
+            cargo clippy -p ui-core -p ui-cgm -p ui-byok-llm -p ui --features ssr -- -D warnings
             cargo clippy -p web --features ssr -- -D warnings
             cargo clippy -p tauri-ui --target wasm32-unknown-unknown -- -D warnings
             cargo clippy -p dabney-app -- -D warnings
@@ -328,6 +327,7 @@ jobs:
             cargo clippy -p forge-linear-sync --all-targets -- -D warnings
             cargo clippy -p forge --all-targets -- -D warnings
             (cd applets/portfolio && cargo clippy --all-targets -- -D warnings)
+            (cd applets/recovery && cargo clippy --all-targets -- -D warnings && cargo clippy -p recovery-index --features cli -- -D warnings && cargo clippy -p recovery-index --target wasm32-unknown-unknown -- -D warnings)
           '
       - name: Prepare Rust cache payload
         id: cache-payload
@@ -513,9 +513,8 @@ jobs:
       - name: Run workspace test suite
         run: |
           nix develop -c bash -euo pipefail -c '
-            cargo test -p recovery-index --features cli
             cargo test -p clinical-workspace --features ssr
-            cargo test -p ui-core -p ui-cgm -p ui-byok-llm -p ui-recovery -p ui --features ssr
+            cargo test -p ui-core -p ui-cgm -p ui-byok-llm -p ui --features ssr
             cargo test -p web --features ssr
             cargo test -p dabney-app
             GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1 xvfb-run -a cargo test -p dabney-app --test studio_sync -- --ignored
@@ -524,6 +523,7 @@ jobs:
             cargo test -p forge-linear-sync
             cargo test -p forge
             (cd applets/portfolio && cargo test -p portfolio-core && cargo test -p portfolio-cli && cargo test -p portfolio-ui --features ssr)
+            (cd applets/recovery && cargo test -p recovery-index --features cli && cargo test -p recovery-cli && cargo test -p recovery-ui --features ssr)
           '
       - name: Prepare Rust cache payload
         id: cache-payload

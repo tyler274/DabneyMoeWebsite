@@ -11,11 +11,11 @@ required-features = ["ssr"]
 
 [dependencies]
 clinical-workspace = { path = "../clinical-workspace" }
-recovery-index = { workspace = true }
+recovery-index = { path = "../../applets/recovery/crates/recovery-index" }
 ui-core = { workspace = true }
 ui-cgm = { workspace = true }
 ui-byok-llm = { workspace = true }
-ui-recovery = { workspace = true }
+recovery-ui = { path = "../../applets/recovery/crates/recovery-ui" }
 portfolio-core = { path = "../../applets/portfolio/crates/portfolio-core" }
 portfolio-ui = { path = "../../applets/portfolio/crates/portfolio-ui" }
 leptos = { workspace = true }
@@ -78,7 +78,7 @@ csr = [
   "ui-core/csr",
   "ui-cgm/csr",
   "ui-byok-llm/csr",
-  "ui-recovery/csr",
+  "recovery-ui/csr",
   "portfolio-ui/csr",
   "leptos/csr",
   "js-sys",
@@ -91,7 +91,7 @@ hydrate = [
   "ui-core/hydrate",
   "ui-cgm/hydrate",
   "ui-byok-llm/hydrate",
-  "ui-recovery/hydrate",
+  "recovery-ui/hydrate",
   "portfolio-ui/hydrate",
   "leptos/hydrate",
   "js-sys",
@@ -105,7 +105,7 @@ ssr = [
   "ui-core/ssr",
   "ui-cgm/ssr",
   "ui-byok-llm/ssr",
-  "ui-recovery/ssr",
+  "recovery-ui/ssr",
   "portfolio-ui/ssr",
   "leptos/ssr",
   "leptos_meta/ssr",

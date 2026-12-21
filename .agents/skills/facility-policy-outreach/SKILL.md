@@ -23,7 +23,7 @@ Use this skill when a facility's public website leaves critical patient/family p
 1. Run the planner against cached facility pages (prioritizing residential/inpatient centers with missing high-impact policies):
 
 ```bash
-nix develop --command cargo run --release -p recovery-index --features cli -- \
+nix develop --command cargo run --release --manifest-path applets/recovery/Cargo.toml -p recovery-index --features cli -- \
   outreach-plan --states CO,CA,TX --limit 10 --out-json /tmp/outreach_batch.json
 ```
 
@@ -58,13 +58,14 @@ AGY_ACCOUNT=tp@dabney.moe gmail readonly read "subject:[Ref: -in:drafts -from:tp
 3. Save the extracted reply payloads (JSON with `facility_id`, `sender_email`, `received_date`, `reply_text`) and run `outreach-ingest`:
 
 ```bash
-nix develop --command cargo run --release -p recovery-index --features cli -- \
+nix develop --command cargo run --release --manifest-path applets/recovery/Cargo.toml -p recovery-index --features cli -- \
   outreach-ingest --input /tmp/outreach_replies.json
 ```
 
 4. `outreach-ingest` updates `data/recovery/overrides/<ST>.toml` with `verified = true`, `verified_at`, and concise factual notes (strictly grounded in the facility's reply, with zero guessing and zero em dashes), then rebuilds affected shards and `public/recovery/index.json`.
 5. Run verification before opening a concise PR:
-   - `python3 scripts/check_recovery_shards.py`
+   - `nix develop --command cargo run --manifest-path applets/recovery/Cargo.toml -p recovery-cli -- check`
    - `nix run .#format-check`
-   - `nix develop --command cargo test -p recovery-index --features cli`
+   - `nix develop --command cargo test --manifest-path applets/recovery/Cargo.toml -p recovery-index --features cli`
+   - `nix develop --command cargo test --manifest-path applets/recovery/Cargo.toml -p recovery-cli`
    - Include exact facility IDs updated and the check outputs in `## Proof of Functionality`.

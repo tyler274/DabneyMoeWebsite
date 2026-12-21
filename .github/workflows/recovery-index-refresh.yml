@@ -30,9 +30,9 @@ jobs:
         with:
           fetch-depth: 1
       - uses: DeterminateSystems/nix-installer-action@main
-      - name: Build release recovery-index CLI
+      - name: Build release recovery-index and recovery-cli binaries
         run: |
-          nix develop --command cargo build --release -p recovery-index --features cli
+          nix develop --command cargo build --release --manifest-path applets/recovery/Cargo.toml -p recovery-index --features cli -p recovery-cli
       - name: Run SAMHSA, CMS Care Compare, and Open Data state sync
         env:
           STATES_INPUT: ${{ github.event.inputs.states || '' }}
@@ -43,23 +43,24 @@ jobs:
           if [ -n "$STATES_INPUT" ]; then
             STATE_ARGS=(--states "$STATES_INPUT")
           fi
-          ./target/release/recovery-index import "${STATE_ARGS[@]}" --cache-dir .cache/recovery-index
-          ./target/release/recovery-index reviews-sync "${STATE_ARGS[@]}" --cache-dir .cache/recovery-index
-          ./target/release/recovery-index state-sync "${STATE_ARGS[@]}" --skip-providers --cache-dir .cache/recovery-index
+          ./applets/recovery/target/release/recovery-index import "${STATE_ARGS[@]}" --cache-dir .cache/recovery-index
+          ./applets/recovery/target/release/recovery-index reviews-sync "${STATE_ARGS[@]}" --cache-dir .cache/recovery-index
+          ./applets/recovery/target/release/recovery-index state-sync "${STATE_ARGS[@]}" --skip-providers --cache-dir .cache/recovery-index
           if [ "$INCLUDE_WEB" = "true" ]; then
-            ./target/release/recovery-index enrich "${STATE_ARGS[@]}" --skip-nppes --skip-state-licensing --skip-reviews --cache-dir .cache/recovery-index
+            ./applets/recovery/target/release/recovery-index enrich "${STATE_ARGS[@]}" --skip-nppes --skip-state-licensing --skip-reviews --cache-dir .cache/recovery-index
           fi
-          ./target/release/recovery-index rebuild
+          ./applets/recovery/target/release/recovery-index rebuild
       - name: Verify shard integrity and recovery-index tests
         id: verify
         run: |
           set -euo pipefail
-          SUMMARY="$(python3 scripts/check_recovery_shards.py)"
+          SUMMARY="$(./applets/recovery/target/release/recovery-cli check)"
           echo "$SUMMARY"
           echo "summary<<EOF" >> "$GITHUB_OUTPUT"
           echo "$SUMMARY" >> "$GITHUB_OUTPUT"
           echo "EOF" >> "$GITHUB_OUTPUT"
-          nix develop --command cargo test -p recovery-index --features cli
+          nix develop --command cargo test --manifest-path applets/recovery/Cargo.toml -p recovery-index --features cli
+          nix develop --command cargo test --manifest-path applets/recovery/Cargo.toml -p recovery-cli
       - name: Open concise PR if shards changed
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -94,10 +95,11 @@ jobs:
 
           ## Proof of Functionality
           - Commit: \`${SHA}\`
-          - Integrity gate (\`python3 scripts/check_recovery_shards.py\`):
+          - Integrity gate (\`recovery-cli check\`):
           \`\`\`text
           ${SUMMARY}
           \`\`\`
-          - \`cargo test -p recovery-index --features cli\`: passed
+          - \`cargo test --manifest-path applets/recovery/Cargo.toml -p recovery-index --features cli\`: passed
+          - \`cargo test --manifest-path applets/recovery/Cargo.toml -p recovery-cli\`: passed
           EOF
           )"
