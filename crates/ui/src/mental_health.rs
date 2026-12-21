@@ -45,7 +45,9 @@ use crate::mental_health_lingo::{
 };
 use crate::mental_health_support::{PersonalSupportCard, SupportAndClinicianBriefSection};
 use crate::patient_demo::ClinicalSuiteSwitcher;
-use crate::recovery_search::{RecoverySearchSection, SavedCareTeamFacility};
+use crate::recovery_search::{
+    provide_recovery_host_config, RecoverySearchSection, SavedCareTeamFacility,
+};
 use crate::sections::{CrestSize, DabneyCrestBadge, Footer, NavBar};
 use crate::AppShellMode;
 
@@ -222,6 +224,7 @@ pub fn MentalHealthPage() -> impl IntoView {
     let layout_notice = RwSignal::new(Option::<String>::None);
     let support_card = RwSignal::new(PersonalSupportCard::default());
 
+    provide_recovery_host_config();
     let on_save_care_team = Callback::new(move |fac: SavedCareTeamFacility| {
         support_card.update(|c| {
             c.clinician_name = fac.name.clone();

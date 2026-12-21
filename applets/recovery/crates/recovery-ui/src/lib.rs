@@ -16,16 +16,18 @@ use std::collections::HashMap;
 
 use leptos::prelude::*;
 
+pub mod host;
+
+pub use host::{
+    use_recovery_host, CrisisResource, RecoveryHostConfig, RecoveryLabel, DEFAULT_CRISIS_RESOURCES,
+};
 pub use recovery_index::*;
 
-use ui_cgm::mental_health_support::CRISIS_RESOURCES;
-use ui_core::i18n::{t, use_locale, Msg};
-use ui_core::info_tip::InfoTip;
-use ui_core::open_site_or_external;
+use host::InfoTip;
 
 /// Embedded state/territory directory index so SSR renders all 56 jurisdictions, facility counts,
 /// enrichment counts, and shard SHA-256 digests immediately without a network round-trip.
-const RECOVERY_INDEX_JSON: &str = include_str!("../../../public/recovery/index.json");
+const RECOVERY_INDEX_JSON: &str = include_str!("../../../../../public/recovery/index.json");
 
 /// Cache Storage bucket holding versioned state shards (`/recovery/<ST>.json?v=<sha256>`).
 #[cfg(any(feature = "hydrate", feature = "csr"))]
@@ -965,7 +967,7 @@ pub fn RecoverySearchSection(
     #[cfg(not(any(feature = "hydrate", feature = "csr")))]
     let _ = active;
 
-    let locale = use_locale();
+    let host = use_recovery_host();
     let index = recovery_index();
     let total_facilities: usize = index.states.iter().map(|s| s.facilities).sum();
     let total_enriched: usize = index.states.iter().map(|s| s.enriched_facilities).sum();
@@ -1569,7 +1571,7 @@ pub fn RecoverySearchSection(
                 <div class="max-w-2xl">
                     <div class="flex flex-wrap items-center gap-2">
                         <span class="rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-emerald-300">
-                            {move || t(locale.get(), Msg::RecoveryEyebrow)}
+                            {move || host.label(RecoveryLabel::Eyebrow)}
                         </span>
                         <span class="rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-200">
                             "Direct Facility Lines · Zero Lead Brokers"
@@ -1586,7 +1588,7 @@ pub fn RecoverySearchSection(
                         })}
                     </div>
                     <h2 class="mt-2 flex items-center text-xl font-bold text-white sm:text-2xl">
-                        {move || t(locale.get(), Msg::RecoveryTitle)}
+                        {move || host.label(RecoveryLabel::Title)}
                         <InfoTip
                             term="Recovery Search"
                             text="SAMHSA FindTreatment.gov listings enriched with non-care amenities (pools, hot tubs, rooms, food, electronic device policies) and exact clinical staff licenses (MD vs DO, Psychiatrist vs PMHNP/NP vs PA). Versioned shards are cached in browser Cache Storage; searches and GPS lookups never leave your device."
@@ -1598,7 +1600,7 @@ pub fn RecoverySearchSection(
                 </div>
                 <div class="rounded-xl border border-white/10 bg-slate-950/70 px-3.5 py-2.5 text-xs text-slate-300">
                     <p class="font-semibold text-emerald-300">
-                        {move || t(locale.get(), Msg::OnDeviceOnlyBadge)}
+                        {move || host.label(RecoveryLabel::OnDeviceOnlyBadge)}
                     </p>
                     <p class="mt-0.5 text-slate-400">
                         {format!("Directory snapshot: {retrieved_date}")}
@@ -1620,14 +1622,14 @@ pub fn RecoverySearchSection(
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="space-y-0.5">
                         <p class="text-xs font-semibold text-rose-100">
-                            {move || t(locale.get(), Msg::RecoveryCrisisBannerTitle)}
+                            {move || host.label(RecoveryLabel::CrisisBannerTitle)}
                         </p>
                         <p class="text-[11px] text-rose-100/80">
-                            {move || t(locale.get(), Msg::RecoveryCrisis988Detail)}
+                            {move || host.label(RecoveryLabel::Crisis988Detail)}
                         </p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
-                        {CRISIS_RESOURCES
+                        {host.crisis_resources
                             .iter()
                             .map(|res| {
                                 view! {
@@ -1659,7 +1661,7 @@ pub fn RecoverySearchSection(
                     </div>
                 </div>
                 <p class="border-t border-rose-300/15 pt-2 text-[11px] text-rose-100/85">
-                    {move || t(locale.get(), Msg::RecoveryCrisisLanguageNote)}
+                    {move || host.label(RecoveryLabel::CrisisLanguageNote)}
                 </p>
             </div>
 
@@ -1670,7 +1672,7 @@ pub fn RecoverySearchSection(
                         for="recovery-state-select"
                         class="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-300"
                     >
-                        {move || t(locale.get(), Msg::RecoveryStateLabel)}
+                        {move || host.label(RecoveryLabel::StateLabel)}
                     </label>
                     <select
                         id="recovery-state-select"
@@ -1722,7 +1724,7 @@ pub fn RecoverySearchSection(
                     <input
                         id="recovery-keyword-input"
                         type="search"
-                        placeholder=move || t(locale.get(), Msg::RecoverySearchPlaceholder)
+                        placeholder=move || host.label(RecoveryLabel::SearchPlaceholder)
                         prop:value=move || search_text.get()
                         value=move || search_text.get()
                         on:input=move |ev| {
@@ -1779,7 +1781,7 @@ pub fn RecoverySearchSection(
 
                 <div class="md:col-span-3">
                     <span class="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-300">
-                        {move || t(locale.get(), Msg::RecoveryCareFocus)}
+                        {move || host.label(RecoveryLabel::CareFocus)}
                     </span>
                     <div class="flex flex-wrap gap-2" role="group" aria-label="Care focus">
                         {CareType::ALL
@@ -1822,11 +1824,10 @@ pub fn RecoverySearchSection(
                         class="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-cyan-400/40 bg-cyan-500/15 px-3.5 py-1.5 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25 disabled:opacity-50"
                     >
                         {move || {
-                            let loc = locale.get();
                             if locating.get() {
-                                t(loc, Msg::RecoveryLocating)
+                                host.label(RecoveryLabel::Locating)
                             } else {
-                                t(loc, Msg::RecoveryUseLocation)
+                                host.label(RecoveryLabel::UseLocation)
                             }
                         }}
                     </button>
@@ -2051,7 +2052,7 @@ pub fn RecoverySearchSection(
                         {move || {
                             let count = selected_settings.with(Vec::len) + selected_payments.with(Vec::len);
                             let arrow = if show_care_filters.get() { "▲" } else { "▼" };
-                            let label = t(locale.get(), Msg::RecoveryMoreFilters);
+                            let label = host.label(RecoveryLabel::MoreFilters);
                             if count > 0 {
                                 format!("{label} ({count}) {arrow}")
                             } else {
@@ -2141,7 +2142,7 @@ pub fn RecoverySearchSection(
                             on:click=clear_all_filters
                             class="min-h-[38px] rounded-full border border-rose-400/30 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-200 transition hover:bg-rose-500/20"
                         >
-                            {move || t(locale.get(), Msg::RecoveryClearFilters)}
+                            {move || host.label(RecoveryLabel::ClearFilters)}
                         </button>
                     </Show>
                 </div>
@@ -3084,7 +3085,7 @@ pub fn RecoverySearchSection(
                                                                         target="_blank"
                                                                         rel="noopener noreferrer"
                                                                         on:click=move |ev| {
-                                                                            if open_site_or_external(&click_url) {
+                                                                            if host.open_site_or_external(&click_url) {
                                                                                 ev.prevent_default();
                                                                             }
                                                                         }
@@ -3214,7 +3215,7 @@ pub fn RecoverySearchSection(
                         >
                             <span>
                                 <strong>
-                                    {move || format!("{}: ", t(locale.get(), Msg::RecoverySavedCareTeam))}
+                                    {move || format!("{}: ", host.label(RecoveryLabel::SavedCareTeam))}
                                 </strong>
                                 {name}
                                 " (open Care & Brief tab to review or print)."
@@ -3342,7 +3343,7 @@ pub fn RecoverySearchSection(
                                         }
                                     }
                                 >
-                                    {move || t(locale.get(), Msg::RecoverySortName)}
+                                    {move || host.label(RecoveryLabel::SortName)}
                                 </button>
                                 <button
                                     type="button"
@@ -3378,7 +3379,7 @@ pub fn RecoverySearchSection(
                                         }
                                     }
                                 >
-                                    {move || t(locale.get(), Msg::RecoverySortDistance)}
+                                    {move || host.label(RecoveryLabel::SortDistance)}
                                 </button>
                             </div>
                         </div>
@@ -3471,7 +3472,7 @@ pub fn RecoverySearchSection(
                                         on:click=clear_all_filters
                                         class="mt-3 min-h-[38px] rounded-full border border-emerald-400/40 bg-emerald-500/15 px-4 py-1.5 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25"
                                     >
-                                        {move || t(locale.get(), Msg::RecoveryClearFilters)}
+                                        {move || host.label(RecoveryLabel::ClearFilters)}
                                     </button>
                                 </div>
                             }
@@ -3524,7 +3525,7 @@ pub fn RecoverySearchSection(
                                                 on:click=move |_| page.update(|p| *p = p.saturating_sub(1))
                                                 class="min-h-[40px] rounded-full border border-white/15 px-4 py-1.5 font-medium text-slate-200 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
                                             >
-                                                {move || t(locale.get(), Msg::RecoveryPrevPage)}
+                                                {move || host.label(RecoveryLabel::PrevPage)}
                                             </button>
                                             <span class="text-slate-400">
                                                 {format!("Page {} of {}", cur_page + 1, total_pages)}
@@ -3535,7 +3536,7 @@ pub fn RecoverySearchSection(
                                                 on:click=move |_| page.update(|p| *p = p.saturating_add(1))
                                                 class="min-h-[40px] rounded-full border border-white/15 px-4 py-1.5 font-medium text-slate-200 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
                                             >
-                                                {move || t(locale.get(), Msg::RecoveryNextPage)}
+                                                {move || host.label(RecoveryLabel::NextPage)}
                                             </button>
                                         </div>
                                     }
@@ -3975,7 +3976,7 @@ fn render_facility_card(
         on_save_care_team,
         saved_facility_name,
     } = actions;
-    let locale = use_locale();
+    let host = use_recovery_host();
     let f = hit.facility;
     let facility_id = f.stable_id();
     let is_residential_or_inpatient = f
@@ -4231,7 +4232,7 @@ fn render_facility_card(
                                                             target="_blank"
                                                             rel="noopener noreferrer"
                                                             on:click=move |ev| {
-                                                                if open_site_or_external(&click_url) {
+                                                                if host.open_site_or_external(&click_url) {
                                                                     ev.prevent_default();
                                                                 }
                                                             }
@@ -4433,7 +4434,7 @@ fn render_facility_card(
                                             target="_blank"
                                             rel="noopener noreferrer"
                                             on:click=move |ev| {
-                                                if open_site_or_external(&click_url) {
+                                                if host.open_site_or_external(&click_url) {
                                                     ev.prevent_default();
                                                 }
                                             }
@@ -4526,7 +4527,7 @@ fn render_facility_card(
                                                         target="_blank"
                                                         rel="noopener noreferrer"
                                                         on:click=move |ev| {
-                                                            if open_site_or_external(&click_url) {
+                                                            if host.open_site_or_external(&click_url) {
                                                                 ev.prevent_default();
                                                             }
                                                         }
@@ -4725,7 +4726,7 @@ fn render_facility_card(
                                 href=href
                                 class="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25"
                             >
-                                <span>{move || t(locale.get(), Msg::RecoveryCallNow)}</span>
+                                <span>{move || host.label(RecoveryLabel::CallNow)}</span>
                                 <span dir="ltr">{label}</span>
                             </a>
                         }
@@ -4739,13 +4740,13 @@ fn render_facility_card(
                             target="_blank"
                             rel="noopener noreferrer"
                             on:click=move |ev| {
-                                if open_site_or_external(&maps_click) {
+                                if host.open_site_or_external(&maps_click) {
                                     ev.prevent_default();
                                 }
                             }
                             class="inline-flex min-h-[38px] items-center rounded-lg border border-white/15 bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-white/30 hover:text-white"
                         >
-                            {move || t(locale.get(), Msg::RecoveryDirections)}
+                            {move || host.label(RecoveryLabel::Directions)}
                         </a>
                     }
                 }
@@ -4757,13 +4758,13 @@ fn render_facility_card(
                             target="_blank"
                             rel="noopener noreferrer"
                             on:click=move |ev| {
-                                if open_site_or_external(&click_url) {
+                                if host.open_site_or_external(&click_url) {
                                     ev.prevent_default();
                                 }
                             }
                             class="inline-flex min-h-[38px] items-center rounded-lg border border-white/15 bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-white/30 hover:text-white"
                         >
-                            {move || t(locale.get(), Msg::RecoveryWebsite)}
+                            {move || host.label(RecoveryLabel::Website)}
                         </a>
                     }
                 })}
@@ -4845,13 +4846,12 @@ fn render_facility_card(
                             }
                         >
                             {move || {
-                                let loc = locale.get();
                                 let is_saved = saved_facility_name
                                     .with(|cur| cur.as_deref() == Some(check_name.as_str()));
                                 if is_saved {
-                                    t(loc, Msg::RecoverySavedCareTeam)
+                                    host.label(RecoveryLabel::SavedCareTeam)
                                 } else {
-                                    t(loc, Msg::RecoverySaveCareTeam)
+                                    host.label(RecoveryLabel::SaveCareTeam)
                                 }
                             }}
                         </button>
@@ -4884,7 +4884,7 @@ mod tests {
 
     #[test]
     fn real_colorado_shard_parses_and_filters_accurately() {
-        let raw = include_str!("../../../public/recovery/CO.json");
+        let raw = include_str!("../../../../../public/recovery/CO.json");
         let catalog: StateCatalog = serde_json::from_str(raw).expect("CO.json parses cleanly");
         assert_eq!(catalog.state, "CO");
         assert!(catalog.facilities.len() > 200);
@@ -4935,7 +4935,7 @@ mod tests {
 
     #[test]
     fn real_colorado_shard_supports_hybrid_typo_and_semantic_vector_search() {
-        let raw = include_str!("../../../public/recovery/CO.json");
+        let raw = include_str!("../../../../../public/recovery/CO.json");
         let catalog: StateCatalog = serde_json::from_str(raw).expect("CO.json parses cleanly");
         let index = StateSearchIndex::build(&catalog);
         assert_eq!(index.facility_count(), catalog.facilities.len());
@@ -5082,7 +5082,7 @@ mod tests {
 
     #[test]
     fn comparison_table_renders_policy_transparency_and_direct_phone() {
-        let raw = include_str!("../../../public/recovery/CO.json");
+        let raw = include_str!("../../../../../public/recovery/CO.json");
         let catalog: StateCatalog = serde_json::from_str(raw).expect("CO.json parses cleanly");
         let pair: Vec<Facility> = catalog.facilities.into_iter().take(2).collect();
         assert_eq!(pair.len(), 2);
@@ -5144,7 +5144,7 @@ mod tests {
 
     #[test]
     fn modality_filter_requires_every_selected_therapy() {
-        let raw = include_str!("../../../public/recovery/CO.json");
+        let raw = include_str!("../../../../../public/recovery/CO.json");
         let mut catalog: StateCatalog = serde_json::from_str(raw).expect("CO.json parses cleanly");
         assert!(catalog.facilities.len() >= 2);
         for facility in &mut catalog.facilities {

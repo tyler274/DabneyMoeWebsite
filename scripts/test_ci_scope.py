@@ -22,6 +22,8 @@ class ScopeTests(unittest.TestCase):
         for path, expected in [
             ('crates/ui/src/vtuber.rs', True),
             ('applets/portfolio/crates/portfolio-core/src/lib.rs', True),
+            ('applets/recovery/crates/recovery-index/src/lib.rs', True),
+            ('applets/recovery/crates/recovery-ui/src/lib.rs', True),
             ('docs/vtuber-hair.md', False),
         ]:
             with patch('ci_scope.changed_paths', return_value=([path], None)):

@@ -30,14 +30,13 @@ SKIP_FILES = {"scripts/setup-cloudflare-edge.sh"}
 # `nix/web-server.nix`, which is web-only).
 TAURI_PREFIXES = (
     "src-tauri/",
-    "crates/recovery-index/",
     "crates/ui-core/",
     "crates/ui-cgm/",
     "crates/ui-byok-llm/",
-    "crates/ui-recovery/",
     "crates/ui/",
     "crates/clinical-workspace/",
     "applets/portfolio/",
+    "applets/recovery/",
     "crates/tauri-ui/",
     "style/",
     "public/photos/",

@@ -1,0 +1,52 @@
+[package]
+name = "recovery-ui"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/tyler274/DabneyMoeWebsite"
+
+[dependencies]
+recovery-index = { path = "../recovery-index" }
+leptos = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+js-sys = { version = "0.3", optional = true }
+web-sys = { version = "0.3", optional = true, features = [
+  "Cache",
+  "CacheStorage",
+  "Coordinates",
+  "Geolocation",
+  "History",
+  "Location",
+  "Navigator",
+  "Position",
+  "PositionError",
+  "Request",
+  "RequestCache",
+  "RequestInit",
+  "Response",
+  "Url",
+  "Window",
+] }
+wasm-bindgen = { version = "=0.2.130", optional = true }
+wasm-bindgen-futures = { version = "0.4", optional = true }
+
+[features]
+default = []
+csr = [
+  "leptos/csr",
+  "dep:js-sys",
+  "dep:web-sys",
+  "dep:wasm-bindgen",
+  "dep:wasm-bindgen-futures",
+]
+hydrate = [
+  "leptos/hydrate",
+  "dep:js-sys",
+  "dep:web-sys",
+  "dep:wasm-bindgen",
+  "dep:wasm-bindgen-futures",
+]
+ssr = [
+  "leptos/ssr",
+]

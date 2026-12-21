@@ -30,7 +30,7 @@ This document benchmarks `dabney.moe/tools/recovery` against the leading U.S. ad
 - **Nationwide 55-jurisdiction enrichment**: complete SAMHSA, NPPES, CMS Care Compare / HCAHPS / IPFQR, state licensing, 8-subpage policy crawling, and shared-staff networks across all 50 states + DC + territories.
 - **Policy Transparency Score & Side-by-Side Compare Drawer**: score each facility on disclosed operational policies (`0..8`) and let users compare up to 4 facilities side-by-side (policies, CMS quality, staffing model, licenses, direct phone).
 - **Direct Facility Policy Outreach (`outreach-plan` / `outreach-ingest`)**: find residential/inpatient centers with unclear policies and public admissions emails, draft concise clarifying questions in `tp@dabney.moe` for operator review, and ingest verified replies into `data/recovery/overrides/<ST>.toml`.
-- **Automated Weekly CI Refresh**: scheduled GitHub Actions workflow refreshing SAMHSA, CMS Care Compare / IPFQR, and Open Data state facility registries with automated integrity gating (`scripts/check_recovery_shards.py`).
+- **Automated Weekly CI Refresh**: scheduled GitHub Actions workflow refreshing SAMHSA, CMS Care Compare / IPFQR, and Open Data state facility registries with automated integrity gating (`recovery-cli check`).
 
 ### Priority 2 (Next)
 - **Guided Needs & Care-Level Finder** (inspired by Shatterproof ATLAS / ASAM): a 30-second client-side questionnaire mapping acuity (detox, residential, PHP, IOP, outpatient, dual diagnosis, MAT) directly into pre-filled filters and hybrid search queries.
