@@ -14,7 +14,8 @@ let
     version = "0.1.0";
     inherit src;
 
-    nativeBuildInputs = [ rustToolchain ];
+    nativeBuildInputs = [ rustToolchain ]
+      ++ pkgs.lib.optional pkgs.stdenv.hostPlatform.isLinux pkgs.mold;
 
     configurePhase = ''
       runHook preConfigure

@@ -13,6 +13,9 @@ jobs:
     name: Static agent-instruction scan
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      # Bare ubuntu-latest runners do not ship mold (requested by .cargo/config.toml).
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: ""
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
