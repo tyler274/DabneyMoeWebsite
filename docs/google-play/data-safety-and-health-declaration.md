@@ -11,7 +11,7 @@ for `moe.dabney.demo` (**Dabney.moe Clinical Demo**).
   - The Android app (`AppShellMode::ClinicalDemoApp`) disables the web cookie
     banner, Google Analytics 4, and client error reporting completely.
   - All clinical profiles, labs, CGM curves, medications, and visit drafts are
-    compiled-in fictional synthetic fixtures (`crates/clinical-workspace`).
+    compiled-in fictional synthetic fixtures (`applets/curie/crates/clinical-workspace`).
   - No user accounts, login, backend API calls, cloud sync, or third-party SDKs
     are invoked by the app.
   - Simulated "For My Doctor" sending updates in-memory UI state only and makes
@@ -39,14 +39,14 @@ health UI) to complete the **Health Apps** declaration:
       any health features** if Play's guidance classifies pure synthetic
       educational/portfolio software demos outside live clinical features.
     - When declaring under **Health Apps**, explicitly answer:
-      - **Medical device / SaMD**: **No** — strictly a non-clinical software
+      - **Medical device / SaMD**: **No** - strictly a non-clinical software
         demonstration using fictional synthetic data.
-      - **Clinical decision support / diagnosis / treatment**: **No** — displays
+      - **Clinical decision support / diagnosis / treatment**: **No** - displays
         prominent "100% Synthetic Demo · Zero PHI · Not Medical Advice" notice
         on every launch.
-      - **Health Connect APIs**: **No** — zero `android.permission.health.*`
+      - **Health Connect APIs**: **No** - zero `android.permission.health.*`
         permissions declared in the manifest (enforced by `scripts/android-release.sh`).
-      - **Human subjects / real PHI**: **No** — zero real patient data.
+      - **Human subjects / real PHI**: **No** - zero real patient data.
 
 ## 4. App Access, Ads, Target Audience & Content Rating
 

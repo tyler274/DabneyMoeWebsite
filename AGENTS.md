@@ -7,7 +7,7 @@ This repository is the Rust workspace for `dabney.moe` (Leptos SSR web app, Taur
 - `crates/ui`: shared Leptos components and `App` root (mutually exclusive features: `ssr`, `hydrate`, `csr`).
 - `crates/web`: `cargo-leptos` Axum SSR binary (`ssr`) and WASM hydration library (`hydrate`).
 - `crates/recovery-index`: typed `/tools/recovery` schema, search engine, and `cli` updater/enrichment binary.
-- `crates/clinical-workspace`: zero-PHI synthetic clinical charts, citation Q&A, and optional Axum API.
+- `applets/curie/crates/clinical-workspace`: zero-PHI synthetic clinical charts, citation Q&A, and optional Axum API.
 - `crates/tauri-ui` & `src-tauri`: Trunk CSR frontend and Tauri v2 desktop/Android/iOS shell.
 - `public/recovery`: state facility JSON shards (`<ST>.json`) and SHA-256 manifest (`index.json`).
 

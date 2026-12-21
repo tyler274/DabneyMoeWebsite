@@ -67,8 +67,8 @@
         formatCheck = import ./nix/format-check.nix { inherit pkgs rustToolchain; };
 
         updateOwnership = import ./nix/update-ownership.nix {
-          inherit pkgs;
-          script = ./scripts/update-ownership.py;
+          inherit pkgs crane rustToolchain;
+          src = ./.;
         };
 
         web = import ./nix/web-server.nix {

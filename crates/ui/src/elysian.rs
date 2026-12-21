@@ -203,9 +203,11 @@ pub fn ElysianStackPage() -> impl IntoView {
                         "Domain-grouped Elysia workspace layout"
                     </h2>
                     <p class="max-w-3xl text-sm leading-relaxed text-slate-300">
-                        "Hosted in the standalone tyler274/Elysia virtual workspace (with "
-                        "tyler274/moss-kernel retained read-only as the archived predecessor), "
-                        "organized around clear domain boundaries and strict unsafe-code isolation."
+                        "Hosted in the standalone tyler274/Elysia virtual workspace (master 06461b07; "
+                        "tyler274/moss-kernel retained read-only as the archived predecessor): "
+                        "117 modular crates across 8 domain groups, 417 Verus proofs (65 files), "
+                        "726 Kani harnesses, 57 Loom tests, 1,513 Miri tests (+24 doctests), and "
+                        "94.0% forbid(unsafe_code) crate share (110/117, 72.1% LOC)."
                     </p>
                 </div>
 
@@ -444,6 +446,18 @@ mod tests {
         }
         for hw in ["Cyrene", "21FA002TUS", "X1E80100"] {
             assert!(html.contains(hw), "missing hardware target: {hw}");
+        }
+        for metric in [
+            "117 modular crates",
+            "417 Verus",
+            "726 Kani",
+            "57 Loom",
+            "1,513 Miri",
+            "94.0%",
+            "110/117",
+            "72.1% LOC",
+        ] {
+            assert!(html.contains(metric), "missing Elysia metric: {metric}");
         }
         for anchor in [
             r#"id="repositories""#,

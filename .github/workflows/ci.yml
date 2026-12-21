@@ -50,12 +50,16 @@ permissions:
 jobs:
   # Decide which jobs this change needs. Changes confined to Markdown,
   # terraform/ and selfhost/ skip every build and the deploy; Android builds
-  # only when its inputs changed. See scripts/ci_scope.py. Anything that cannot
-  # be compared (manual runs, act, missing history) runs everything.
+  # only when its inputs changed. See crates/site-cli/src/ci_scope.rs. Anything
+  # that cannot be compared (manual runs, act, missing history) runs everything.
   scope:
     name: Select CI scope
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      # Bare ubuntu-latest runners do not ship mold (requested by .cargo/config.toml);
+      # plain RUSTFLAGS="" overrides [target.x86_64-unknown-linux-gnu].rustflags.
+      RUSTFLAGS: ""
     outputs:
       build: ${{ steps.select.outputs.build }}
       desktop: ${{ steps.select.outputs.desktop }}
@@ -64,10 +68,14 @@ jobs:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: "1.96.0"
       - name: Classify the change
         id: select
         run: |
-          if ! python3 scripts/ci_scope.py; then
+          if ! cargo run --locked -p site-cli -- ci-scope; then
             echo "::warning::CI scope selection failed; running every job."
             printf 'build=true\ndesktop=true\nandroid=true\n' >> "$GITHUB_OUTPUT"
           fi
@@ -326,6 +334,7 @@ jobs:
             cargo clippy -p dabney-app -- -D warnings
             cargo clippy -p dabney-app --features health-connect -- -D warnings
             cargo clippy -p icon-gen -- -D warnings
+            cargo clippy -p site-cli --all-targets -- -D warnings
             (cd applets/portfolio && cargo clippy --all-targets -- -D warnings)
             (cd applets/recovery && cargo clippy --all-targets -- -D warnings && cargo clippy -p recovery-index --features cli -- -D warnings && cargo clippy -p recovery-index --target wasm32-unknown-unknown -- -D warnings)
             (cd applets/curie && cargo clippy --all-targets -- -D warnings && cargo clippy -p clinical-workspace --features ssr -- -D warnings && cargo clippy -p clinical-workspace --target wasm32-unknown-unknown -- -D warnings && cargo clippy -p ui-cgm -p ui-byok-llm --features ssr -- -D warnings)
@@ -519,6 +528,7 @@ jobs:
           nix develop -c bash -euo pipefail -c '
             cargo test -p ui-core -p ui --features ssr
             cargo test -p web --features ssr
+            cargo test --offline -p site-cli
             cargo test -p dabney-app
             GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1 xvfb-run -a cargo test -p dabney-app --test studio_sync -- --ignored
             python3 scripts/test-studio-streams.py

@@ -102,7 +102,7 @@
     {
       "category": "Embedded clinical API",
       "removed": "Imported 7-crate vendor slice (36.3% external lines, incl. 78.4% in harness)",
-      "replacement": "Clean-room crates/clinical-workspace + crates/web/src/clinical_proxy.rs",
+      "replacement": "Clean-room applets/curie/crates/clinical-workspace + crates/web/src/clinical_proxy.rs",
       "owner": "100% @tyler274 (MIT)"
     },
     {

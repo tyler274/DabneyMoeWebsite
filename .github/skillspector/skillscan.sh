@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# Requires Bash, Git, Docker and GNU timeout. Run from any repository directory.
+# Requires Bash, Git, Cargo, Docker and GNU timeout. Run from any repository directory.
 set -euo pipefail
 umask 077
 revision=f08a32bfdb2ef232e6b0157ec3bce78ec7a610d6
 image="skillspector-local:$revision"
 root=$(git rev-parse --show-toplevel)
-runner=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/skillscan.py
 work=$(mktemp -d)
 container="skillscan-$(id -u)-$$-$RANDOM"
 cleanup() {
@@ -23,6 +22,15 @@ if ! docker image inspect "$image" >/dev/null 2>&1; then
   docker build --tag "$image" "$work/source"
 fi
 if [[ ${1:-} == --build ]]; then exit 0; fi
+if [[ -n ${SITE_CLI_BIN:-} && -x ${SITE_CLI_BIN} ]]; then
+  cli_bin="$SITE_CLI_BIN"
+elif rustup target list --installed 2>/dev/null | grep -qx 'x86_64-unknown-linux-musl'; then
+  cargo build --manifest-path "$root/Cargo.toml" --locked --release -p site-cli --target x86_64-unknown-linux-musl
+  cli_bin="$root/target/x86_64-unknown-linux-musl/release/site-cli"
+else
+  cargo build --manifest-path "$root/Cargo.toml" --locked --release -p site-cli
+  cli_bin="$root/target/release/site-cli"
+fi
 git -C "$root" ls-files -z --cached --others --exclude-standard > "$work/files"
 # Reports contain source excerpts. Keep them outside the checkout, private by default.
 reports=$(mktemp -d "${TMPDIR:-/tmp}/skillspector-report.XXXXXXXX")
@@ -34,10 +42,11 @@ timeout --signal=TERM --kill-after=15s 20m docker run --rm --name "$container" \
   --tmpfs /tmp:rw,nosuid,nodev,size=256m --workdir /tmp \
   --env HOME=/tmp --env LANGCHAIN_TRACING_V2=false --env LANGSMITH_TRACING=false \
   --mount "type=bind,source=$root,target=/scan,readonly" \
-  --mount "type=bind,source=$runner,target=/runner.py,readonly" \
+  --mount "type=bind,source=$cli_bin,target=/site-cli,readonly" \
   --mount "type=bind,source=$work/files,target=/files,readonly" \
   --mount "type=bind,source=$reports,target=/reports" \
-  --entrypoint python "$image" /runner.py || code=$?
+  --entrypoint /site-cli "$image" skillscan \
+  --scan-root /scan --files-list /files --reports-dir /reports || code=$?
 case "$code" in
   0) printf 'PASS_STATIC: all selected targets completed without findings (not an LLM audit).\n';;
   1) printf 'FAIL: findings or incomplete analysis; review private reports.\n' >&2;;

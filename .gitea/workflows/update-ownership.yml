@@ -1,4 +1,4 @@
-# Scheduled & dispatchable Code Ownership refresh workflow (Gitea Actions — zero GitHub dependency).
+# Scheduled & dispatchable Code Ownership refresh workflow (Gitea Actions - zero GitHub dependency).
 #
 # Runs daily at 06:00 UTC or via `workflow_dispatch` (e.g. triggered by upstream
 # `dabney-moe` CI on push). Regenerates `crates/ui/data/ownership-metrics.json`,
@@ -54,8 +54,8 @@ jobs:
             ARGS+=(--allow-offline)
           fi
 
-          if command -v python3 >/dev/null 2>&1; then
-            python3 scripts/update-ownership.py "${ARGS[@]}"
+          if command -v site-cli >/dev/null 2>&1; then
+            site-cli update-ownership "${ARGS[@]}"
           else
             nix run .#update-ownership -- "${ARGS[@]}"
           fi

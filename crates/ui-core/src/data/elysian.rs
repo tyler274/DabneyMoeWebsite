@@ -65,7 +65,7 @@ pub const STACK_REPOS: &[StackRepo] = &[
         name: "Elysia Kernel",
         slug: "tyler274/Elysia",
         url: "https://github.com/tyler274/Elysia",
-        role: "Linux-compatible Rust kernel with PCIe/NVMe, encrypted ZFS boot, KVM/SVM virtualization, and formal proofs (archived predecessor: tyler274/moss-kernel).",
+        role: "Linux-compatible Rust kernel (117 modular crates across 8 domain groups, 110/117 = 94.0% forbid(unsafe_code), 72.1% LOC) with PCIe/NVMe, encrypted ZFS boot, KVM/SVM virtualization, and formal proofs (archived predecessor: tyler274/moss-kernel).",
         attribution: "Clean-room Rust kernel workspace",
         icon: Some("/elysian/elysia-kernel-emblem.png"),
         anchor: "kernel",
@@ -127,7 +127,7 @@ pub const WORKSPACE_LAYERS: &[WorkspaceLayer] = &[
     WorkspaceLayer {
         path: "tools/ & formal/",
         role: "Audits, Ratchets & Formal Proofs",
-        detail: "TCB unsafe audits, proof-count ratchets, Verus refinement specs, Kani bounded harnesses, Loom DPOR tests, and Lean 4 placement proofs.",
+        detail: "Verus (417 proof fns across 65 files), Kani (726 harnesses), Loom DPOR (57 tests), Miri Tree Borrows (1,513 tests + 24 doctests), and Lean 4 placement proofs.",
     },
 ];
 
@@ -181,7 +181,7 @@ pub const VERIFICATION_TIERS: &[VerificationTier] = &[
         tier: "Tier 2",
         title: "Formal Proofs & AAG/ATG Bounds",
         tools: "Verus, Kani (CBMC), Loom DPOR, Miri Tree Borrows, Lean 4",
-        detail: "Combines strict-provenance memory checks, bounded model checking, concurrency DPOR, and Arithmetic Algebraic & Tensor Geometry worst-case bounds for ElyMalloc and ElyLD.",
+        detail: "417 Verus SMT proof functions (65 files), 726 Kani CBMC harnesses, 57 Loom DPOR tests, 1,513 Miri Tree Borrows tests (+24 doctests), 94.0% forbid(unsafe_code) crates (110/117), 72.1% LOC share, plus Lean 4 AAG/ATG bounds for ElyMalloc and ElyLD.",
     },
 ];
 
