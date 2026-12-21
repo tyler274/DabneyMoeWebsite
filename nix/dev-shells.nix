@@ -1,6 +1,6 @@
-# Developer shells: the default web/desktop shell, the slim CI deploy shell,
-# and the Android cross-compile / emulator shell. Each supplies its own Rust toolchain but shares the base
-# tooling and Tauri dependency closure.
+# Developer shells: the default web/desktop shell, the slim CI shell, the
+# deploy shell, and the Android cross-compile / emulator shell. Each supplies
+# its own Rust toolchain but shares the base tooling and Tauri dependency closure.
 { pkgs
 , rustToolchain
 , rustToolchainAndroid
@@ -62,6 +62,32 @@
       echo "  app (Tauri):    cargo tauri dev"
       echo "  CI gate:        nix run .#ci"
       echo "  Android:        nix develop .#android"
+    '';
+  };
+
+  # Slim CI shell for clippy and test jobs. Drops deploy CLIs, JS tooling,
+  # cargo-leptos, trunk, and binaryen so those jobs do not download them.
+  ci = pkgs.mkShell {
+    packages = [
+      rustToolchain
+      pkgs.pkg-config
+      pkgs.gcc
+      pkgs.mold
+    ]
+    ++ tauriDeps;
+
+    PKG_CONFIG_PATH = pkgConfigPath;
+    LD_LIBRARY_PATH = ldLibraryPath;
+
+    # Append mold without replacing flags the caller already set. The clippy
+    # job passes `--cfg=erase_components` in this same variable.
+    shellHook = ''
+      case " ''${CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS:-} " in
+        *" -C link-arg=-fuse-ld=mold "*) ;;
+        *)
+          export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS="''${CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS:+$CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS }-C link-arg=-fuse-ld=mold"
+          ;;
+      esac
     '';
   };
 
