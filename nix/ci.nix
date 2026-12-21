@@ -40,13 +40,16 @@ pkgs.writeShellApplication {
     cargo clippy -p tauri-ui --target wasm32-unknown-unknown -- -D warnings
     echo "==> clippy: dabney-app"
     cargo clippy -p dabney-app -- -D warnings
-    echo "==> clippy: icon-gen"
+    echo "==> clippy: icon-gen, site-cli"
     cargo clippy -p icon-gen -- -D warnings
+    cargo clippy -p site-cli --all-targets -- -D warnings
 
     echo "==> test: ui-core, ui (data + ssr render)"
     cargo test -p ui-core -p ui --features ssr
     echo "==> test: web (ssr route list)"
     cargo test -p web --features ssr
+    echo "==> test: site-cli (ci-scope, update-ownership, skillscan)"
+    cargo test -p site-cli
     echo "==> test: dabney-app (tauri context)"
     cargo test -p dabney-app
 

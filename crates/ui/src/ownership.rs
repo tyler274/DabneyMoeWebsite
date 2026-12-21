@@ -547,7 +547,7 @@ pub fn OwnershipReportPage() -> impl IntoView {
                     " evidence records, all imported code was deleted, and the embedded "
                     <A href="/clinical" attr:class="text-cyan-400 underline hover:text-cyan-300">"Clinical Workspace"</A>
                     " was reimplemented cleanly from scratch in "
-                    <code class="rounded bg-slate-900 px-1.5 py-0.5 text-xs text-cyan-300">"crates/clinical-workspace"</code>
+                    <code class="rounded bg-slate-900 px-1.5 py-0.5 text-xs text-cyan-300">"applets/curie/crates/clinical-workspace"</code>
                     " with freshly authored fictional patients."
                 </p>
             </section>

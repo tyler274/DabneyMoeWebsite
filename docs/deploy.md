@@ -220,9 +220,9 @@ compile-time-embedded [`crates/ui/data/ownership-metrics.json`](../crates/ui/dat
 snapshot (zero runtime file I/O; identical across SSR, WASM hydrate, CSR, and
 `nix build .#serverImage`).
 
-### Local & CI Generator (`scripts/update-ownership.py` / `nix run .#update-ownership`)
+### Local & CI Generator (`site-cli update-ownership` / `nix run .#update-ownership`)
 
-[`scripts/update-ownership.py`](../scripts/update-ownership.py) uses only the
+`crates/site-cli` (`update-ownership`) uses only the
 Python 3 standard library and parallel `git blame --line-porcelain` to recompute
 live authorship, tier breakdowns, and commit SHAs deterministically. Because
 `generated_at` is derived from `max(website_commit_ts, upstream_commit_ts)` and

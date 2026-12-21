@@ -12,7 +12,7 @@ permissions.
 ## Companion In-Browser Demos
 
 Every demo inside the Android app is compiled from the exact same Rust/Leptos
-UI crate (`crates/ui` + `crates/clinical-workspace`) that powers `dabney.moe`:
+UI crate (`crates/ui` + `applets/curie/crates/clinical-workspace`) that powers `dabney.moe`:
 
 | Demo | In-Browser URL | Android App Tab |
 | --- | --- | --- |

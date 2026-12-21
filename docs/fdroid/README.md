@@ -1,6 +1,6 @@
 # Publishing Dabney.moe Clinical Demo (`moe.dabney.demo`) to F-Droid & IzzyOnDroid
 
-`moe.dabney.demo` is 100% open source under the **MIT License**, built from pure Rust/WebAssembly (`crates/ui`, `crates/clinical-workspace`, `src-tauri`) with **zero proprietary SDKs**, zero Google Play Services, zero analytics/trackers, zero Health Connect permissions, and zero PHI.
+`moe.dabney.demo` is 100% open source under the **MIT License**, built from pure Rust/WebAssembly (`crates/ui`, `applets/curie/crates/clinical-workspace`, `src-tauri`) with **zero proprietary SDKs**, zero Google Play Services, zero analytics/trackers, zero Health Connect permissions, and zero PHI.
 
 > **Flavor boundary:** Only `moe.dabney.demo` is submitted to F-Droid / IzzyOnDroid. The opt-in personal sideload flavor (`moe.dabney.personal`) links Google's proprietary `com.google.mlkit:genai-prompt` artifact for Android AICore and is intentionally excluded from F-Droid.
 

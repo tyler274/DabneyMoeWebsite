@@ -17,8 +17,8 @@ Tracking epic: `DAB-685` (`P-DAB-3`). Phase 1 pilot: `DAB-686` (`applets/portfol
 | 3 | `DAB-688` | `applets/curie/` | `clinical-workspace`, `ui-cgm`, `ui-byok-llm`, `curie-cli` | Merged (`#112`) |
 | 4 | `DAB-689` | `applets/voice-lab/` | `voice-lab-core`, `voice-lab-ui`, `voice-lab-cli` | Merged (`#113`) |
 | 5 | `DAB-690` | `applets/forge/` | `forge`, `forge-linear-sync`, `forge-cli` | Merged (`#114`) |
-| 6 | `DAB-691` | `applets/vtuber/` | `vtuber-studio` (standalone), `vtuber-cli` | In progress |
-| 7 | `DAB-692` | `crates/site-cli/` | Unified Rust CLI replacing ad-hoc build/deploy/CI scripts | Planned |
+| 6 | `DAB-691` | `applets/vtuber/` | `vtuber-studio` (standalone), `vtuber-cli` | Merged (`#115`) |
+| 7 | `DAB-692` | `crates/site-cli/` | Unified Rust CLI (`ci-scope`, `update-ownership`, `skillscan`) replacing standalone Python CI scripts | Complete (this PR) |
 
 ## Script Migration Table
 
@@ -29,9 +29,11 @@ Tracking epic: `DAB-685` (`P-DAB-3`). Phase 1 pilot: `DAB-686` (`applets/portfol
 | `scripts/gen-sample-lingo.py`, `validate-cgm` | `applets/curie/crates/curie-cli` (`gen-sample-lingo`, `validate-cgm`) | 3 (`DAB-688`) |
 | `crates/web/runner/{stage,rebuild,test_stage}.py` | `applets/voice-lab/crates/voice-lab-cli` (`check-runtime`, `stage`, `rebuild`, `snapshot-summary`) | 4 (`DAB-689`) |
 | Forge & Linear sync config/key/queue admin | `applets/forge/crates/forge-cli` (`validate-sync-config`, `check-repo-name`, `match-keys`, `verify-webhook`, `inspect-queue`, `example-config`) | 5 (`DAB-690`) |
-| `scripts/ci_scope.py` | `crates/site-cli scope` | 7 (`DAB-692`) |
-| `scripts/deploy.sh` | `crates/site-cli deploy` | 7 (`DAB-692`) |
-| `scripts/android-*.sh`, `scripts/ios-personal.sh` | `crates/site-cli mobile` | 7 (`DAB-692`) |
+| `scripts/ci_scope.py` | `crates/site-cli ci-scope` | 7 (`DAB-692`) |
+| `scripts/update-ownership.py` | `crates/site-cli update-ownership` | 7 (`DAB-692`) |
+| `.github/skillspector/skillscan.py` | `crates/site-cli skillscan` | 7 (`DAB-692`) |
+| `scripts/deploy.sh` | Retained shell deploy wrapper (requires external cloud/OCI/SSH tooling) | 7 (`DAB-692`) |
+| `scripts/android-*.sh`, `scripts/ios-personal.sh` | Retained mobile packaging scripts (require SDK/Xcode tooling) | 7 (`DAB-692`) |
 | `scripts/sync-ayagami-demo.sh` pin check, `aha/SHA256SUMS`, path-leak scan, rig budget, offline media check | `applets/vtuber/crates/vtuber-cli` (`check-checksums`, `scan-leaks`, `check-rig`, `check-media`, `sync-check`, `check-all`) | 6 (`DAB-691`) |
 
 ## Workspace Coupling Rules

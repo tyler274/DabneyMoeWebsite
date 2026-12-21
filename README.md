@@ -13,7 +13,7 @@ The page content and synthetic clinical domain live in shared Rust crates. The
 web server and the Tauri shell are thin wrappers around them.
 
 ```
-crates/clinical-workspace  clean-room synthetic clinical charts, grounded citation Q&A, optional Axum API
+applets/curie/crates/clinical-workspace  clean-room synthetic clinical charts, grounded citation Q&A, optional Axum API
 crates/ui                  shared Leptos components + App root (features: ssr/hydrate/csr)
 crates/web                 cargo-leptos package: Axum SSR binary + WASM hydrate cdylib
 crates/tauri-ui            Trunk CSR binary that mounts ui::App, output to dist/
@@ -172,7 +172,7 @@ nix run .#ci          # nixpkgs-fmt, rustfmt, cargo-deny, clippy (-D warnings), 
 ```
 
 Tests live next to the code: synthetic chart and API tests in
-`crates/clinical-workspace`, data-table invariants and SSR render assertions in
+`applets/curie/crates/clinical-workspace`, data-table invariants and SSR render assertions in
 `crates/ui`, router and proxy tests in `crates/web`, and a Tauri-context parse
 test in `src-tauri`. Because the `ui`/`web`/`tauri-ui` crates select mutually
 exclusive Leptos features, each is tested with its own feature set (see the
@@ -189,7 +189,7 @@ CI/CD pipelines are provider-agnostic and available across multiple forges:
   dispatches `scripts/deploy.sh` on `main`.
 - **GitHub Actions** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)):
   parallel format, `cargo-deny`, clippy, tests, web/desktop/Android/OCI image
-  builds, scoped via [`scripts/ci_scope.py`](scripts/ci_scope.py), plus an
+  builds, scoped via `crates/site-cli` (`ci-scope`), plus an
   optional main-only Cloud Run rollout when `DOPPLER_TOKEN` is set.
 
 The slim deploy shell (`nix develop .#deploy`) supplies `skopeo`, `openssh`,

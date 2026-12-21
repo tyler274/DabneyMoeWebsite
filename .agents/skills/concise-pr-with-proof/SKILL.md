@@ -23,7 +23,7 @@ Run the checks that match the touched paths inside `nix develop --command ...`:
 3. **Rust lints and tests** (for touched crates, using their real Leptos/CLI feature flags):
    - `cargo clippy -p <crate> --features <feat> --all-targets -- -D warnings`
    - `cargo test -p <crate> --features <feat>`
-4. **WASM32 client check** (whenever `crates/ui`, `applets/recovery`, `crates/clinical-workspace`, `crates/web`, or `crates/tauri-ui` changes):
+4. **WASM32 client check** (whenever `crates/ui`, `applets/recovery`, `applets/curie/crates/clinical-workspace`, `crates/web`, or `crates/tauri-ui` changes):
    - `cargo clippy -p <crate> --target wasm32-unknown-unknown -- -D warnings`
    - `cargo check -p web --no-default-features --features hydrate --target wasm32-unknown-unknown`
 5. **UI / SSR / browser proof** (when UI routes, styling, or client hydration change):

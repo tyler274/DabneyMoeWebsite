@@ -1,4 +1,4 @@
-# Native Gitea Actions workflow (https://github.com/go-gitea/gitea) — zero GitHub dependency.
+# Native Gitea Actions workflow (https://github.com/go-gitea/gitea) - zero GitHub dependency.
 #
 # Runs `nix run .#ci` on every push and pull request, builds the hardened
 # static-musl OCI image (`nix build .#serverImage`), and on `main` deploys
@@ -43,8 +43,8 @@ jobs:
           OWNERSHIP_UPSTREAM_REPO_URL: ${{ vars.OWNERSHIP_UPSTREAM_REPO_URL }}
         run: |
           set -euo pipefail
-          if command -v python3 >/dev/null 2>&1; then
-            python3 scripts/update-ownership.py --allow-offline
+          if command -v site-cli >/dev/null 2>&1; then
+            site-cli update-ownership --allow-offline
           else
             nix run .#update-ownership -- --allow-offline
           fi
