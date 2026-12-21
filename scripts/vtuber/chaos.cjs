@@ -25,7 +25,9 @@ async function run(browser, round) {
           free() { window.freed++; }
         }` });
       if (name === 'aha/aha.glb') return route.fulfill({body: 'synthetic'});
-      if (['index.html', 'studio.css', 'studio.js', 'tracking/tracking.js', 'tracking/pose.js', 'media/media.js'].includes(name)) {
+      if (['index.html', 'studio.css', 'studio.js', 'tracking/tracking.js', 'tracking/pose.js',
+          'media/media.js', 'media/bard.js', 'media/performance.js', 'media/stage.js',
+          'media/follow.js', 'media/show-capture.js'].includes(name)) {
         return route.fulfill({ path: path.join(base, name) });
       }
     }
