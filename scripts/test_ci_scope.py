@@ -30,6 +30,9 @@ class ScopeTests(unittest.TestCase):
             ('applets/voice-lab/crates/voice-lab-core/src/lib.rs', True),
             ('applets/voice-lab/crates/voice-lab-ui/src/lib.rs', True),
             ('applets/voice-lab/crates/voice-lab-cli/src/main.rs', True),
+            ('applets/forge/crates/forge/src/lib.rs', True),
+            ('applets/forge/crates/forge-linear-sync/src/lib.rs', True),
+            ('applets/forge/crates/forge-cli/src/main.rs', True),
             ('docs/vtuber-hair.md', False),
         ]:
             with patch('ci_scope.changed_paths', return_value=([path], None)):

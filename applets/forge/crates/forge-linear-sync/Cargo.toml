@@ -1,9 +1,10 @@
 [package]
 name = "forge-linear-sync"
 description = "Verified forge pull-request webhooks to idempotent Linear attachments and canonical-only Done transitions."
-version.workspace = true
-edition.workspace = true
-license.workspace = true
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/tyler274/DabneyMoeWebsite"
 
 [lib]
 path = "src/lib.rs"
@@ -17,15 +18,15 @@ path = "src/bin/forge-linear-sync.rs"
 mock-linear = []
 
 [dependencies]
-axum = { workspace = true }
-tokio = { workspace = true, features = ["rt-multi-thread", "macros", "sync", "time", "net", "signal"] }
-tracing = { workspace = true }
-tracing-subscriber = { workspace = true }
-reqwest = { workspace = true, features = ["json"] }
-serde = { workspace = true }
-serde_json = { workspace = true }
-url = { workspace = true, features = ["serde"] }
-http = { workspace = true }
+axum = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "signal"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = { version = "2", features = ["serde"] }
+http = "1"
 bytes = "1"
 hmac = "0.12"
 sha2 = "0.10"
@@ -38,7 +39,7 @@ clap = { version = "4", features = ["derive", "env"] }
 
 [dev-dependencies]
 tempfile = "3"
-tower = { workspace = true, features = ["util"] }
+tower = { version = "0.5", features = ["util"] }
 forge-linear-sync = { path = ".", features = ["mock-linear"] }
 
 [lints.rust]

@@ -1,0 +1,27 @@
+[package]
+name = "forge-cli"
+description = "Offline administration, validation, and inspection CLI for dabney-forge and forge-linear-sync."
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/tyler274/DabneyMoeWebsite"
+
+[[bin]]
+name = "forge-cli"
+path = "src/main.rs"
+
+[dependencies]
+bytes = "1"
+clap = { version = "4", features = ["derive", "env"] }
+forge-linear-sync = { path = "../forge-linear-sync" }
+http = "1"
+rusqlite = { version = "0.41", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = { version = "2", features = ["serde"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints.rust]
+unsafe_code = "forbid"

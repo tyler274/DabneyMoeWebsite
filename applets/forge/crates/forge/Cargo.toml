@@ -1,9 +1,10 @@
 [package]
 name = "forge"
 description = "git.dabney.moe: a pure-Rust (gitoxide) Git forge and pull-request coordinator."
-version.workspace = true
-edition.workspace = true
-license.workspace = true
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/tyler274/DabneyMoeWebsite"
 
 [lib]
 path = "src/lib.rs"
@@ -20,17 +21,17 @@ gix = { version = "0.91", default-features = false, features = ["sha1", "merge",
 gix-packetline = { version = "0.24", features = ["blocking-io"] }
 # Pack generation (upload-pack) and streaming pack input (receive-pack).
 gix-pack = { version = "0.78", default-features = false, features = ["generate", "streaming-input"] }
-axum = { workspace = true }
-tokio = { workspace = true, features = ["rt-multi-thread", "macros", "sync", "time", "net", "signal"] }
-tower-http = { workspace = true }
-tracing = { workspace = true }
-tracing-subscriber = { workspace = true }
-reqwest = { workspace = true }
-serde = { workspace = true }
-serde_json = { workspace = true }
-url = { workspace = true, features = ["serde"] }
-base64 = { workspace = true }
-http = { workspace = true }
+axum = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "signal"] }
+tower-http = { version = "0.7", features = ["fs", "compression-gzip", "trace", "request-id", "limit"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = { version = "2", features = ["serde"] }
+base64 = "0.23"
+http = "1"
 bytes = "1"
 rusqlite = { version = "0.41", features = ["bundled"] }
 argon2 = { version = "0.5", features = ["std"] }

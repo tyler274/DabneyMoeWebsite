@@ -22,5 +22,10 @@ let
   craneLib = (crane.mkLib pkgs).overrideToolchain rustToolchain;
 in
 {
-  cargoVendorDir = craneLib.vendorCargoDeps { inherit src; };
+  cargoVendorDir = craneLib.vendorMultipleCargoDeps {
+    cargoLockList = [
+      (src + "/Cargo.lock")
+      (src + "/applets/forge/Cargo.lock")
+    ];
+  };
 }

@@ -15,8 +15,8 @@ Tracking epic: `DAB-685` (`P-DAB-3`). Phase 1 pilot: `DAB-686` (`applets/portfol
 | 1 | `DAB-686` | `applets/portfolio/` | `portfolio-core`, `portfolio-ui`, `portfolio-cli` | Merged (`#110`) |
 | 2 | `DAB-687` | `applets/recovery/` | `recovery-index`, `recovery-ui`, `recovery-cli` | Merged (`#111`) |
 | 3 | `DAB-688` | `applets/curie/` | `clinical-workspace`, `ui-cgm`, `ui-byok-llm`, `curie-cli` | Merged (`#112`) |
-| 4 | `DAB-689` | `applets/voice-lab/` | `voice-lab-core`, `voice-lab-ui`, `voice-lab-cli` | In progress |
-| 5 | `DAB-690` | `applets/forge/` | `forge`, `forge-linear-sync`, `forge-ui` | Planned |
+| 4 | `DAB-689` | `applets/voice-lab/` | `voice-lab-core`, `voice-lab-ui`, `voice-lab-cli` | Merged (`#113`) |
+| 5 | `DAB-690` | `applets/forge/` | `forge`, `forge-linear-sync`, `forge-cli` | In progress |
 | 6 | `DAB-691` | `applets/vtuber/` | `vtuber-studio` workspace consolidation | Planned |
 | 7 | `DAB-692` | `crates/site-cli/` | Unified Rust CLI replacing ad-hoc build/deploy/CI scripts | Planned |
 
@@ -28,6 +28,7 @@ Tracking epic: `DAB-685` (`P-DAB-3`). Phase 1 pilot: `DAB-686` (`applets/portfol
 | `scripts/check_recovery_shards.py` | `applets/recovery/crates/recovery-cli` (`check`) | 2 (`DAB-687`) |
 | `scripts/gen-sample-lingo.py`, `validate-cgm` | `applets/curie/crates/curie-cli` (`gen-sample-lingo`, `validate-cgm`) | 3 (`DAB-688`) |
 | `crates/web/runner/{stage,rebuild,test_stage}.py` | `applets/voice-lab/crates/voice-lab-cli` (`check-runtime`, `stage`, `rebuild`, `snapshot-summary`) | 4 (`DAB-689`) |
+| Forge & Linear sync config/key/queue admin | `applets/forge/crates/forge-cli` (`validate-sync-config`, `check-repo-name`, `match-keys`, `verify-webhook`, `inspect-queue`, `example-config`) | 5 (`DAB-690`) |
 | `scripts/ci_scope.py` | `crates/site-cli scope` | 7 (`DAB-692`) |
 | `scripts/deploy.sh` | `crates/site-cli deploy` | 7 (`DAB-692`) |
 | `scripts/android-*.sh`, `scripts/ios-personal.sh` | `crates/site-cli mobile` | 7 (`DAB-692`) |

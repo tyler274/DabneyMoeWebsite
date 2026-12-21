@@ -194,8 +194,8 @@ mod tests {
 
     #[test]
     fn serv00_example_config_parses_and_resolves() {
-        let path =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../selfhost/serv00/sync.json.example");
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../../selfhost/serv00/sync.json.example");
         let raw = std::fs::read_to_string(&path).expect("read Serv00 sync.json.example");
         let file: FileConfig = serde_json::from_str(&raw).expect("valid Serv00 sync.json.example");
         let cfg = file

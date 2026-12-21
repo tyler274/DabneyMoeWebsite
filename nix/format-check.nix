@@ -20,6 +20,7 @@ pkgs.writeShellApplication {
     (cd applets/recovery && cargo fmt --all --check)
     (cd applets/curie && cargo fmt --all --check)
     (cd applets/voice-lab && cargo fmt --all --check)
+    (cd applets/forge && cargo fmt --all --check)
 
     echo "==> yamlfmt (-lint)"
     yamlfmt -lint .github/workflows/*.yml

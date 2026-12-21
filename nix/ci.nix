@@ -25,6 +25,7 @@ pkgs.writeShellApplication {
     (cd applets/recovery && cargo fmt --all --check)
     (cd applets/curie && cargo fmt --all --check)
     (cd applets/voice-lab && cargo fmt --all --check)
+    (cd applets/forge && cargo fmt --all --check)
 
     echo "==> cargo-deny (advisories, bans, licenses, sources)"
     cargo deny --all-features check advisories bans licenses sources
@@ -39,10 +40,6 @@ pkgs.writeShellApplication {
     cargo clippy -p dabney-app -- -D warnings
     echo "==> clippy: icon-gen"
     cargo clippy -p icon-gen -- -D warnings
-    echo "==> clippy: forge-linear-sync"
-    cargo clippy -p forge-linear-sync --all-targets -- -D warnings
-    echo "==> clippy: forge"
-    cargo clippy -p forge --all-targets -- -D warnings
 
     echo "==> test: ui-core, ui (data + ssr render)"
     cargo test -p ui-core -p ui --features ssr
@@ -50,10 +47,6 @@ pkgs.writeShellApplication {
     cargo test -p web --features ssr
     echo "==> test: dabney-app (tauri context)"
     cargo test -p dabney-app
-    echo "==> test: forge-linear-sync"
-    cargo test -p forge-linear-sync
-    echo "==> test: forge"
-    cargo test -p forge
 
     echo "==> clippy & test: applets/portfolio"
     (
@@ -96,6 +89,15 @@ pkgs.writeShellApplication {
       cargo test -p voice-lab-core
       cargo test -p voice-lab-cli
       cargo test -p voice-lab-ui --features ssr
+    )
+
+    echo "==> clippy & test: applets/forge"
+    (
+      cd applets/forge
+      cargo clippy --all-targets -- -D warnings
+      cargo test -p forge-linear-sync
+      cargo test -p forge
+      cargo test -p forge-cli
     )
 
     echo "==> CI checks passed"
