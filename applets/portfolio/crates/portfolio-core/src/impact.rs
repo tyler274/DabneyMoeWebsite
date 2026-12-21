@@ -1,6 +1,8 @@
+use serde::Serialize;
+
 use super::types::{BuyReport, RebalanceReport, SellReport};
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct FundImpact {
     pub symbol: String,
     pub label: String,
@@ -10,7 +12,7 @@ pub struct FundImpact {
     pub weight_after: f64,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct PortfolioImpact {
     pub total_before: f64,
     pub total_after: f64,

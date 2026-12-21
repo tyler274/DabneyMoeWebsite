@@ -16,6 +16,7 @@ pkgs.writeShellApplication {
 
     echo "==> rustfmt (--check)"
     cargo fmt --all --check
+    (cd applets/portfolio && cargo fmt --all --check)
 
     echo "==> yamlfmt (-lint)"
     yamlfmt -lint .github/workflows/*.yml

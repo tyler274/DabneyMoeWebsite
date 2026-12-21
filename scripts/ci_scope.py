@@ -37,6 +37,7 @@ TAURI_PREFIXES = (
     "crates/ui-recovery/",
     "crates/ui/",
     "crates/clinical-workspace/",
+    "applets/portfolio/",
     "crates/tauri-ui/",
     "style/",
     "public/photos/",

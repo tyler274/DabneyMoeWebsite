@@ -1,10 +1,10 @@
-use crate::portfolio::{
+use crate::{
     analyze_portfolio, build_sell_report, load_portfolio, AccountType, RebalanceReport, SellReport,
     TradeSide,
 };
 
-pub const RJF_FIXTURE: &str = include_str!("../../../tests/fixtures/rjf_portfolio.csv");
-pub const JUNE2ND_FIXTURE: &str = include_str!("../../../tests/fixtures/june2nd.csv");
+pub const RJF_FIXTURE: &str = include_str!("../../tests/fixtures/rjf_portfolio.csv");
+pub const JUNE2ND_FIXTURE: &str = include_str!("../../tests/fixtures/june2nd.csv");
 
 /// Expected output from `KlingBot/scripts/ira_sell.py`.
 pub struct PythonReference {

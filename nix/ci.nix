@@ -21,6 +21,7 @@ pkgs.writeShellApplication {
 
     echo "==> rustfmt (--check)"
     cargo fmt --all --check
+    (cd applets/portfolio && cargo fmt --all --check)
 
     echo "==> cargo-deny (advisories, bans, licenses, sources)"
     cargo deny --all-features check advisories bans licenses sources
@@ -60,6 +61,15 @@ pkgs.writeShellApplication {
     cargo test -p forge-linear-sync
     echo "==> test: forge"
     cargo test -p forge
+
+    echo "==> clippy & test: applets/portfolio"
+    (
+      cd applets/portfolio
+      cargo clippy --all-targets -- -D warnings
+      cargo test -p portfolio-core
+      cargo test -p portfolio-cli
+      cargo test -p portfolio-ui --features ssr
+    )
 
     echo "==> CI checks passed"
   '';

@@ -19,7 +19,11 @@ class ScopeTests(unittest.TestCase):
 
     def test_full_build_and_skip(self):
         self.assertEqual(ci_scope.select('workflow_dispatch', {})[:3], (True, True, True))
-        for path, expected in [('crates/ui/src/vtuber.rs', True), ('docs/vtuber-hair.md', False)]:
+        for path, expected in [
+            ('crates/ui/src/vtuber.rs', True),
+            ('applets/portfolio/crates/portfolio-core/src/lib.rs', True),
+            ('docs/vtuber-hair.md', False),
+        ]:
             with patch('ci_scope.changed_paths', return_value=([path], None)):
                 self.assertEqual(ci_scope.select('push', {})[:3], (expected,) * 3)
 

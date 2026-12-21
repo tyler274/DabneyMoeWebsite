@@ -1,4 +1,4 @@
-use crate::portfolio::{build_sell_report, compute_sell_plan, load_portfolio, AccountType};
+use crate::{build_sell_report, compute_sell_plan, load_portfolio, AccountType};
 
 use super::fixtures::{assert_fixture_matches_python, PORTFOLIO_FIXTURES};
 

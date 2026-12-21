@@ -2,7 +2,7 @@
 
 use leptos::prelude::*;
 
-use crate::portfolio::PortfolioImpact;
+use portfolio_core::PortfolioImpact;
 
 const CYAN: &str = "#22d3ee";
 const AMBER: &str = "#fbbf24";

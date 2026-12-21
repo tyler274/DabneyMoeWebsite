@@ -1,4 +1,4 @@
-use crate::portfolio::{load_portfolio, parse_dollar, parse_quantity, parse_withdrawal};
+use crate::{load_portfolio, parse_dollar, parse_quantity, parse_withdrawal};
 
 use super::fixtures::PORTFOLIO_FIXTURES;
 

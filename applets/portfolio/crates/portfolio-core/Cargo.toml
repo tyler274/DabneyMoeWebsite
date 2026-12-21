@@ -1,0 +1,10 @@
+[package]
+name = "portfolio-core"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/tyler274/DabneyMoeWebsite"
+
+[dependencies]
+csv = "1.3"
+serde = { version = "1", features = ["derive"] }

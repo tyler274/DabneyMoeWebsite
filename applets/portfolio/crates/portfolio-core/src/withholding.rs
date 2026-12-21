@@ -1,5 +1,7 @@
+use serde::Serialize;
+
 /// IRA distribution tax withholding rates (percent of gross distribution).
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct TaxWithholding {
     pub federal_pct: f64,
     pub state_pct: f64,
@@ -43,7 +45,7 @@ impl TaxWithholding {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct WithholdingBreakdown {
     pub gross: f64,
     pub federal: f64,
