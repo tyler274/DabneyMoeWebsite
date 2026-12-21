@@ -28,13 +28,44 @@ pub struct Expertise {
     pub image_alt: &'static str,
 }
 
+pub struct ProjectGroup {
+    pub title: &'static str,
+    pub projects: &'static [Project],
+}
+
 pub struct Project {
     pub name: &'static str,
     pub blurb: &'static str,
     pub tags: &'static [&'static str],
-    pub href: &'static str,
-    pub demo_href: Option<&'static str>,
+    pub links: &'static [ProjectLink],
     pub icon: Option<&'static str>,
+}
+
+pub struct ProjectLink {
+    pub label: &'static str,
+    pub href: &'static str,
+    /// Standalone apps and off-site pages need full navigation, not the Leptos router.
+    pub external: bool,
+}
+
+const fn page(label: &'static str, href: &'static str) -> ProjectLink {
+    ProjectLink {
+        label,
+        href,
+        external: false,
+    }
+}
+
+const fn external(label: &'static str, href: &'static str) -> ProjectLink {
+    ProjectLink {
+        label,
+        href,
+        external: true,
+    }
+}
+
+const fn github(href: &'static str) -> ProjectLink {
+    external("GitHub", href)
 }
 
 pub const PROFILE_PHOTO: &str = "/photos/tyler-dunes.jpg";
@@ -103,90 +134,166 @@ pub const SERVICES: &[Service] = &[
     },
 ];
 
-pub const PROJECTS: &[Project] = &[
-    Project {
-        name: "Curie (Dabney.moe Clinical)",
-        blurb: "Clean-room local-first Rust, WebAssembly, and native Android (APK/F-Droid) \
-                clinical suite built on Dabney.moe: medical portal sign-in (SMART on FHIR), \
-                tamper-verified SHA-256 Portable Health Passports, automated HIPAA records \
-                release, 42 CFR Part 2 isolation, Physician Non-BAA Safe Mode, grounded AI \
-                chat with verbatim citations, 3D diabetes/CGM & guided mental health panels \
-                with default-linked tracking, and 9 languages + Semitic RTL.",
-        tags: &[
-            "Rust",
-            "Leptos",
-            "Tauri / Android",
-            "WebAssembly",
-            "FHIR",
-            "Agent Harness",
+pub const PROJECTS: &[ProjectGroup] = &[
+    ProjectGroup {
+        title: "Creative tools",
+        projects: &[
+            Project {
+                name: "VTuber Studio",
+                blurb: "Animate Aha in the browser. The hair physics guide shows how the front locks rest on clothing and the rear strands settle as the head turns.",
+                tags: &["Rust", "WebAssembly", "3D animation"],
+                links: &[
+                    page("Overview", "/vtuber"),
+                    external("Open studio", "/vtuber/studio/"),
+                    external("Hair physics guide", "https://github.com/tyler274/DabneyMoeWebsite/blob/main/docs/vtuber-hair.md"),
+                ],
+                icon: None,
+            },
+            Project {
+                name: "Voice Lab",
+                blurb: "Listen to recorded dialogue pairs before revealing the speech engines. Compare time to first audio, playback gaps and voice similarity.",
+                tags: &["Speech synthesis", "Blind listening"],
+                links: &[
+                    page("Compare voices", "/tools/voice-lab"),
+                    github("https://github.com/tyler274/voice-lab"),
+                ],
+                icon: None,
+            },
+            Project {
+                name: "Calibre Voicebox",
+                blurb: "My Calibre plugin sends book passages to a local Voicebox server. Choose narrators, preview takes and attach a chaptered M4B audiobook to the original book.",
+                tags: &["Calibre", "Python", "Audiobooks"],
+                links: &[github("https://github.com/tyler274/calibre-voicebox")],
+                icon: None,
+            },
+            Project {
+                name: "Elysian Studio",
+                blurb: "My Rust rewrite of Bambu Studio slices 3D models, previews toolpaths and controls printers over the local network. It supports CPU slicing and GPU contours with Vulkan or CUDA.",
+                tags: &["Rust", "wgpu", "iced", "3D printing"],
+                links: &[github("https://github.com/tyler274/elysian-studio")],
+                icon: None,
+            },
         ],
-        href: "https://dabney.moe/demo",
-        demo_href: Some("/demo"),
-        icon: Some("/favicon.png"),
     },
-    Project {
-        name: "Dux Ancestry & Genetics Workbench",
-        blurb: "Browser-only Rust & WebAssembly population genetics and personal genomics \
-                workbench hosted at dabney.moe/dux/: distance & NNLS admixture modeling, PCA, \
-                2D/3D coordinate views, multi-provider raw DNA & VCF parsing, pharmacogenomic \
-                and clinical marker calling, polygenic risk scoring, ROH & KING kinship/IBD, \
-                formal f3/f4/qpWave/qpAdm, Hudson Fst, and diploid HMM chromosome painting \
-                with zero server uploads.",
-        tags: &["Rust", "Dioxus", "WASM", "Web Workers", "Genomics"],
-        href: "https://dabney.moe/dux/",
-        demo_href: Some("/dux/"),
-        icon: Some("/favicon.png"),
-    },
-    Project {
-        name: "HuntOS (Reignbow Arbiter)",
-        blurb: "Local-first cross-platform Rust and Google Antigravity SDK operating system for \
-                technical job hunts and B2B consulting (W-2 + Dabney.moe SOW CRM): typed \
-                SeaORM 2.0 SQLite persistence, reusable wasm32 hybrid BM25 + dense vector RRF \
-                search (crates/hunt-search), hunt-mcp stdio MCP server with RecruiterLock and \
-                rolling cap safety guardrails, multi-ATS discovery & 1-page resume pipeline, \
-                and a zero-PII client-side WebCrypto AES-256-GCM vault for static publishing.",
-        tags: &[
-            "Rust",
-            "Tauri v2 / WASM",
-            "Antigravity SDK",
-            "MCP",
-            "SeaORM",
-            "Hybrid Search",
-            "WebCrypto",
+    ProjectGroup {
+        title: "Health and research",
+        projects: &[
+            Project {
+                name: "Recovery Care Finder",
+                blurb: "Search U.S. mental health and addiction treatment facilities on your device. Filter by therapy, care setting and insurance, then share the filtered search by URL.",
+                tags: &["Rust", "SAMHSA", "Local search"],
+                links: &[page("Search facilities", "/tools/recovery")],
+                icon: None,
+            },
+            Project {
+                name: "Curie (Dabney.moe Clinical)",
+                blurb: "Explore synthetic patient charts, cited answers, portable health records and diabetes and mental health tracking in a local-first clinical suite for web and Android.",
+                tags: &["Rust", "Leptos", "Tauri", "FHIR"],
+                links: &[external("Live demo", "/demo"), page("Overview", "/clinical")],
+                icon: Some("/favicon.png"),
+            },
+            Project {
+                name: "Dux Ancestry & Genetics Workbench",
+                blurb: "Explore ancestry, kinship and genetic markers from raw DNA or VCF files. The browser runs admixture models, PCA and chromosome painting without uploading the files.",
+                tags: &["Rust", "Dioxus", "WebAssembly", "Genomics"],
+                links: &[external("Open workbench", "/dux/")],
+                icon: Some("/favicon.png"),
+            },
         ],
-        href: "https://github.com/tyler274/hunt-os",
-        demo_href: Some("/hunt-os"),
-        icon: Some("/hunt-os-crest.svg"),
     },
-    Project {
-        name: "Elysian Studio",
-        blurb: "Safe-Rust rewrite of Bambu Studio. Deterministic CPU slicing (walls, infill, \
-                supports), wgpu Vulkan compute contours, an iced UI, and LAN MQTT/FTPS \
-                printer control. Uses ElyMalloc in-process and links with ElyLD.",
-        tags: &["Rust", "wgpu", "Vulkan", "iced", "3D printing"],
-        href: "https://github.com/tyler274/elysian-studio",
-        demo_href: None,
-        icon: None,
+    ProjectGroup {
+        title: "Work and developer tools",
+        projects: &[
+            Project {
+                name: "HuntOS (Reignbow Arbiter)",
+                blurb: "Track job applications and consulting leads locally. Hybrid keyword and vector search finds matches, and an agent-board integration shows planned work and progress.",
+                tags: &["Rust", "Tauri", "SQLite", "MCP"],
+                links: &[page("Showcase", "/hunt-os"), github("https://github.com/tyler274/hunt-os")],
+                icon: Some("/hunt-os-crest.svg"),
+            },
+            Project {
+                name: "Irontomb",
+                blurb: "An offline project board for creating, searching and moving work items. The browser stores its board in IndexedDB. The desktop app and local MCP server share SQLite.",
+                tags: &["Rust", "Leptos", "Tauri", "MCP"],
+                links: &[github("https://github.com/tyler274/irontomb")],
+                icon: None,
+            },
+            Project {
+                name: "agent-board",
+                blurb: "A Rust library and command-line tool for coordinating agents. A shared SQLite file stores messages and lets one agent at a time claim a resource.",
+                tags: &["Rust", "SQLite", "MCP"],
+                links: &[github("https://github.com/tyler274/agent-board")],
+                icon: None,
+            },
+            Project {
+                name: "agent-skills",
+                blurb: "Reusable instructions for tracing work from Linear issues to commits and checking pull requests. Projects pin a revision so the workflow changes only when they update it.",
+                tags: &["Linear", "GitHub", "Automation"],
+                links: &[github("https://github.com/tyler274/agent-skills")],
+                icon: None,
+            },
+            Project {
+                name: "Ungate",
+                blurb: "In my fork of Ungate, I integrated Grok and Gemini support, updated the usage dashboard and added a stable tunnel option for the editor extension.",
+                tags: &["TypeScript", "Editor extensions"],
+                links: &[github("https://github.com/tyler274/ungate")],
+                icon: None,
+            },
+        ],
     },
-    Project {
-        name: "ElyMalloc",
-        blurb: "Pure-Rust drop-in for Microsoft mimalloc v3.5.2. Ships the C ABI and SONAME \
-                (libmimalloc.so.3, mi_*), always-on MI_SECURE mitigations, WASM GlobalAlloc, \
-                Kani proofs, and a first-class NixOS malloc provider.",
-        tags: &["Rust", "allocators", "mimalloc", "NixOS", "WASM"],
-        href: "https://github.com/tyler274/ElyMalloc",
-        demo_href: None,
-        icon: None,
-    },
-    Project {
-        name: "ElyLD",
-        blurb: "GNU-ld-compatible incremental ELF linker, forked from Wild. --incremental \
-                patches an existing output in place. Links Linux kernel vmlinux and glibc \
-                DSOs, and runs as a NixOS stdenv linker.",
-        tags: &["Rust", "ELF", "linkers", "Linux kernel", "NixOS"],
-        href: "https://github.com/tyler274/ElyLD",
-        demo_href: None,
-        icon: None,
+    ProjectGroup {
+        title: "Operating systems and runtimes",
+        projects: &[
+            Project {
+                name: "Elysian Realm",
+                blurb: "A Rust command-line tool for building a NixOS live USB, provisioning ZFS storage and installing the system. It prints a plan by default before writing to disk.",
+                tags: &["Rust", "NixOS", "ZFS"],
+                links: &[github("https://github.com/tyler274/elysian-realm")],
+                icon: None,
+            },
+            Project {
+                name: "NixOS hardware and storage tests",
+                blurb: "My NixOS configuration packages Elysian Realm and includes a QEMU boot test for moss and a harness for running OpenZFS compatibility tests.",
+                tags: &["NixOS", "QEMU", "OpenZFS"],
+                links: &[github("https://github.com/tyler274/nixos")],
+                icon: None,
+            },
+            Project {
+                name: "moss kernel",
+                blurb: "In my fork of this Linux-compatible Rust kernel, I added PCIe device discovery, USB keyboard input and support for booting from encrypted ZFS storage on NVMe.",
+                tags: &["Rust", "PCIe", "NVMe", "ZFS"],
+                links: &[github("https://github.com/tyler274/moss-kernel")],
+                icon: None,
+            },
+            Project {
+                name: "Sprout UEFI bootloader",
+                blurb: "I extended my fork of Edera’s Sprout with a read-only ZFS reader from moss, a driver blocklist and tests that boot under virtual UEFI firmware.",
+                tags: &["Rust", "UEFI", "ZFS", "OVMF"],
+                links: &[github("https://github.com/tyler274/sprout")],
+                icon: None,
+            },
+            Project {
+                name: "ElyLD",
+                blurb: "My fork of the Wild ELF linker patches existing outputs for incremental builds. It also links the Linux kernel and glibc shared libraries for NixOS.",
+                tags: &["Rust", "ELF", "Linux", "NixOS"],
+                links: &[github("https://github.com/tyler274/ElyLD")],
+                icon: None,
+            },
+            Project {
+                name: "ElyMalloc",
+                blurb: "In my fork of Microsoft mimalloc v3, I rewrote the allocator in Rust while retaining its C interface. Bounded Kani checks cover allocation size and address calculations.",
+                tags: &["Rust", "C ABI", "Kani", "WebAssembly"],
+                links: &[github("https://github.com/tyler274/ElyMalloc")],
+                icon: None,
+            },
+            Project {
+                name: "gssproxy",
+                blurb: "My fork of gssproxy includes a Rust rewrite of the authentication proxy and its interposer. It calls the MIT Kerberos and GSSAPI C libraries through Rust bindings.",
+                tags: &["Rust", "Kerberos", "GSSAPI"],
+                links: &[github("https://github.com/tyler274/gssproxy")],
+                icon: None,
+            },
+        ],
     },
 ];
 
@@ -415,35 +522,42 @@ mod tests {
 
     #[test]
     fn projects_are_well_formed() {
-        assert!(!PROJECTS.is_empty(), "expected at least one project");
-        for p in PROJECTS {
-            assert!(!p.name.trim().is_empty(), "project name must not be empty");
-            assert!(
-                !p.blurb.trim().is_empty(),
-                "project blurb must not be empty: {}",
-                p.name
-            );
-            assert!(
-                p.href.starts_with("https://"),
-                "project href must be https: {}",
-                p.name
-            );
-            if let Some(demo) = p.demo_href {
+        use std::collections::HashSet;
+
+        let mut names = HashSet::new();
+        let mut destinations = HashSet::new();
+        for group in PROJECTS {
+            assert!(!group.title.trim().is_empty() && !group.projects.is_empty());
+            for p in group.projects {
                 assert!(
-                    demo.starts_with('/') || demo.starts_with("https://"),
-                    "project demo_href must be root-relative or https: {}",
+                    !p.name.trim().is_empty() && names.insert(p.name),
+                    "{}",
                     p.name
                 );
-            }
-            assert!(!p.tags.is_empty(), "project must have tags: {}", p.name);
-            for tag in p.tags {
                 assert!(
-                    !tag.trim().is_empty(),
-                    "project tag must not be empty: {}",
+                    !p.blurb.trim().is_empty(),
+                    "missing description: {}",
                     p.name
                 );
+                assert!(!p.tags.is_empty() && p.tags.iter().all(|tag| !tag.trim().is_empty()));
+                assert!(!p.links.is_empty(), "missing links: {}", p.name);
+                for link in p.links {
+                    assert!(!link.label.trim().is_empty());
+                    assert!(
+                        destinations.insert(link.href),
+                        "duplicate link: {}",
+                        link.href
+                    );
+                    assert!(
+                        (link.href.starts_with('/') && !link.href.starts_with("//"))
+                            || (link.external && link.href.starts_with("https://")),
+                        "invalid project destination: {}",
+                        link.href
+                    );
+                }
             }
         }
+        assert!(!names.is_empty());
     }
 
     #[test]

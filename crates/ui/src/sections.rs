@@ -826,86 +826,58 @@ pub fn Services() -> impl IntoView {
 pub fn Projects() -> impl IntoView {
     view! {
         <Section id="projects" eyebrow="What I'm building" title="Projects">
-            <div class="space-y-6">
-                {PROJECTS
-                    .iter()
-                    .map(|p| {
-                        view! {
-                            <article class="group rounded-2xl border border-white/10 bg-white/[0.02] p-6 transition hover:border-cyan-400/40 hover:bg-white/[0.04]">
-                                <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                                    <div class="flex items-center gap-3">
-                                        {p.icon.map(|icon_src| view! {
-                                            <DabneyCrestBadge size=CrestSize::Md src=icon_src decorative=true />
-                                        })}
-                                        <h3 class="text-lg font-semibold text-white">{p.name}</h3>
-                                    </div>
-                                    <div class="flex flex-wrap items-baseline gap-4">
-                                        {p.demo_href.map(|demo| {
-                                            if demo == "/hunt-os" {
-                                                view! {
-                                                    <a
-                                                        href=demo
-                                                        class="text-sm font-semibold text-cyan-300 transition hover:text-cyan-200"
-                                                    >
-                                                        "Showcase →"
-                                                    </a>
-                                                }
-                                                .into_any()
-                                            } else {
-                                                view! {
-                                                    <a
-                                                        href=demo
-                                                        target="_blank"
-                                                        rel="noopener"
-                                                        on:click=move |_ev| {
-                                                            #[cfg(any(feature = "csr", feature = "hydrate"))]
-                                                            if open_site_or_external(demo) {
-                                                                _ev.prevent_default();
-                                                            }
-                                                        }
-                                                        class="text-sm font-semibold text-cyan-300 transition hover:text-cyan-200"
-                                                    >
-                                                        "Live Demo →"
-                                                    </a>
-                                                }
-                                                .into_any()
-                                            }
-                                        })}
-                                        <a
-                                            href=p.href
-                                            target="_blank"
-                                            rel="noopener"
-                                            class="text-sm font-medium text-cyan-300 transition hover:text-cyan-200"
-                                        >
-                                            {if p.href.contains("github.com") {
-                                                "GitHub →"
-                                            } else {
-                                                "Overview →"
-                                            }}
-                                        </a>
-                                    </div>
-                                </div>
-                                <p class="mt-3 text-sm leading-relaxed text-slate-400">
-                                    {p.blurb}
-                                </p>
-                                <ul class="mt-4 flex flex-wrap gap-2">
-                                    {p.tags
-                                        .iter()
-                                        .map(|tag| {
-                                            view! {
-                                                <li class="rounded-lg bg-white/5 px-2.5 py-1 text-xs text-slate-300">
-                                                    {*tag}
-                                                </li>
-                                            }
-                                        })
-                                        .collect_view()}
-                                </ul>
-                            </article>
-                        }
-                    })
-                    .collect_view()}
+            <div class="space-y-10">
+                {PROJECTS.iter().map(|group| view! {
+                    <div>
+                        <h3 class="mb-4 text-xl font-semibold text-slate-200">{group.title}</h3>
+                        <div class="grid gap-4 md:grid-cols-2">
+                            {group.projects.iter().map(|project| view! {
+                                <ProjectCard project />
+                            }).collect_view()}
+                        </div>
+                    </div>
+                }).collect_view()}
             </div>
         </Section>
+    }
+}
+
+#[component]
+fn ProjectCard(project: &'static crate::data::Project) -> impl IntoView {
+    view! {
+        <article class="flex min-w-0 flex-col rounded-2xl border border-white/10 bg-white/[0.02] px-5 pt-5 pb-2 transition hover:border-cyan-400/40 hover:bg-white/[0.04]">
+            <div class="flex items-center gap-3">
+                {project.icon.map(|src| view! {
+                    <DabneyCrestBadge size=CrestSize::Md src decorative=true />
+                })}
+                <h4 class="min-w-0 break-words text-lg font-semibold text-white">{project.name}</h4>
+            </div>
+            <p class="mt-3 flex-1 text-sm leading-relaxed text-slate-400">{project.blurb}</p>
+            <ul class="mt-4 flex flex-wrap gap-2">
+                {project.tags.iter().map(|tag| view! {
+                    <li class="rounded-lg bg-white/5 px-2.5 py-1 text-xs text-slate-300">{*tag}</li>
+                }).collect_view()}
+            </ul>
+            <div class="mt-2 flex flex-wrap gap-x-5">
+                {project.links.iter().map(|link| view! {
+                    <a
+                        href=link.href
+                        target=link.external.then_some("_blank")
+                        rel=link.external.then_some("external noopener noreferrer")
+                        aria-label=format!("{}: {}", link.label, project.name)
+                        on:click=move |ev| {
+                            if link.external && open_site_or_external(link.href) {
+                                ev.prevent_default();
+                            }
+                        }
+                        class="inline-flex min-h-[44px] items-center gap-1 rounded text-sm font-semibold text-cyan-300 hover:text-cyan-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
+                    >
+                        {link.label}
+                        <span aria-hidden="true">{if link.external { "↗" } else { "→" }}</span>
+                    </a>
+                }).collect_view()}
+            </div>
+        </article>
     }
 }
 
@@ -1315,16 +1287,48 @@ mod render_tests {
     #[test]
     fn projects_render_every_entry() {
         let html = render(view! { <Projects /> });
-        for p in PROJECTS {
-            assert!(html.contains(p.name), "projects missing name: {}", p.name);
-            assert!(html.contains(p.href), "projects missing href: {}", p.name);
-            if let Some(demo) = p.demo_href {
-                assert!(
-                    html.contains(demo),
-                    "projects missing demo_href: {}",
-                    p.name
-                );
+        for group in PROJECTS {
+            assert!(html.contains(group.title));
+            for p in group.projects {
+                assert!(html.contains(p.name), "projects missing name: {}", p.name);
+                for link in p.links {
+                    let href = format!(r#"href="{}""#, link.href);
+                    assert_eq!(html.matches(&href).count(), 1, "{href}");
+                    let (_, rest) = html.split_once(&href).unwrap();
+                    let (attrs, _) = rest.split_once('>').unwrap();
+                    assert_eq!(attrs.contains(r#"target="_blank""#), link.external);
+                    assert_eq!(attrs.contains("noopener"), link.external);
+                    assert!(attrs.contains(&format!(r#"aria-label="{}: "#, link.label)));
+                }
             }
+        }
+    }
+
+    #[test]
+    fn projects_link_to_tools_and_hair_notes_without_embedding_media() {
+        let html = render(view! { <Projects /> });
+        for href in [
+            "/vtuber",
+            "/vtuber/studio/",
+            "https://github.com/tyler274/DabneyMoeWebsite/blob/main/docs/vtuber-hair.md",
+            "/tools/voice-lab",
+            "/tools/recovery",
+            "/hunt-os",
+            "/demo",
+            "/dux/",
+        ] {
+            assert!(html.contains(&format!(r#"href="{href}""#)), "{href}");
+        }
+        for embed in [
+            "<video",
+            "<audio",
+            "<iframe",
+            "<script",
+            "<link",
+            "src=\"/vtuber/",
+            "src=\"/voice-lab/",
+        ] {
+            assert!(!html.contains(embed), "unexpected project asset: {embed}");
         }
     }
 
