@@ -154,6 +154,15 @@ pub const TOOLS_LINKS: &[NavMenuLink] = &[
         external: false,
     },
     NavMenuLink {
+        href: "/elysian",
+        label: "Elysian Realm OS Stack",
+        msg: Some(Msg::ToolElysianStack),
+        subtitle: Some("Elysia kernel, PhiLia093, ElyLD & ElyMalloc"),
+        section: None,
+        column: 1,
+        external: false,
+    },
+    NavMenuLink {
         href: "/tools/investment-account",
         label: "Investment Account Calculator",
         msg: Some(Msg::ToolPortfolio),
