@@ -2,7 +2,7 @@ const virtual = /^nihilux_\d+$/;
 const stopTracks = stream => stream?.getTracks().forEach(track => track.stop());
 const neutral = { active: false, open: 0, form: 0 };
 
-function mouth(context, source) {
+export function mouth(context, source) {
   const analyser = context.createAnalyser();
   analyser.fftSize = 1024;
   analyser.smoothingTimeConstant = 0;
@@ -47,6 +47,11 @@ function recordingStep(state, event, current) {
   if (state === 1 && event === 1) return 2;
   if (state === 2 && event === 2) return 3;
   return state;
+}
+
+export function videoType() {
+  return ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/mp4;codecs=avc1.42E01E,mp4a.40.2']
+    .find(type => globalThis.MediaRecorder?.isTypeSupported(type));
 }
 
 function codec() {
@@ -390,6 +395,13 @@ export function mount(root, canvas, report) {
   refresh();
   return {
     sample: now => current?.sample?.(now) ?? neutral,
+    stopLive() {
+      if (pending || current?.recording) return false;
+      video.pause();
+      close();
+      report('');
+      return true;
+    },
     destroy() {
       destroyed = true;
       close();

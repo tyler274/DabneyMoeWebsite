@@ -3,18 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>VTuber Studio | dabney.moe</title>
+  <title>Aha VTuber studio | dabney.moe</title>
   <link rel="stylesheet" href="./studio.css">
   <script type="module" src="./studio.js"></script>
 </head>
 <body>
-<header><a href="/vtuber">&larr; Studio overview</a><span>dabney.moe / tools</span></header>
+<header><a href="/vtuber">&larr; Model viewer</a><span> dabney.moe / studio</span></header>
 <main>
-  <h1>VTuber Studio</h1>
-  <p>Preview Aha or open your own Live2D ZIP. Devices are optional. Only the avatar and converted voice are recorded, never webcam footage. Nothing is uploaded.</p>
+  <h1>VTuber studio</h1>
+  <p>Perform a local audiobook with Aha or use live inputs. Your files stay on this device.</p>
+  <label>Studio mode
+    <select id="mode">
+      <option value="live">Live tracking and takes</option>
+      <option value="bard">Bard · local audiobook</option>
+    </select>
+  </label>
+  <p id="mode-status" role="status"></p>
   <div class="desk">
     <div class="stage">
-      <canvas width="1280" height="720" aria-label="Avatar preview"></canvas>
+      <canvas id="avatar" width="1280" height="720" aria-label="Avatar preview"></canvas>
+      <canvas id="show" width="1280" height="720" aria-label="Clean Bard scene" hidden></canvas>
       <div class="readout"><span id="state" role="status">Loading renderer...</span><output id="rate">720p</output></div>
       <section>
         <h2>Avatar</h2>
@@ -23,21 +31,63 @@
         <label>Local Live2D ZIP <input type="file" accept=".zip,application/zip" id="archive" disabled></label>
         <label>Zoom <input id="zoom" type="range" min="0.35" max="2.25" step="0.05" value="1"></label>
         <label>Preview expression <select id="pose">
-          <option value="">Follow inputs</option><option value="turn">Head turn</option><option value="gaze">Look right</option><option value="wink">Left wink</option><option value="blink">Blink</option><option value="brow">Raise brows</option><option value="smile">Smile</option><option value="open">Open mouth</option>
+          <option value="">Follow inputs</option><option value="turn">Head turn</option><option value="gaze">Look right</option><option value="wink">Left wink</option><option value="winkRight">Right wink</option><option value="blink">Blink</option><option value="brow">Raise brows</option><option value="smile">Smile</option><option value="open">Open mouth</option>
         </select></label>
       </section>
-      <section><h2>Face tracking</h2><div id="tracking"></div><p role="status" id="tracking-status"></p></section>
+      <section id="tracking-panel"><h2>Tracking</h2><div id="tracking"></div><p role="status" id="tracking-status"></p></section>
     </div>
-    <section><div id="media"></div><p role="status" id="media-status"></p></section>
+    <section id="media-panel"><div id="media"></div><p role="status" id="media-status"></p></section>
+    <section id="bard" hidden>
+      <h2>Bard mode</h2>
+      <p>No camera or microphone. Listen with or without the avatar. Mouth movement follows sound, not individual phonemes.</p>
+      <details>
+        <summary>Follow Calibre Read Along</summary>
+        <p>Choose Perform in Studio in Read Along on this device. Calibre plays the audio. Pairing pauses local playback and disables clip recording.</p>
+        <label>One-time code <input id="pair-code" type="password" autocomplete="off" spellcheck="false" maxlength="38"></label>
+        <button id="pair">Pair</button>
+        <p role="status" id="follow-status"></p>
+      </details>
+      <fieldset id="local-book">
+      <legend>Local playback</legend>
+      <label>Audiobook <input type="file" id="book" accept=".m4b,.m4a,.mp3,.ogg,.opus,.wav,.flac,audio/*"></label>
+      <label>Performance cues (optional) <input type="file" id="cues" accept=".json,application/json" disabled></label>
+      <p role="status" id="bard-status">Choose a local recording, then its matching performance.json.</p>
+      <audio id="narration" preload="metadata" aria-label="Audiobook"></audio>
+      <button id="play-book" disabled>Play</button>
+      <span id="book-time">0:00 / 0:00</span>
+      <label>Position <input id="book-position" type="range" value="0" min="0" max="0" step="1" disabled></label>
+      <label>Playback speed <select id="book-speed">
+        <option>0.75</option><option selected>1</option><option>1.25</option><option>1.5</option><option>2</option>
+      </select></label>
+      </fieldset>
+      <label><input id="reduce-motion" type="checkbox"> Reduce motion (voice only)</label>
+      <p role="status" id="play-status"></p>
+      <h2>Stage</h2>
+      <p>Assign a backdrop, lighting and prop to a verified scene. Choices stay here until you replace the cues.</p>
+      <label>Current scene <select id="set" disabled>
+        <option value="plain">Studio · no prop</option>
+        <option value="night">Night sky · moonlight and telescope</option>
+        <option value="hearth">Study · candlelight and books</option>
+      </select></label>
+      <output id="scene"></output>
+      <label>Local music or ambience <input id="music" type="file" accept="audio/*" disabled></label>
+      <label><input id="voice-only" type="checkbox" checked> Narration only</label>
+      <p id="music-status" role="status"></p>
+      <h2>Private capture</h2>
+      <p>Nothing is broadcast. Record up to 2 minutes per clip during playback. Pausing, seeking or leaving the view ends the clip. Save before closing.</p>
+      <label><input id="rights" type="checkbox"> I have permission to capture the book, voice, rig, music and props. Public use needs separate rights.</label>
+      <button id="clean" disabled>Clean fullscreen (Esc to leave)</button>
+      <button id="record-show" disabled>Record local clip</button>
+      <button id="stop-show" disabled>Finish clip</button>
+      <p id="show-status" role="status"></p>
+      <div id="clip" hidden>
+        <a id="save-show" download>Save clip</a>
+        <button id="discard-show">Discard clip</button>
+        <video id="review-show" controls playsinline preload="metadata" aria-label="Review private clip"></video>
+      </div>
+    </section>
   </div>
 </main>
-<footer>
-  <a href="/tools/voice-lab">Voice Lab</a>
-  <a href="../demo/">Model-free viewer</a>
-  <a href="./aha/credits.txt">Aha credits</a>
-  <a href="../demo/NOTICE.txt">Ayagami notices</a>
-  <a href="./tracking/vendor/NOTICE.txt">Tracking notices</a>
-  <a href="./media/codec-licenses.txt">Audio licenses</a>
-</footer>
+<footer><a href="./aha/credits.txt">Aha credits</a><a href="../demo/NOTICE.txt">Ayagami notices</a><a href="/tools/voice-lab">Voice Lab</a></footer>
 </body>
 </html>
