@@ -1,4 +1,4 @@
-use crate::portfolio::{build_buy_report, build_sell_report, load_portfolio, AccountType};
+use crate::{build_buy_report, build_sell_report, load_portfolio, AccountType};
 
 use super::fixtures::PORTFOLIO_FIXTURES;
 

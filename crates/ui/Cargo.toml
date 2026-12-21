@@ -16,6 +16,8 @@ ui-core = { workspace = true }
 ui-cgm = { workspace = true }
 ui-byok-llm = { workspace = true }
 ui-recovery = { workspace = true }
+portfolio-core = { path = "../../applets/portfolio/crates/portfolio-core" }
+portfolio-ui = { path = "../../applets/portfolio/crates/portfolio-ui" }
 leptos = { workspace = true }
 leptos_meta = { workspace = true }
 leptos_router = { workspace = true }
@@ -77,6 +79,7 @@ csr = [
   "ui-cgm/csr",
   "ui-byok-llm/csr",
   "ui-recovery/csr",
+  "portfolio-ui/csr",
   "leptos/csr",
   "js-sys",
   "web-sys",
@@ -89,6 +92,7 @@ hydrate = [
   "ui-cgm/hydrate",
   "ui-byok-llm/hydrate",
   "ui-recovery/hydrate",
+  "portfolio-ui/hydrate",
   "leptos/hydrate",
   "js-sys",
   "web-sys",
@@ -102,6 +106,7 @@ ssr = [
   "ui-cgm/ssr",
   "ui-byok-llm/ssr",
   "ui-recovery/ssr",
+  "portfolio-ui/ssr",
   "leptos/ssr",
   "leptos_meta/ssr",
   "leptos_router/ssr",

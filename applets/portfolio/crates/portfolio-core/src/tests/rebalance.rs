@@ -1,4 +1,4 @@
-use crate::portfolio::{
+use crate::{
     analyze_rebalance, build_rebalance_report, deploy_cash_target_weights, load_portfolio,
     target_weights_from_csv, TradeSide,
 };
@@ -16,7 +16,7 @@ const JUNE2ND_TARGET_FIXTURE: &str = r#""Description","SYMBOL/CUSIP","Quantity",
 "VANGUARD FTSE DEVELOPED MARKETS ETF","VEA","120.000","$72.19","$8,662.20","Funds"
 "#;
 
-fn analyze_deploy_cash_rebalance(portfolio_csv: &str) -> crate::portfolio::RebalanceReport {
+fn analyze_deploy_cash_rebalance(portfolio_csv: &str) -> crate::RebalanceReport {
     let (holdings, cash) = load_portfolio(portfolio_csv).unwrap();
     let targets = deploy_cash_target_weights(&holdings);
     build_rebalance_report(holdings, cash, targets).unwrap()

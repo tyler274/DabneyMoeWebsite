@@ -241,6 +241,7 @@ jobs:
           nix develop -c bash -euo pipefail -c '
             nixpkgs-fmt --check flake.nix nix/
             cargo fmt --all --check
+            (cd applets/portfolio && cargo fmt --all --check)
           '
   # RustSec advisories, licence allow-list, bans and source checks. deny.toml is
   # the single policy file; the dev shell carries cargo-deny too, so
@@ -326,6 +327,7 @@ jobs:
             cargo clippy -p icon-gen -- -D warnings
             cargo clippy -p forge-linear-sync --all-targets -- -D warnings
             cargo clippy -p forge --all-targets -- -D warnings
+            (cd applets/portfolio && cargo clippy --all-targets -- -D warnings)
           '
       - name: Prepare Rust cache payload
         id: cache-payload
@@ -521,6 +523,7 @@ jobs:
             cargo test -p dabney-app --features health-connect
             cargo test -p forge-linear-sync
             cargo test -p forge
+            (cd applets/portfolio && cargo test -p portfolio-core && cargo test -p portfolio-cli && cargo test -p portfolio-ui --features ssr)
           '
       - name: Prepare Rust cache payload
         id: cache-payload

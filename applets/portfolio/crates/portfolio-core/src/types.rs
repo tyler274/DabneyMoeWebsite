@@ -1,6 +1,8 @@
+use serde::Serialize;
+
 use super::withholding::WithholdingBreakdown;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub enum AccountType {
     Taxable,
     TraditionalIra,
@@ -21,7 +23,7 @@ impl AccountType {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Holding {
     pub description: String,
     pub symbol: String,
@@ -30,21 +32,21 @@ pub struct Holding {
     pub current_value: f64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub enum TradeSide {
     Buy,
     Sell,
     Hold,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct SellLine {
     pub holding: Holding,
     pub shares_to_sell: u32,
     pub proceeds: f64,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct SellReport {
     pub account_type: AccountType,
     pub holdings: Vec<Holding>,
@@ -102,14 +104,14 @@ impl SellReport {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct BuyLine {
     pub holding: Holding,
     pub shares_to_buy: u32,
     pub cost: f64,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct BuyReport {
     pub holdings: Vec<Holding>,
     pub cash_value: f64,
@@ -148,7 +150,7 @@ impl BuyReport {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct RebalanceLine {
     pub holding: Holding,
     pub side: TradeSide,
@@ -159,7 +161,7 @@ pub struct RebalanceLine {
     pub target_value: f64,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct RebalanceReport {
     pub holdings: Vec<Holding>,
     pub cash_value: f64,
