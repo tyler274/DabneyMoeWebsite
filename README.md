@@ -30,6 +30,7 @@ src-tauri                  Tauri v2 app (desktop + mobile), serves dist/
 | `package.json` | Bun-managed tooling (Tailwind CLI + scripts). |
 | `public/` | Static assets served at the site root (`resume.pdf`, SVG/PNG icons, photos, original artwork, `/vtuber/demo/` model viewer via `scripts/sync-ayagami-demo.sh`). |
 | `crates/icon-gen` | Small Rust dev tool that regenerates the source app icon. |
+| `public/elysian/` | Optimized 256x256 emblem PNGs for the `/elysian` OS stack showcase. |
 
 ## Prerequisites
 

@@ -2,6 +2,11 @@
 //! Keeping it here means the web (SSR) and Tauri (CSR) builds render
 //! identical copy from a single source of truth.
 
+pub mod elysian;
+pub mod projects;
+
+pub use projects::PROJECTS;
+
 pub struct Service {
     pub title: &'static str,
     pub blurb: &'static str,
@@ -48,7 +53,7 @@ pub struct ProjectLink {
     pub external: bool,
 }
 
-const fn page(label: &'static str, href: &'static str) -> ProjectLink {
+pub(crate) const fn page(label: &'static str, href: &'static str) -> ProjectLink {
     ProjectLink {
         label,
         href,
@@ -56,7 +61,7 @@ const fn page(label: &'static str, href: &'static str) -> ProjectLink {
     }
 }
 
-const fn external(label: &'static str, href: &'static str) -> ProjectLink {
+pub(crate) const fn external(label: &'static str, href: &'static str) -> ProjectLink {
     ProjectLink {
         label,
         href,
@@ -64,7 +69,7 @@ const fn external(label: &'static str, href: &'static str) -> ProjectLink {
     }
 }
 
-const fn github(href: &'static str) -> ProjectLink {
+pub(crate) const fn github(href: &'static str) -> ProjectLink {
     external("GitHub", href)
 }
 
@@ -76,10 +81,11 @@ pub const TAGLINE: &str = "Independent software engineer & freelance contractor"
 pub const SUMMARY: &str = "Caltech-trained software engineer specializing in Rust, GPU \
 computing, and high-performance systems. Previously Coda Health's Founding Senior \
 Software Engineer (Oct–Nov 2026), where I built their platform to MVP before focusing on \
-my own vision, including my long-running Dabney.moe side project (2016–Present) and its \
-Curie local-first Rust clinical suite, HuntOS, plus Elysian Studio, ElyMalloc, and ElyLD \
-in safe Rust. I take projects from first commit to production deployment and am available \
-for freelance and contract work.";
+my own vision, including the Elysian Realm OS stack (Elysia kernel, PhiLia093 UEFI \
+bootloader, ElyLD, and ElyMalloc), my long-running Dabney.moe side project (2016–Present) \
+with its Curie local-first Rust clinical suite, HuntOS, and Elysian Studio in safe Rust. \
+I take projects from first commit to production deployment and am available for freelance \
+and contract work.";
 
 pub const ABOUT: &str = "When I'm not shipping systems code, you'll find me behind a camera \
 or exploring somewhere new. I bring the same curiosity I have for travel and culture to \
@@ -134,169 +140,6 @@ pub const SERVICES: &[Service] = &[
     },
 ];
 
-pub const PROJECTS: &[ProjectGroup] = &[
-    ProjectGroup {
-        title: "Creative tools",
-        projects: &[
-            Project {
-                name: "VTuber Studio",
-                blurb: "Animate Aha in the browser. The hair physics guide shows how the front locks rest on clothing and the rear strands settle as the head turns.",
-                tags: &["Rust", "WebAssembly", "3D animation"],
-                links: &[
-                    page("Overview", "/vtuber"),
-                    external("Open studio", "/vtuber/studio/"),
-                    external("Hair physics guide", "https://github.com/tyler274/DabneyMoeWebsite/blob/main/docs/vtuber-hair.md"),
-                ],
-                icon: None,
-            },
-            Project {
-                name: "Voice Lab",
-                blurb: "Listen to recorded dialogue pairs before revealing the speech engines. Compare time to first audio, playback gaps and voice similarity.",
-                tags: &["Speech synthesis", "Blind listening"],
-                links: &[
-                    page("Compare voices", "/tools/voice-lab"),
-                    github("https://github.com/tyler274/voice-lab"),
-                ],
-                icon: None,
-            },
-            Project {
-                name: "Calibre Voicebox",
-                blurb: "My Calibre plugin sends book passages to a local Voicebox server. Choose narrators, preview takes and attach a chaptered M4B audiobook to the original book.",
-                tags: &["Calibre", "Python", "Audiobooks"],
-                links: &[github("https://github.com/tyler274/calibre-voicebox")],
-                icon: None,
-            },
-            Project {
-                name: "Elysian Studio",
-                blurb: "My Rust rewrite of Bambu Studio slices 3D models, previews toolpaths and controls printers over the local network. It supports CPU slicing and GPU contours with Vulkan or CUDA.",
-                tags: &["Rust", "wgpu", "iced", "3D printing"],
-                links: &[github("https://github.com/tyler274/elysian-studio")],
-                icon: None,
-            },
-        ],
-    },
-    ProjectGroup {
-        title: "Health and research",
-        projects: &[
-            Project {
-                name: "Recovery Care Finder",
-                blurb: "Search U.S. mental health and addiction treatment facilities on your device. Filter by therapy, care setting and insurance, then share the filtered search by URL.",
-                tags: &["Rust", "SAMHSA", "Local search"],
-                links: &[page("Search facilities", "/tools/recovery")],
-                icon: None,
-            },
-            Project {
-                name: "Curie (Dabney.moe Clinical)",
-                blurb: "Explore synthetic patient charts, cited answers, portable health records and diabetes and mental health tracking in a local-first clinical suite for web and Android.",
-                tags: &["Rust", "Leptos", "Tauri", "FHIR"],
-                links: &[external("Live demo", "/demo"), page("Overview", "/clinical")],
-                icon: Some("/favicon.png"),
-            },
-            Project {
-                name: "Dux Ancestry & Genetics Workbench",
-                blurb: "Explore ancestry, kinship and genetic markers from raw DNA or VCF files. The browser runs admixture models, PCA and chromosome painting without uploading the files.",
-                tags: &["Rust", "Dioxus", "WebAssembly", "Genomics"],
-                links: &[external("Open workbench", "/dux/")],
-                icon: Some("/favicon.png"),
-            },
-        ],
-    },
-    ProjectGroup {
-        title: "Work and developer tools",
-        projects: &[
-            Project {
-                name: "HuntOS (Reignbow Arbiter)",
-                blurb: "Track job applications and consulting leads locally. Hybrid keyword and vector search finds matches, and an agent-board integration shows planned work and progress.",
-                tags: &["Rust", "Tauri", "SQLite", "MCP"],
-                links: &[page("Showcase", "/hunt-os"), github("https://github.com/tyler274/hunt-os")],
-                icon: Some("/hunt-os-crest.svg"),
-            },
-            Project {
-                name: "Irontomb",
-                blurb: "An offline project board for creating, searching and moving work items. The browser stores its board in IndexedDB. The desktop app and local MCP server share SQLite.",
-                tags: &["Rust", "Leptos", "Tauri", "MCP"],
-                links: &[github("https://github.com/tyler274/irontomb")],
-                icon: None,
-            },
-            Project {
-                name: "agent-board",
-                blurb: "A Rust library and command-line tool for coordinating agents. A shared SQLite file stores messages and lets one agent at a time claim a resource.",
-                tags: &["Rust", "SQLite", "MCP"],
-                links: &[github("https://github.com/tyler274/agent-board")],
-                icon: None,
-            },
-            Project {
-                name: "agent-skills",
-                blurb: "Reusable instructions for tracing work from Linear issues to commits and checking pull requests. Projects pin a revision so the workflow changes only when they update it.",
-                tags: &["Linear", "GitHub", "Automation"],
-                links: &[github("https://github.com/tyler274/agent-skills")],
-                icon: None,
-            },
-            Project {
-                name: "Ungate",
-                blurb: "In my fork of Ungate, I integrated Grok and Gemini support, updated the usage dashboard and added a stable tunnel option for the editor extension.",
-                tags: &["TypeScript", "Editor extensions"],
-                links: &[github("https://github.com/tyler274/ungate")],
-                icon: None,
-            },
-        ],
-    },
-    ProjectGroup {
-        title: "Operating systems and runtimes",
-        projects: &[
-            Project {
-                name: "Elysian Realm",
-                blurb: "A Rust command-line tool for building a NixOS live USB, provisioning ZFS storage and installing the system. It prints a plan by default before writing to disk.",
-                tags: &["Rust", "NixOS", "ZFS"],
-                links: &[github("https://github.com/tyler274/elysian-realm")],
-                icon: None,
-            },
-            Project {
-                name: "NixOS hardware and storage tests",
-                blurb: "My NixOS configuration packages Elysian Realm and includes a QEMU boot test for moss and a harness for running OpenZFS compatibility tests.",
-                tags: &["NixOS", "QEMU", "OpenZFS"],
-                links: &[github("https://github.com/tyler274/nixos")],
-                icon: None,
-            },
-            Project {
-                name: "moss kernel",
-                blurb: "In my fork of this Linux-compatible Rust kernel, I added PCIe device discovery, USB keyboard input and support for booting from encrypted ZFS storage on NVMe.",
-                tags: &["Rust", "PCIe", "NVMe", "ZFS"],
-                links: &[github("https://github.com/tyler274/moss-kernel")],
-                icon: None,
-            },
-            Project {
-                name: "Sprout UEFI bootloader",
-                blurb: "I extended my fork of Edera’s Sprout with a read-only ZFS reader from moss, a driver blocklist and tests that boot under virtual UEFI firmware.",
-                tags: &["Rust", "UEFI", "ZFS", "OVMF"],
-                links: &[github("https://github.com/tyler274/sprout")],
-                icon: None,
-            },
-            Project {
-                name: "ElyLD",
-                blurb: "My fork of the Wild ELF linker patches existing outputs for incremental builds. It also links the Linux kernel and glibc shared libraries for NixOS.",
-                tags: &["Rust", "ELF", "Linux", "NixOS"],
-                links: &[github("https://github.com/tyler274/ElyLD")],
-                icon: None,
-            },
-            Project {
-                name: "ElyMalloc",
-                blurb: "In my fork of Microsoft mimalloc v3, I rewrote the allocator in Rust while retaining its C interface. Bounded Kani checks cover allocation size and address calculations.",
-                tags: &["Rust", "C ABI", "Kani", "WebAssembly"],
-                links: &[github("https://github.com/tyler274/ElyMalloc")],
-                icon: None,
-            },
-            Project {
-                name: "gssproxy",
-                blurb: "My fork of gssproxy includes a Rust rewrite of the authentication proxy and its interposer. It calls the MIT Kerberos and GSSAPI C libraries through Rust bindings.",
-                tags: &["Rust", "Kerberos", "GSSAPI"],
-                links: &[github("https://github.com/tyler274/gssproxy")],
-                icon: None,
-            },
-        ],
-    },
-];
-
 pub const EXPERIENCE: &[Role] = &[
     Role {
         company: "Coda Health",
@@ -336,11 +179,12 @@ pub const EXPERIENCE: &[Role] = &[
         title: "Independent Contractor",
         period: "Oct 2024 – Present",
         points: &[
-            "Building the Elysian systems stack in safe Rust: Elysian Studio (AGPL rewrite \
-             of Bambu Studio with wgpu Vulkan slicing and open LAN printer I/O), ElyMalloc \
-             (pure-Rust mimalloc v3 drop-in with always-on MI_SECURE mitigations and a \
-             NixOS malloc provider), and ElyLD (GNU-ld-compatible incremental ELF linker \
-             for Linux vmlinux, glibc DSOs, and NixOS stdenv).",
+            "Building the Elysian Realm OS stack in safe Rust: the Elysia Linux-compatible \
+             kernel (PCIe/NVMe, native encrypted ZFS, nested KVM/SVM), PhiLia093 UEFI \
+             bootloader (derived from Edera Sprout), ElyLD incremental ELF linker, ElyMalloc \
+             (unified mimalloc v3 C ABI allocator with MI_SECURE and AAG/ATG bounds), the \
+             Elysian Realm distribution, hardware oracles, 17-chapter book and companion \
+             papers, plus Elysian Studio (wgpu Vulkan slicing and open LAN printer I/O).",
             "Leading a from-scratch Rust rewrite of gssproxy, the GSSAPI/Kerberos proxy \
              daemon and its mechglue interposer: a memory-safe, drop-in replacement across \
              a multi-crate workspace, with FFI to MIT krb5/GSSAPI and Kani formal \
@@ -452,6 +296,8 @@ pub const SKILLS: &[SkillGroup] = &[
         label: "Platforms & Tech",
         items: &[
             "Linux (Gentoo, Arch, RHEL, Debian)",
+            "UEFI / ZFS / PCIe / NVMe",
+            "QEMU / Firecracker / OVMF",
             "Dioxus",
             "PostgreSQL / pgvector",
             "Valkey / Redis",
@@ -477,7 +323,7 @@ pub const SKILLS: &[SkillGroup] = &[
             "High-performance computing",
             "Cross-platform apps (Dioxus, Tauri, Leptos/WASM)",
             "LLM agent harnesses",
-            "Formal verification (TLA+, Kani)",
+            "Formal verification (TLA+, Kani, Verus, Loom, Miri, Lean 4)",
             "OpenTelemetry / Datadog",
             "Memory allocators",
             "ELF linkers",
@@ -651,6 +497,57 @@ mod tests {
                     "skill item must not be empty: {}",
                     g.label
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn site_data_contains_zero_em_dashes() {
+        for (name, text) in [
+            ("PROFILE_PHOTO", PROFILE_PHOTO),
+            ("ABOUT_PHOTO", ABOUT_PHOTO),
+            ("TAGLINE", TAGLINE),
+            ("SUMMARY", SUMMARY),
+            ("ABOUT", ABOUT),
+        ] {
+            elysian::assert_no_em_dash(text, name);
+        }
+        for s in SERVICES {
+            elysian::assert_no_em_dash(s.title, "SERVICES.title");
+            elysian::assert_no_em_dash(s.blurb, "SERVICES.blurb");
+            elysian::assert_no_em_dash(s.icon, "SERVICES.icon");
+        }
+        for e in EXPERTISE {
+            elysian::assert_no_em_dash(e.title, "EXPERTISE.title");
+            elysian::assert_no_em_dash(e.blurb, "EXPERTISE.blurb");
+            elysian::assert_no_em_dash(e.image_alt, "EXPERTISE.image_alt");
+        }
+        for r in EXPERIENCE {
+            for s in [r.company, r.location, r.title, r.period] {
+                elysian::assert_no_em_dash(s, r.company);
+            }
+            for p in r.points {
+                elysian::assert_no_em_dash(p, r.company);
+            }
+        }
+        for g in SKILLS {
+            elysian::assert_no_em_dash(g.label, "SKILLS.label");
+            for item in g.items {
+                elysian::assert_no_em_dash(item, g.label);
+            }
+        }
+        for g in PROJECTS {
+            elysian::assert_no_em_dash(g.title, "PROJECTS.group");
+            for p in g.projects {
+                elysian::assert_no_em_dash(p.name, p.name);
+                elysian::assert_no_em_dash(p.blurb, p.name);
+                for tag in p.tags {
+                    elysian::assert_no_em_dash(tag, p.name);
+                }
+                for link in p.links {
+                    elysian::assert_no_em_dash(link.label, p.name);
+                    elysian::assert_no_em_dash(link.href, p.name);
+                }
             }
         }
     }

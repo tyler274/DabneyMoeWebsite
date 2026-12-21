@@ -40,6 +40,7 @@ TAURI_PREFIXES = (
     "crates/tauri-ui/",
     "style/",
     "public/photos/",
+    "public/elysian/",
 )
 TAURI_FILES = {
     ".cargo/config.toml",

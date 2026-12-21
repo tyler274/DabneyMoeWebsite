@@ -23,6 +23,7 @@ pub mod clinical;
 pub mod commissions;
 pub mod community_policy;
 pub mod diabetes_panel;
+pub mod elysian;
 pub mod hunt_os;
 pub mod investor_demo;
 pub mod mental_health;
@@ -136,6 +137,7 @@ pub fn AppWithMode(mode: AppShellMode) -> impl IntoView {
                     <Route path=StaticSegment("demo") view=investor_demo::InvestorDemoPage />
                     <Route path=StaticSegment("investors") view=investor_demo::InvestorDemoPage />
                     <Route path=StaticSegment("hunt-os") view=hunt_os::HuntOsPage />
+                    <Route path=StaticSegment("elysian") view=elysian::ElysianStackPage />
                     <Route path=StaticSegment("android") view=android_download::AndroidDownloadPage />
                     <Route path=StaticSegment("clinical") view=clinical::ClinicalOverviewPage />
                     <Route
@@ -195,7 +197,7 @@ fn OwnerMetadata() -> impl IntoView {
         <Title text="Tyler Port - Freelance Software Engineer" />
         <Meta
             name="description"
-            content="Tyler Port is a Caltech-trained software engineer and former Founding Senior Software Engineer at Coda Health (built platform to MVP), specializing in Rust, GPU computing, and high-performance systems."
+            content="Tyler Port is a Caltech-trained software engineer and creator of the Elysian Realm OS stack (Elysia kernel, PhiLia093, ElyLD, ElyMalloc), specializing in Rust, GPU computing, and high-performance systems."
         />
         <Meta name="author" content="Tyler Alamo Port" />
         <Link rel="canonical" href="https://dabney.moe/" />
