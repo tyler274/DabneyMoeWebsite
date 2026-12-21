@@ -8,6 +8,7 @@ on:
     branches: [main]
     paths:
       - "Cargo.lock"
+      - "applets/forge/Cargo.lock"
       - "ci.Dockerfile"
       - "nix/ci-image.nix"
       - ".github/workflows/ci-image.yml"
@@ -39,7 +40,7 @@ jobs:
       - name: Compute image tag
         id: tag
         env:
-          TAG: ${{ hashFiles('Cargo.lock', 'ci.Dockerfile') }}
+          TAG: ${{ hashFiles('Cargo.lock', 'applets/forge/Cargo.lock', 'ci.Dockerfile') }}
         run: echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
       - uses: DeterminateSystems/nix-installer-action@v22
       # Readiness probe via Nix's own `store info` rather than a hardcoded

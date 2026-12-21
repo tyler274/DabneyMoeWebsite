@@ -122,7 +122,7 @@ jobs:
         id: check
         env:
           IMAGE: ghcr.io/${{ github.repository_owner }}/dabneymoe-ci
-          TAG: ${{ hashFiles('Cargo.lock', 'ci.Dockerfile') }}
+          TAG: ${{ hashFiles('Cargo.lock', 'applets/forge/Cargo.lock', 'ci.Dockerfile') }}
         run: |
           TAG_HASH="${IMAGE}:${TAG}"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
@@ -245,6 +245,7 @@ jobs:
             (cd applets/recovery && cargo fmt --all --check)
             (cd applets/curie && cargo fmt --all --check)
             (cd applets/voice-lab && cargo fmt --all --check)
+            (cd applets/forge && cargo fmt --all --check)
           '
   # RustSec advisories, licence allow-list, bans and source checks. deny.toml is
   # the single policy file; the dev shell carries cargo-deny too, so
@@ -325,12 +326,11 @@ jobs:
             cargo clippy -p dabney-app -- -D warnings
             cargo clippy -p dabney-app --features health-connect -- -D warnings
             cargo clippy -p icon-gen -- -D warnings
-            cargo clippy -p forge-linear-sync --all-targets -- -D warnings
-            cargo clippy -p forge --all-targets -- -D warnings
             (cd applets/portfolio && cargo clippy --all-targets -- -D warnings)
             (cd applets/recovery && cargo clippy --all-targets -- -D warnings && cargo clippy -p recovery-index --features cli -- -D warnings && cargo clippy -p recovery-index --target wasm32-unknown-unknown -- -D warnings)
             (cd applets/curie && cargo clippy --all-targets -- -D warnings && cargo clippy -p clinical-workspace --features ssr -- -D warnings && cargo clippy -p clinical-workspace --target wasm32-unknown-unknown -- -D warnings && cargo clippy -p ui-cgm -p ui-byok-llm --features ssr -- -D warnings)
             (cd applets/voice-lab && cargo clippy --all-targets -- -D warnings && cargo clippy -p voice-lab-ui --features ssr -- -D warnings && cargo clippy -p voice-lab-ui --features csr --target wasm32-unknown-unknown -- -D warnings)
+            (cd applets/forge && cargo clippy --all-targets -- -D warnings)
           '
       - name: Prepare Rust cache payload
         id: cache-payload
@@ -522,12 +522,11 @@ jobs:
             GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1 xvfb-run -a cargo test -p dabney-app --test studio_sync -- --ignored
             python3 scripts/test-studio-streams.py
             cargo test -p dabney-app --features health-connect
-            cargo test -p forge-linear-sync
-            cargo test -p forge
             (cd applets/portfolio && cargo test -p portfolio-core && cargo test -p portfolio-cli && cargo test -p portfolio-ui --features ssr)
             (cd applets/recovery && cargo test -p recovery-index --features cli && cargo test -p recovery-cli && cargo test -p recovery-ui --features ssr)
             (cd applets/curie && cargo test -p clinical-workspace --features ssr && cargo test -p ui-cgm -p ui-byok-llm --features ssr && cargo test -p curie-cli)
             (cd applets/voice-lab && cargo test -p voice-lab-core && cargo test -p voice-lab-cli && cargo test -p voice-lab-ui --features ssr)
+            (cd applets/forge && cargo test -p forge-linear-sync && cargo test -p forge && cargo test -p forge-cli)
           '
       - name: Prepare Rust cache payload
         id: cache-payload

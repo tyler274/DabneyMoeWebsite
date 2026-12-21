@@ -36,6 +36,7 @@ TAURI_PREFIXES = (
     "applets/recovery/",
     "applets/curie/",
     "applets/voice-lab/",
+    "applets/forge/",
     "crates/tauri-ui/",
     "style/",
     "public/photos/",
