@@ -24,6 +24,9 @@ class ScopeTests(unittest.TestCase):
             ('applets/portfolio/crates/portfolio-core/src/lib.rs', True),
             ('applets/recovery/crates/recovery-index/src/lib.rs', True),
             ('applets/recovery/crates/recovery-ui/src/lib.rs', True),
+            ('applets/curie/crates/clinical-workspace/src/lib.rs', True),
+            ('applets/curie/crates/ui-cgm/src/lib.rs', True),
+            ('applets/curie/crates/ui-byok-llm/src/lib.rs', True),
             ('docs/vtuber-hair.md', False),
         ]:
             with patch('ci_scope.changed_paths', return_value=([path], None)):

@@ -31,12 +31,10 @@ SKIP_FILES = {"scripts/setup-cloudflare-edge.sh"}
 TAURI_PREFIXES = (
     "src-tauri/",
     "crates/ui-core/",
-    "crates/ui-cgm/",
-    "crates/ui-byok-llm/",
     "crates/ui/",
-    "crates/clinical-workspace/",
     "applets/portfolio/",
     "applets/recovery/",
+    "applets/curie/",
     "crates/tauri-ui/",
     "style/",
     "public/photos/",

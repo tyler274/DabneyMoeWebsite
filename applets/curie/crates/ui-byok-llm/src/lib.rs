@@ -31,8 +31,8 @@ use ui_cgm::health_bridge::{
     probe_app_alerts, request_app_alert_permission, send_app_alert_notification,
     AppAlertNotificationUi,
 };
-use ui_core::info_tip::InfoTip;
-use ui_core::open_site_or_external;
+use ui_cgm::host::open_site_or_external;
+use ui_cgm::info_tip::InfoTip;
 
 /// Browser `localStorage` key for persisting non-secret BYOK provider settings
 /// (and optional secret only when `remember_secret_locally == true`).

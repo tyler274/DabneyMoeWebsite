@@ -94,6 +94,11 @@ pub fn AppWithMode(mode: AppShellMode) -> impl IntoView {
     provide_meta_context();
     provide_consent_context();
     i18n::provide_i18n_context();
+    provide_context(ui_cgm::host::CurieHostConfig {
+        open_external: Some(Callback::new(|url: String| {
+            ui_core::open_site_or_external(&url)
+        })),
+    });
     provide_context(mode);
     // Serialize just the availability bit at the root so client-side navigation agrees with SSR.
     let available =
