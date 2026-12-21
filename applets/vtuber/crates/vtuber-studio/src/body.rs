@@ -85,7 +85,7 @@ mod tests {
     static SKIN: LazyLock<(Vec<Joint>, Vec<usize>)> = LazyLock::new(|| {
         let glb = gltf::Gltf::open(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../public/vtuber/studio/aha/aha.glb"
+            "/../../../../public/vtuber/studio/aha/aha.glb"
         ))
         .unwrap();
         let skin = glb.skins().next().unwrap();

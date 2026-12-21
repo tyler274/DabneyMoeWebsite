@@ -8,9 +8,9 @@ Left: yaw 30°, pitch -18°, roll 23°. Right: yaw -30°, pitch -18°, roll -23�
 
 ## Contact at the front
 
-[The contact solver](../crates/vtuber-studio/src/hair/contact.rs) reads the stationary `Body` triangles from the [GLB](../public/vtuber/studio/aha/aha.glb), excluding ornaments weighted to rear hair. It samples the outermost front and rear depths on separate 1 mm grids. A front ray that misses at a seam or shoulder would otherwise drop through to the back of the coat. A flood fill extends nearby valid front depths across those holes.
+[The contact solver](../applets/vtuber/crates/vtuber-studio/src/hair/contact.rs) reads the stationary `Body` triangles from the [GLB](../public/vtuber/studio/aha/aha.glb), excluding ornaments weighted to rear hair. It samples the outermost front and rear depths on separate 1 mm grids. A front ray that misses at a seam or shoulder would otherwise drop through to the back of the coat. A flood fill extends nearby valid front depths across those holes.
 
-The head moves the roots. The lower links slide across the shoulder, then the solver skins hair samples with the same joint indices and weights as [the shader](../crates/vtuber-studio/src/studio/skin.wgsl). It rotates links about their parent pivots, including the shared pivot above a fork. Early passes gently pull lifted sections toward the coat. All passes push penetrations outward. The final passes check nearby triangles directly where the grid can blur an edge. Rotations keep links attached and preserve their lengths; the renderer never shifts individual pixels to hide a gap.
+The head moves the roots. The lower links slide across the shoulder, then the solver skins hair samples with the same joint indices and weights as [the shader](../applets/vtuber/crates/vtuber-studio/src/studio/skin.wgsl). It rotates links about their parent pivots, including the shared pivot above a fork. Early passes gently pull lifted sections toward the coat. All passes push penetrations outward. The final passes check nearby triangles directly where the grid can blur an edge. Rotations keep links attached and preserve their lengths; the renderer never shifts individual pixels to hide a gap.
 
 ## Gravity at the back
 
@@ -18,7 +18,7 @@ The head moves the roots. The lower links slide across the shoulder, then the so
 
 Left: roll 27°. Right: roll -27°. The rear camera turns 180° and zooms out to include the tips.
 
-[The chain simulation](../crates/vtuber-studio/src/hair.rs) approximates gravity by keeping each lower link close to its authored direction in world space. Upper links follow the skull more closely. Below 1.32 m in model space only 4% of the head rotation carries into the rest direction. Damped springs step at 120 Hz, so the tips trail a turn before settling. A timestamp gap over 100 ms resets the springs instead of simulating a large impulse.
+[The chain simulation](../applets/vtuber/crates/vtuber-studio/src/hair.rs) approximates gravity by keeping each lower link close to its authored direction in world space. Upper links follow the skull more closely. Below 1.32 m in model space only 4% of the head rotation carries into the rest direction. Damped springs step at 120 Hz, so the tips trail a turn before settling. A timestamp gap over 100 ms resets the springs instead of simulating a large impulse.
 
 Rear contact only pushes out. It does not pin the cascade to the back. Across the shoulder edge, depth tapers by at most 1.5 mm per millimetre along either grid axis. That avoids a sudden snap when a sample moves on or off the mesh.
 
@@ -28,7 +28,7 @@ At 1280 × 720, [the browser test](../scripts/test-vtuber-hair.cjs) projects the
 
 On Chromium 159, WebGL2, RTX 4090, the left pose peaked at **4 pixels**, with **1 row** over the threshold. The opposite pose peaked at **0 pixels**. Across yaw ±27°, ±30° and ±33°, the widest gap was **6 pixels** and the longest run over threshold was **2 rows**, both at +27°. Each pose was checked after a reset and after an 18-frame approach and 120-frame hold at 60 Hz. A reset alone does not test settling.
 
-The rear sheets check lower-cascade coverage on both sides in six poses. Separate [native tests](../crates/vtuber-studio/src/hair_tests.rs) check attachment, length, face and garment penetration against independent triangles at 15 and 60 Hz, rapid reversals, and rear motion. A slow shoulder roll must move rear tips less than 10 mm per frame at 60 Hz. After a turn the lower chains must swing more than 10 mm and settle within 1 mm of the static pose.
+The rear sheets check lower-cascade coverage on both sides in six poses. Separate [native tests](../applets/vtuber/crates/vtuber-studio/src/hair_tests.rs) check attachment, length, face and garment penetration against independent triangles at 15 and 60 Hz, rapid reversals, and rear motion. A slow shoulder roll must move rear tips less than 10 mm per frame at 60 Hz. After a turn the lower chains must swing more than 10 mm and settle within 1 mm of the static pose.
 
 These are sampled checks for this rig and stationary torso, not a general cloth solver. The image test measures the visible far lock in one camera direction, not every possible silhouette. Small transient gaps, self-intersections and collisions outside the sampled region can still occur.
 
@@ -41,7 +41,7 @@ nix develop
 export CARGO_BUILD_JOBS=5
 bash scripts/build-vtuber-studio.sh
 (cd public/vtuber/studio/aha && sha256sum -c SHA256SUMS)
-(cd crates/vtuber-studio && cargo test --locked && cargo test --locked --release -- --ignored --nocapture)
+(cd applets/vtuber/crates/vtuber-studio && cargo test --locked && cargo test --locked --release -- --ignored --nocapture)
 proof=$(mktemp -d)
 npm install --prefix "$proof" --ignore-scripts playwright-core@1.66.1
 export NODE_PATH="$proof/node_modules"

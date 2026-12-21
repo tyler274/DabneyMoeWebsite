@@ -1,0 +1,25 @@
+[package]
+name = "vtuber-cli"
+description = "Offline verification, checksum, path-leak, rig-budget, and Ayagami pin-parity CLI for Dabney VTuber Studio."
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/tyler274/DabneyMoeWebsite"
+
+[[bin]]
+name = "vtuber-cli"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "=1.0.104"
+clap = { version = "4.6.10", features = ["derive"] }
+hex = "0.4.3"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.10.9"
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[lints.rust]
+unsafe_code = "forbid"

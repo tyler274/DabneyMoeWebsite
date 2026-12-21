@@ -6,7 +6,10 @@ import ci_scope
 
 class ScopeTests(unittest.TestCase):
     def test_release_inputs_are_not_docs(self):
-        for path in ('crates/vtuber-studio/Cargo.toml', 'crates/vtuber-studio/Cargo.lock',
+        for path in ('applets/vtuber/Cargo.toml',
+                     'applets/vtuber/crates/vtuber-cli/src/main.rs',
+                     'applets/vtuber/crates/vtuber-studio/Cargo.toml',
+                     'applets/vtuber/crates/vtuber-studio/Cargo.lock',
                      'public/vtuber/studio/aha/rig.json', 'public/vtuber/studio/renderer_bg.wasm',
                      'public/vtuber/studio/NOTICE.md', 'public/vtuber/studio/desktop.js'):
             with self.subTest(path=path), patch('ci_scope.changed_paths', return_value=([path], None)):

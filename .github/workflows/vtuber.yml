@@ -62,5 +62,5 @@ jobs:
           name: vtuber-failures-${{ github.run_id }}
           path: |
             target/failures/
-            crates/vtuber-studio/target/failures/
+            applets/vtuber/crates/vtuber-studio/target/failures/
           retention-days: 7

@@ -26,6 +26,8 @@ pkgs.writeShellApplication {
     (cd applets/curie && cargo fmt --all --check)
     (cd applets/voice-lab && cargo fmt --all --check)
     (cd applets/forge && cargo fmt --all --check)
+    (cd applets/vtuber && cargo fmt --all --check)
+    (cd applets/vtuber/crates/vtuber-studio && cargo fmt --all --check)
 
     echo "==> cargo-deny (advisories, bans, licenses, sources)"
     cargo deny --all-features check advisories bans licenses sources
@@ -98,6 +100,13 @@ pkgs.writeShellApplication {
       cargo test -p forge-linear-sync
       cargo test -p forge
       cargo test -p forge-cli
+    )
+
+    echo "==> clippy & test: applets/vtuber (vtuber-cli)"
+    (
+      cd applets/vtuber
+      cargo clippy --all-targets -- -D warnings
+      cargo test -p vtuber-cli
     )
 
     echo "==> CI checks passed"

@@ -11,8 +11,10 @@ pub struct Rig {
 }
 impl Rig {
     pub fn load() -> Self {
-        serde_json::from_str(include_str!("../../../public/vtuber/studio/aha/rig.json"))
-            .expect("validated Aha rig")
+        serde_json::from_str(include_str!(
+            "../../../../../public/vtuber/studio/aha/rig.json"
+        ))
+        .expect("validated Aha rig")
     }
     pub fn joint(&self, name: &str) -> JointMotion {
         let pose =

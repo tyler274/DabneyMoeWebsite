@@ -3,7 +3,7 @@ use super::*;
 fn model() -> gltf::Gltf {
     gltf::Gltf::open(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../public/vtuber/studio/aha/aha.glb"
+        "/../../../../public/vtuber/studio/aha/aha.glb"
     ))
     .unwrap()
 }

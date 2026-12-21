@@ -21,21 +21,21 @@ PY
 python3 -B scripts/test_ci_scope.py
 bash scripts/run-verus.sh
 (
-  cd crates/vtuber-studio
+  cd applets/vtuber/crates/vtuber-studio
   cargo fmt --check
   cargo clippy --all-targets --locked -- -D warnings
   cargo clippy --target wasm32-unknown-unknown --locked -- -D warnings
-  timeout 900 cargo test --locked --lib --release -- --include-ignored | tee ../../target/failures/native.log
+  timeout 900 cargo test --locked --lib --release -- --include-ignored | tee ../../../../target/failures/native.log
   for name in pose_controls_and_budget seeded_attachment_with_irregular_frame_times bounded_model_and_rig_mutations; do
-    grep -F "::$name ... ok" ../../target/failures/native.log
+    grep -F "::$name ... ok" ../../../../target/failures/native.log
   done
 )
 work=$(mktemp -d "$PWD/target/rebuild.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 studio=public/vtuber/studio
-mkdir -p "$work/$studio" "$work/crates/vtuber-studio" "$work/scripts"
+mkdir -p "$work/$studio" "$work/applets/vtuber/crates/vtuber-studio" "$work/scripts"
 cp -R "$studio/aha" "$work/$studio/"
-cp -R crates/vtuber-studio/{src,Cargo.toml,Cargo.lock} "$work/crates/vtuber-studio/"
+cp -R applets/vtuber/crates/vtuber-studio/{src,Cargo.toml,Cargo.lock} "$work/applets/vtuber/crates/vtuber-studio/"
 cp scripts/build-vtuber-studio.sh "$work/scripts/"
 bash "$work/scripts/build-vtuber-studio.sh"
 for asset in renderer.js renderer_bg.wasm; do

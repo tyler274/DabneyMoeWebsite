@@ -135,7 +135,7 @@ impl Cloth {
     ) -> Result<Self> {
         let bones: Vec<_> = bones.collect();
         let asset: Asset = serde_json::from_slice(include_bytes!(
-            "../../../public/vtuber/studio/aha/cloth.json"
+            "../../../../../public/vtuber/studio/aha/cloth.json"
         ))?;
         let mut signature = 2166136261u32;
         let mut batches = Vec::new();

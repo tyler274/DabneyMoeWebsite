@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-crate=crates/vtuber-studio
+crate=applets/vtuber/crates/vtuber-studio
 # wasm_split hashes CARGO_MANIFEST_PATH into the published binary.
 # --remap-path-prefix does not rewrite that env value, so the cargo home
 # path must be identical for every rebuild, including the isolated tree.

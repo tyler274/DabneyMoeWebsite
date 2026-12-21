@@ -16,8 +16,8 @@ Tracking epic: `DAB-685` (`P-DAB-3`). Phase 1 pilot: `DAB-686` (`applets/portfol
 | 2 | `DAB-687` | `applets/recovery/` | `recovery-index`, `recovery-ui`, `recovery-cli` | Merged (`#111`) |
 | 3 | `DAB-688` | `applets/curie/` | `clinical-workspace`, `ui-cgm`, `ui-byok-llm`, `curie-cli` | Merged (`#112`) |
 | 4 | `DAB-689` | `applets/voice-lab/` | `voice-lab-core`, `voice-lab-ui`, `voice-lab-cli` | Merged (`#113`) |
-| 5 | `DAB-690` | `applets/forge/` | `forge`, `forge-linear-sync`, `forge-cli` | In progress |
-| 6 | `DAB-691` | `applets/vtuber/` | `vtuber-studio` workspace consolidation | Planned |
+| 5 | `DAB-690` | `applets/forge/` | `forge`, `forge-linear-sync`, `forge-cli` | Merged (`#114`) |
+| 6 | `DAB-691` | `applets/vtuber/` | `vtuber-studio` (standalone), `vtuber-cli` | In progress |
 | 7 | `DAB-692` | `crates/site-cli/` | Unified Rust CLI replacing ad-hoc build/deploy/CI scripts | Planned |
 
 ## Script Migration Table
@@ -32,7 +32,7 @@ Tracking epic: `DAB-685` (`P-DAB-3`). Phase 1 pilot: `DAB-686` (`applets/portfol
 | `scripts/ci_scope.py` | `crates/site-cli scope` | 7 (`DAB-692`) |
 | `scripts/deploy.sh` | `crates/site-cli deploy` | 7 (`DAB-692`) |
 | `scripts/android-*.sh`, `scripts/ios-personal.sh` | `crates/site-cli mobile` | 7 (`DAB-692`) |
-| `scripts/sync-ayagami-demo.sh` | `applets/vtuber` sync command | 6 (`DAB-691`) |
+| `scripts/sync-ayagami-demo.sh` pin check, `aha/SHA256SUMS`, path-leak scan, rig budget, offline media check | `applets/vtuber/crates/vtuber-cli` (`check-checksums`, `scan-leaks`, `check-rig`, `check-media`, `sync-check`, `check-all`) | 6 (`DAB-691`) |
 
 ## Workspace Coupling Rules
 
@@ -41,3 +41,13 @@ Tracking epic: `DAB-685` (`P-DAB-3`). Phase 1 pilot: `DAB-686` (`applets/portfol
 3. Root `crates/ui` wraps applet views with site chrome (`<NavBar />`, `<Footer />`, metadata, routes, and `TOOLS_LINKS`).
 4. All third-party dependencies used by applet crates loaded from the root workspace should match versions already present in root `Cargo.lock` so offline Nix/Crane vendoring stays reproducible.
 5. `craneLib.vendorCargoDeps` reads the root `Cargo.lock`; `nix/web-server.nix` strips dummy build artifacts for every path-dep crate referenced by `crates/ui` (`portfolio_core`, `portfolio_ui`, etc.).
+
+## Retained VTuber Scripts (Phase 6, `DAB-691`)
+
+`vtuber-cli` replaces the offline checksum, path-leak, rig-budget, media-presence, and Ayagami pin checks. Scripts that depend on external tools or live browser/network environments remain in place (updated to point to `applets/vtuber/crates/vtuber-studio/`):
+
+- Blender / asset authoring: `scripts/export-aha.py`, `scripts/validate-aha.py`, `tools/aha-2d/*.py`, `scripts/author-aha-2d.sh`.
+- Headless Chromium / WebGL / Playwright harnesses: `scripts/vtuber/*.{cjs,mjs,sh}`, `scripts/test-vtuber-*.{cjs,mjs,py}`, `scripts/aha-hair-gap.cjs`, `scripts/test-aha-2d.cjs`, `scripts/bard-scene.py`, `scripts/stage-vtuber-tracking.py`.
+- Network-fetching vendoring scripts: `scripts/vendor-vtuber-digest.py`, `scripts/vendor-vtuber-media.py`.
+- Shell wrappers and Verus mutation runner: `scripts/build-vtuber-studio.sh`, `scripts/sync-ayagami-demo.sh`, `scripts/verify-renderer.sh`, `scripts/run-verus.sh`, `scripts/verify-vtuber.py`.
+- `applets/vtuber/crates/vtuber-studio` remains an excluded nested standalone workspace with its own `Cargo.lock` (git dep `ayagami@0d1d7aa3`, `wgpu 29`), built by `CI/vtuber / verify` outside `/ci-cargo-vendor`.

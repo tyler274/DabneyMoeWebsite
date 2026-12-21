@@ -64,7 +64,7 @@ TAURI_FILES = {
 
 def skippable(path):
     # Packaged notices and fixture inputs are release assets even in Markdown.
-    if path.startswith(("public/vtuber/", "crates/vtuber-studio/", "scripts/vtuber/")):
+    if path.startswith(("public/vtuber/", "applets/vtuber/", "scripts/vtuber/")):
         return False
     return path.endswith(".md") or path.startswith(SKIP_PREFIXES) or path in SKIP_FILES
 
@@ -119,7 +119,7 @@ def select(event_name, event):
         return True, True, True, "change includes Tauri desktop/Android build inputs"
     # The dedicated Linux window embeds public/vtuber via generate_context!.
     # It is not compiled into the Android application.
-    if any(path.startswith(("public/vtuber/", "crates/vtuber-studio/")) for path in paths):
+    if any(path.startswith(("public/vtuber/", "applets/vtuber/")) for path in paths):
         return True, True, False, "change affects the bundled Linux studio"
     return True, False, False, "change is web-only and cannot affect Tauri desktop or Android"
 
