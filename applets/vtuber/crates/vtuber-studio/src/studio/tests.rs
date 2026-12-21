@@ -134,7 +134,7 @@ fn real_vrm_export() {
 
 #[test]
 fn map_real_glb_and_keep_valid_pose_on_error() {
-    let data = include_bytes!("../../../../public/vtuber/studio/aha/aha.glb");
+    let data = include_bytes!("../../../../../../public/vtuber/studio/aha/aha.glb");
     assert!(model::Model::load(data, true, 8192).is_err());
     assert!(model::Model::load(&data[..100], false, 8192).is_err());
     let mut m = model::Model::load(data, false, 8192).unwrap();

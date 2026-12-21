@@ -46,7 +46,7 @@ let
             "anubis"
             "rawPics"
             "scripts"
-            "crates/vtuber-studio"
+            "applets/vtuber"
             ".github"
             ".devcontainer"
             ".githooks"

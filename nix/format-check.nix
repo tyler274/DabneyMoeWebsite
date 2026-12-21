@@ -21,6 +21,8 @@ pkgs.writeShellApplication {
     (cd applets/curie && cargo fmt --all --check)
     (cd applets/voice-lab && cargo fmt --all --check)
     (cd applets/forge && cargo fmt --all --check)
+    (cd applets/vtuber && cargo fmt --all --check)
+    (cd applets/vtuber/crates/vtuber-studio && cargo fmt --all --check)
 
     echo "==> yamlfmt (-lint)"
     yamlfmt -lint .github/workflows/*.yml

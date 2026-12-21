@@ -81,7 +81,7 @@ fn bounded_model_and_rig_mutations() {
     let archive = zip.finish().unwrap().into_inner();
     let corpus: [&[u8]; 3] = [
         &archive,
-        include_bytes!("../../../public/vtuber/studio/aha/rig.json"),
+        include_bytes!("../../../../../public/vtuber/studio/aha/rig.json"),
         br#"{"asset":{"version":"2.0"},"scenes":[{"nodes":[0]}],"nodes":[{}]}"#,
     ];
     let (mut next, cases) = campaign();

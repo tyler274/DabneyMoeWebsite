@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 verus, temp = sys.argv[1:]
-source = Path('crates/vtuber-studio/src/policy.rs').read_text()
+source = Path('applets/vtuber/crates/vtuber-studio/src/policy.rs').read_text()
 contracts = {
     'cell': '''out < WIDTH * HEIGHT,
         x < WIDTH && y < HEIGHT ==> out == y * WIDTH + x''',
