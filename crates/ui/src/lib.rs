@@ -24,6 +24,7 @@ pub mod commissions;
 pub mod community_policy;
 pub mod diabetes_panel;
 pub mod elysian;
+pub mod elysian_book;
 pub mod hunt_os;
 pub mod investor_demo;
 pub mod mental_health;
@@ -143,6 +144,10 @@ pub fn AppWithMode(mode: AppShellMode) -> impl IntoView {
                     <Route path=StaticSegment("investors") view=investor_demo::InvestorDemoPage />
                     <Route path=StaticSegment("hunt-os") view=hunt_os::HuntOsPage />
                     <Route path=StaticSegment("elysian") view=elysian::ElysianStackPage />
+                    <Route
+                        path=(StaticSegment("elysian"), StaticSegment("book"))
+                        view=elysian_book::ElysianBookPage
+                    />
                     <Route path=StaticSegment("android") view=android_download::AndroidDownloadPage />
                     <Route path=StaticSegment("clinical") view=clinical::ClinicalOverviewPage />
                     <Route

@@ -273,6 +273,86 @@ where
     }
 }
 
+/// Computes and caches the lowercase SHA-256 hex digest of the canonical
+/// `/elysian/book` reader manifest JSON.
+#[cfg(feature = "ssr")]
+pub fn elysian_book_bundle_sha256_hex() -> &'static str {
+    use sha2::{Digest, Sha256};
+    static DIGEST: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    DIGEST.get_or_init(|| {
+        let payload = ui::elysian_book::canonical_manifest_json();
+        let hash = Sha256::digest(payload.as_bytes());
+        let mut hex = String::with_capacity(64);
+        for b in hash {
+            hex.push_str(&format!("{b:02x}"));
+        }
+        hex
+    })
+}
+
+/// Mounts the `elysian.book_web_reader_api.v1` JSON endpoints under `/elysian/book/api`.
+#[cfg(feature = "ssr")]
+pub fn mount_elysian_book_api<S>(router: axum::Router<S>) -> axum::Router<S>
+where
+    S: Clone + Send + Sync + 'static,
+{
+    use axum::extract::Query;
+    use axum::http::StatusCode;
+    use axum::response::{IntoResponse, Json};
+    use std::collections::BTreeMap;
+
+    async fn api_contract() -> impl IntoResponse {
+        let contract = ui::elysian_book::build_api_contract(
+            ui::elysian_book::WEB_READER_ROUTE_BASE,
+            elysian_book_bundle_sha256_hex().to_string(),
+        );
+        (StatusCode::OK, Json(contract))
+    }
+
+    async fn api_chapters() -> impl IntoResponse {
+        (StatusCode::OK, Json(ui::elysian_book::sample_chapters()))
+    }
+
+    async fn api_tooltips() -> impl IntoResponse {
+        let rendered: Vec<ui::elysian_book::RenderedTooltip> = ui::elysian_book::sample_tooltips()
+            .iter()
+            .map(ui::elysian_book::render_tooltip_html)
+            .collect();
+        (StatusCode::OK, Json(rendered))
+    }
+
+    async fn api_seek(Query(params): Query<BTreeMap<String, String>>) -> impl IntoResponse {
+        let Some(raw_ms) = params.get("ms") else {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": "missing required query parameter 'ms'"})),
+            );
+        };
+        let Ok(ms) = raw_ms.parse::<u64>() else {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(
+                    serde_json::json!({"error": "query parameter 'ms' must be an unsigned integer"}),
+                ),
+            );
+        };
+        let resp = ui::elysian_book::seek_anchor_ms(&ui::elysian_book::sample_anchors(), ms);
+        (StatusCode::OK, Json(serde_json::to_value(resp).unwrap()))
+    }
+
+    router
+        .route("/elysian/book/api", axum::routing::get(api_contract))
+        .route(
+            "/elysian/book/api/chapters",
+            axum::routing::get(api_chapters),
+        )
+        .route(
+            "/elysian/book/api/tooltips",
+            axum::routing::get(api_tooltips),
+        )
+        .route("/elysian/book/api/seek", axum::routing::get(api_seek))
+}
+
 /// Computes the Leptos Axum route list once per test process.
 ///
 /// `leptos_axum::generate_route_list` constructs `leptos_server::SuppressResourceLoad`,
