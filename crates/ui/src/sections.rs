@@ -467,6 +467,19 @@ pub fn NavBar() -> impl IntoView {
     let close_mobile = move |_| mobile_open.set(false);
     close_nav_menus_on_dismiss(open_menu, mobile_open);
 
+    // Lock page scroll while the mobile menu is open so touch scrolling moves
+    // the menu panel instead of the page behind it.
+    #[cfg(any(feature = "csr", feature = "hydrate"))]
+    Effect::new(move |_| {
+        if let Some(body) = web_sys::window()
+            .and_then(|window| window.document())
+            .and_then(|document| document.body())
+        {
+            let overflow = if mobile_open.get() { "hidden" } else { "" };
+            let _ = body.style().set_property("overflow", overflow);
+        }
+    });
+
     view! {
         <header class="sticky top-0 z-50 border-b border-white/5 bg-slate-950/75 backdrop-blur">
             <nav class="mx-auto flex max-w-5xl items-center justify-between gap-4 px-6 py-3.5">
@@ -530,7 +543,7 @@ pub fn NavBar() -> impl IntoView {
             <Show when=move || mobile_open.get()>
                 <div
                     id="mobile-nav"
-                    class="border-t border-white/5 bg-slate-950/95 px-6 py-4 md:hidden"
+                    class="absolute inset-x-0 top-full max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain border-t border-white/5 bg-slate-950/95 px-6 py-4 shadow-2xl shadow-black/60 md:hidden"
                 >
                     <div class="mx-auto max-w-5xl space-y-1 text-sm">
                         <div class="mb-2 flex items-center justify-between border-b border-white/5 px-3 pb-3">
